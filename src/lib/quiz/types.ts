@@ -17,6 +17,8 @@ export interface QuizItem {
   answers: string[]
   /** When set, any normalized input matching this is also accepted. */
   pattern?: RegExp
+  /** Accepted spellings per unit (what `pattern` was built from); used to explain mistakes. */
+  parts?: string[][]
   script: ItemScript
 }
 

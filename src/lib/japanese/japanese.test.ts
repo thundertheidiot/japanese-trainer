@@ -78,3 +78,26 @@ describe('curated phrases', () => {
     expect(compiled!.pattern.test(normalize(p.romaji ?? compiled!.canonical))).toBe(true)
   })
 })
+
+import { diffChars, nearestSpelling } from '../quiz/diff'
+import type { QuizItem } from '../quiz/types'
+
+describe('mistake explanation', () => {
+  const vocab = (reading: string): QuizItem => {
+    const c = compileReading(reading, { lenientParticles: true })!
+    return { id: reading, prompt: reading, answers: [c.canonical], pattern: c.pattern, parts: c.parts, script: 'hiragana' }
+  }
+  it('compares against the closest accepted spelling', () => {
+    expect(nearestSpelling(vocab('しんぶん'), 'sinbon')).toBe('sinbun')
+    expect(nearestSpelling(vocab('あけましておめでとうございます'), 'akemashiteomedetougezaimasu')).toBe('akemashiteomedetougozaimasu')
+    expect(nearestSpelling({ id: 'つ', prompt: 'つ', answers: ['tsu', 'tu'], script: 'hiragana' }, 'ta')).toBe('tu')
+  })
+  it('produces a minimal character diff', () => {
+    expect(diffChars('gezai', 'gozai')).toEqual([
+      { type: 'eq', a: 'g', b: 'g' }, { type: 'sub', a: 'e', b: 'o' },
+      { type: 'eq', a: 'z', b: 'z' }, { type: 'eq', a: 'a', b: 'a' }, { type: 'eq', a: 'i', b: 'i' },
+    ])
+    expect(diffChars('gakou', 'gakkou').filter((o) => o.type !== 'eq')).toEqual([{ type: 'del', b: 'k' }])
+    expect(diffChars('kaa', 'ka').filter((o) => o.type !== 'eq')).toEqual([{ type: 'ins', a: 'a' }])
+  })
+})

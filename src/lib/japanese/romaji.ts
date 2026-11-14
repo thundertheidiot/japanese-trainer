@@ -42,6 +42,8 @@ export interface CompiledReading {
   pattern: RegExp
   /** Wāpuro-style spelling shown as the answer, e.g. "toukyou". */
   canonical: string
+  /** Accepted spellings per kana unit, in order; `pattern` is these concatenated. */
+  parts: string[][]
 }
 
 export interface CompileOptions {
@@ -94,5 +96,6 @@ export function compileReading(reading: string, opts: CompileOptions = {}): Comp
   return {
     pattern: new RegExp('^' + parts.map((p) => `(?:${p.map(escape).join('|')})`).join('') + '$'),
     canonical: parts.map((p) => p[0]).join(''),
+    parts,
   }
 }
