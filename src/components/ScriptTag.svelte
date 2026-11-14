@@ -13,7 +13,7 @@
     letter-spacing: 0.08em;
     padding: 1px 7px;
     border-radius: 99px;
-    color: #fff;
+    color: var(--accent-fg);
     background: var(--script-color);
   }
 </style>
