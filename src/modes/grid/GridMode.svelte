@@ -12,7 +12,8 @@
   /**
    * pending   – not answered yet
    * correct   – right on the first try
-   * wrong     – missed; shows the answer. With repeatMissed it reopens when revisited.
+   * wrong     – missed. With repeatMissed the answer stays hidden until the run ends and the
+   *             cell reopens when revisited; otherwise the answer is shown straight away.
    * retry     – reopened after a miss; answer hidden again
    * corrected – right on a later attempt
    * skipped   – left empty when the run was finished early
@@ -31,6 +32,9 @@
   const isOpen = (c: Cell) =>
     c.state === 'pending' || c.state === 'retry' || (run.repeatMissed && c.state === 'wrong')
   const isEditable = (c: Cell) => !finished && (c.state === 'pending' || c.state === 'retry')
+  /** Hide corrections while misses are still being retried, so you have to recall them. */
+  const showAnswer = (c: Cell) =>
+    (c.state === 'wrong' || c.state === 'skipped') && (finished || !run.repeatMissed)
   const settled = $derived(cells.filter((c) => !isOpen(c)).length)
 
   $effect(() => inputs[0]?.focus())
@@ -47,7 +51,7 @@
     if (!isEditable(c)) return
     const given = normalize(c.value)
     if (!given) {
-      if (c.state === 'retry') c.state = 'wrong' // left without answering: show the answer again
+      if (c.state === 'retry') c.state = 'wrong' // left without answering: back to the queue
       return
     }
     const ok = isCorrect(c.item, given)
@@ -62,7 +66,8 @@
       const j = (from + step) % cells.length
       if (isOpen(cells[j])) return inputs[j]?.focus()
     }
-    // Only this cell is left: stay so its answer stays readable; Enter reopens it.
+    // Only this cell is left: retry it in place.
+    reopen(from)
   }
 
   function focusPrev(from: number) {
@@ -131,7 +136,7 @@
         spellcheck="false"
         aria-label="romaji for {cell.item.kana}"
       />
-      <span class="expected">{cell.state === 'wrong' || cell.state === 'skipped' ? answerLabel(cell.item) : ''}</span>
+      <span class="expected">{showAnswer(cell) ? answerLabel(cell.item) : ''}</span>
     </label>
   {/each}
 </div>
