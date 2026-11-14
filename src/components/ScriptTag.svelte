@@ -1,0 +1,19 @@
+<script lang="ts">
+  import type { ScriptId } from '../data/kana'
+  let { script }: { script: ScriptId } = $props()
+</script>
+
+<span class="tag" data-script={script}>{script}</span>
+
+<style>
+  .tag {
+    display: inline-block;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 1px 7px;
+    border-radius: 99px;
+    color: #fff;
+    background: var(--script-color);
+  }
+</style>
