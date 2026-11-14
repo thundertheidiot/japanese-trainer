@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
+  import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
   import { answerLabel, isCorrect, normalize } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
@@ -22,6 +23,15 @@
   let inputEl: HTMLInputElement | undefined = $state()
 
   $effect(() => inputEl?.focus())
+
+  /** Shrink long prompts (words, phrases) so they fit on one or two lines. */
+  function sizeFor(text: string) {
+    const n = [...text].length
+    if (n <= 2) return 'clamp(96px, 30vw, 160px)'
+    if (n <= 4) return 'clamp(56px, 16vw, 112px)'
+    if (n <= 8) return 'clamp(40px, 10vw, 72px)'
+    return 'clamp(28px, 6vw, 48px)'
+  }
 
   async function advance() {
     input = ''
@@ -74,7 +84,8 @@
       <div class="tagline">
         {#if showScriptLabel}<ScriptTag script={current.script} />{/if}
       </div>
-      <div class="kana jp">{current.kana}</div>
+      <div class="kana" style:font-size={sizeFor(current.prompt)}><Prompt item={current} /></div>
+      {#if current.meaning}<div class="meaning">{current.meaning}</div>{/if}
       <input
         class="answer"
         bind:this={inputEl}
@@ -104,7 +115,8 @@
   .progress > div { height: 100%; background: var(--accent); transition: width 0.15s; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 16px 24px; }
   .tagline { min-height: 1.2rem; }
-  .kana { font-size: clamp(96px, 30vw, 160px); line-height: 1.1; font-weight: 700; }
+  .kana { line-height: 1.5; font-weight: 700; overflow-wrap: anywhere; }
+  .meaning { color: var(--muted); margin-top: 4px; }
   .answer {
     width: 100%; max-width: 280px; margin-top: 18px; font-size: 1.6rem; text-align: center;
     padding: 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--bg); color: var(--fg); outline: none;

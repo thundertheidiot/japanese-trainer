@@ -7,14 +7,14 @@ export const MODES: QuizMode[] = [
   {
     id: 'single',
     name: 'One at a time',
-    description: 'A single kana on screen. Fast drilling.',
+    description: 'One question on screen at a time. Fast drilling.',
     component: SingleMode,
     options: [{ key: 'repeatMissed', label: 'Repeat missed until correct', default: true }],
   },
   {
     id: 'grid',
     name: 'All at once',
-    description: 'Every kana on one page, so you can compare look-alikes.',
+    description: 'Everything on one page, so you can compare look-alikes.',
     component: GridMode,
     options: [
       { key: 'shuffle', label: 'Shuffle order', default: true },

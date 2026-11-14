@@ -1,14 +1,23 @@
-import type { ScriptId } from '../../data/kana'
+import type { Segment } from '../japanese/furigana'
 
-/** One question in a quiz run. */
+/** Colour/label category for an item. Matches `[data-script]` rules in app.css. */
+export type ItemScript = 'hiragana' | 'katakana' | 'kanji' | 'mixed'
+
+/** One question in a quiz run. Sources (kana chart, vocab, …) produce these; modes consume them. */
 export interface QuizItem {
-  /** Unique across scripts, e.g. "katakana:シ". */
+  /** Unique within a run, e.g. "katakana:シ" or "vocab:学校|がっこう". */
   id: string
-  kana: string
+  /** Text shown as the question. */
+  prompt: string
+  /** Optional furigana breakdown of `prompt`; rendered instead of the plain prompt. */
+  segments?: Segment[]
+  /** Optional English hint shown with the prompt. */
+  meaning?: string
+  /** Accepted answers; `answers[0]` is shown as the correct one. */
   answers: string[]
-  script: ScriptId
-  /** Selection key of the row this came from. */
-  rowKey: string
+  /** When set, any normalized input matching this is also accepted. */
+  pattern?: RegExp
+  script: ItemScript
 }
 
 export interface ItemResult {

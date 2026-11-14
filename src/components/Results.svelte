@@ -1,5 +1,6 @@
 <script lang="ts">
   import { answerLabel } from '../lib/quiz/answer'
+  import Prompt from './Prompt.svelte'
   import type { QuizResult } from '../lib/quiz/types'
 
   let {
@@ -48,8 +49,9 @@
       {#each missed as r (r.item.id)}
         {@const wrong = [...new Set(r.attempts.filter((a) => a && !r.item.answers.includes(a)))]}
         <div class="m" data-script={r.item.script}>
-          <div class="k jp">{r.item.kana}</div>
+          <div class="k"><Prompt item={r.item} /></div>
           <div class="r">{answerLabel(r.item)}</div>
+          {#if r.item.meaning}<div class="r">{r.item.meaning}</div>{/if}
           {#if wrong.length}<div class="you">you: {wrong.join(', ')}</div>{/if}
         </div>
       {/each}
@@ -69,7 +71,7 @@
   .muted { color: var(--muted); }
   h3 { margin: 20px 0 8px; }
   .missed { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-  .m { width: 84px; }
+  .m { min-width: 84px; max-width: 220px; padding: 8px 10px !important; }
   .m { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--script-color); border-radius: 10px; padding: 8px 4px; }
   .k { font-size: 2rem; }
   .r { color: var(--muted); font-size: 0.85rem; }
