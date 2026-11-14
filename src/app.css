@@ -1,28 +1,29 @@
 /*
- * Colours: madoromi (~/Documents/src/madoromi), season haru 春.
- * Dark = haru-yoru 夜, light = haru-hiru 昼. Names in comments are madoromi keys.
+ * Colours: madoromi (~/Documents/src/madoromi).
+ * Light = aki-hiru 秋昼, dark = haru-yoru 春夜. Names in comments are madoromi keys.
  */
 :root {
-  --bg: #ece5ef;        /* hyoshi */
-  --card: #f6eff8;      /* kami */
-  --fg: #584a5c;        /* sumi */
-  --muted: #77697c;     /* usuzumi0 (kasure2 is too faint for text on light paper) */
-  --line: #d9ccdd;      /* nijimi0 */
-  --chip: #e2dbe5;      /* chitsu */
-  --accent: #6928bd;    /* fuji */
-  --accent-fg: #f6eff8; /* kami */
-  --hiragana: #1955bf;  /* ai */
-  --katakana: #b25d9d;  /* botan */
-  --kanji: #009162;     /* tokiwa */
-  --mixed: #fd5217;     /* kaki */
-  --ok: #5e8933;        /* wakaba */
-  --bad: #ce2700;       /* beni */
-  --warn: #ad8f3a;      /* yamabuki (bright variant, readable as text) */
+  --bg: #f0e6dd;        /* hyoshi */
+  --card: #f8f0e9;      /* kami */
+  --fg: #5d4c3c;        /* sumi */
+  --muted: #7d6b5a;     /* usuzumi0 (kasure2 is too faint for text on light paper) */
+  --line: #dfcebf;      /* nijimi0 */
+  --chip: #e6dcd3;      /* chitsu */
+  --accent: #581ca7;    /* fuji */
+  --accent-fg: #f8f0e9; /* kami */
+  --hiragana: #384dad;  /* ai */
+  --katakana: #a1488d;  /* botan */
+  --kanji: #008b57;     /* tokiwa */
+  --mixed: #ff5635;     /* kaki */
+  --ok: #7e8418;        /* wakaba */
+  --bad: #a43b3b;       /* beni */
+  --warn: #e3940b;      /* yamabuki */
   --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-jp: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
   color-scheme: light;
 }
 
+/* Dark: when the system is dark (unless the user picked light), or when the user picked dark. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #1c151f;        /* hyoshi */
@@ -42,6 +43,26 @@
     --warn: #ffc849;      /* yamabuki */
     color-scheme: dark;
   }
+}
+
+/* Keep in sync with the block above. */
+:root[data-theme='dark'] {
+  --bg: #1c151f;        /* hyoshi */
+  --card: #241c26;      /* kami */
+  --fg: #e1d1e7;        /* sumi */
+  --muted: #9f93a4;     /* kasure2 */
+  --line: #392e3c;      /* nijimi0 */
+  --chip: #2f2532;      /* between kami and nijimi0 */
+  --accent: #ddb3ff;    /* fuji */
+  --accent-fg: #241c26; /* kami */
+  --hiragana: #6eadff;  /* ai */
+  --katakana: #fe8dc0;  /* botan */
+  --kanji: #7bd6b6;     /* tokiwa */
+  --mixed: #ffbb74;     /* kaki */
+  --ok: #c1dd4a;        /* wakaba */
+  --bad: #ff8b79;       /* beni */
+  --warn: #ffc849;      /* yamabuki */
+  color-scheme: dark;
 }
 
 /* Any element tagged with a script picks up that script's colour. */
