@@ -1,19 +1,23 @@
+/*
+ * Colours: madoromi (~/Documents/src/madoromi), season haru 春.
+ * Dark = haru-yoru 夜, light = haru-hiru 昼. Names in comments are madoromi keys.
+ */
 :root {
-  --bg: #f6f4ef;
-  --card: #ffffff;
-  --fg: #1f1d1a;
-  --muted: #77716a;
-  --line: #e2ddd4;
-  --chip: #efebe3;
-  --accent: #d1473a;
-  --accent-fg: #ffffff;
-  --hiragana: #3b6fb6;
-  --katakana: #b0548f;
-  --kanji: #2f8a7e;
-  --mixed: #8a6d3b;
-  --ok: #2e8b57;
-  --bad: #d1473a;
-  --warn: #b7791f;
+  --bg: #ece5ef;        /* hyoshi */
+  --card: #f6eff8;      /* kami */
+  --fg: #584a5c;        /* sumi */
+  --muted: #77697c;     /* usuzumi0 (kasure2 is too faint for text on light paper) */
+  --line: #d9ccdd;      /* nijimi0 */
+  --chip: #e2dbe5;      /* chitsu */
+  --accent: #6928bd;    /* fuji */
+  --accent-fg: #f6eff8; /* kami */
+  --hiragana: #1955bf;  /* ai */
+  --katakana: #b25d9d;  /* botan */
+  --kanji: #009162;     /* tokiwa */
+  --mixed: #fd5217;     /* kaki */
+  --ok: #5e8933;        /* wakaba */
+  --bad: #ce2700;       /* beni */
+  --warn: #ad8f3a;      /* yamabuki (bright variant, readable as text) */
   --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-jp: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
   color-scheme: light;
@@ -21,20 +25,21 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #17161a;
-    --card: #222126;
-    --fg: #ece9e4;
-    --muted: #9a958d;
-    --line: #35333a;
-    --chip: #2c2a31;
-    --accent: #e8604f;
-    --hiragana: #6f9be0;
-    --katakana: #d37bb4;
-    --kanji: #4fbfae;
-    --mixed: #c4a46a;
-    --ok: #4cbb7f;
-    --bad: #ef6b5b;
-    --warn: #e0a84a;
+    --bg: #1c151f;        /* hyoshi */
+    --card: #241c26;      /* kami */
+    --fg: #e1d1e7;        /* sumi */
+    --muted: #9f93a4;     /* kasure2 */
+    --line: #392e3c;      /* nijimi0 */
+    --chip: #2f2532;      /* between kami and nijimi0 */
+    --accent: #ddb3ff;    /* fuji */
+    --accent-fg: #241c26; /* kami */
+    --hiragana: #6eadff;  /* ai */
+    --katakana: #fe8dc0;  /* botan */
+    --kanji: #7bd6b6;     /* tokiwa */
+    --mixed: #ffbb74;     /* kaki */
+    --ok: #c1dd4a;        /* wakaba */
+    --bad: #ff8b79;       /* beni */
+    --warn: #ffc849;      /* yamabuki */
     color-scheme: dark;
   }
 }
@@ -46,6 +51,9 @@
 [data-script='mixed'] { --script-color: var(--mixed); }
 
 * { box-sizing: border-box; }
+
+/* Native checkboxes, radios and range inputs follow the theme accent. */
+:root { accent-color: var(--accent); }
 
 body {
   margin: 0;

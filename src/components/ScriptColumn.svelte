@@ -56,6 +56,6 @@
     border-radius: 8px; padding: 6px 8px; cursor: pointer; font-size: 1rem; min-width: 44px;
   }
   .row small { display: block; font-size: 0.65rem; color: var(--muted); font-family: var(--font-ui); }
-  .row.on { background: var(--script-color); border-color: var(--script-color); color: #fff; }
-  .row.on small { color: rgb(255 255 255 / 0.8); }
+  .row.on { background: var(--script-color); border-color: var(--script-color); color: var(--accent-fg); }
+  .row.on small { color: var(--accent-fg); opacity: 0.8; }
 </style>
