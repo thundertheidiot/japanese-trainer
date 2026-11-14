@@ -18,6 +18,12 @@ export interface VocabSettings {
   maxLength: number
   /** Items per round; 0 = all matching. */
   count: number
+  /** Restrict words to the selected kana rows. Off = any word (handy for meaning practice). */
+  kanaFilter: boolean
+  /** Easiest JLPT level to stop at: 5 = N5 only, 4 = N5–N4 … 1 = N5–N1; 0 = don't filter by JLPT. */
+  jlpt: number
+  /** 'smart' = due reviews, then new words (easiest first); 'random' = any matching words. */
+  order: 'smart' | 'random'
 }
 
 export interface Settings {
@@ -30,6 +36,10 @@ export interface Settings {
   /** Chosen mode per source id. */
   modeBySource: Record<string, string>
   showScriptLabel: boolean
+  /** Update the study history (spaced repetition) with each finished round. */
+  trackProgress: boolean
+  /** Read words aloud (browser text-to-speech) after answering. */
+  speak: boolean
   /** Per-mode option values, keyed by mode id then option key. */
   modeOptions: Record<string, Record<string, boolean>>
 }
@@ -49,10 +59,15 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
     minLength: 0,
     maxLength: 0,
     count: 20,
+    kanaFilter: true,
+    jlpt: 0,
+    order: 'smart',
   },
   modeId: 'single',
   modeBySource: {},
   showScriptLabel: false,
+  trackProgress: true,
+  speak: true,
   modeOptions: {},
 })
 

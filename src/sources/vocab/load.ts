@@ -13,7 +13,11 @@ export function loadVocab(): Promise<VocabEntry[]> {
 }
 
 async function build(): Promise<VocabEntry[]> {
-  const { default: dict } = await import('../../data/vocab/vocab.json')
+  const [{ default: dict }, { default: jlpt }] = await Promise.all([
+    import('../../data/vocab/vocab.json'),
+    import('../../data/vocab/jlpt.json'),
+  ])
+  const levels = jlpt.levels as Record<string, number>
   const out: VocabEntry[] = []
 
   for (const p of PHRASES) {
@@ -30,6 +34,7 @@ async function build(): Promise<VocabEntry[]> {
       segments: hasKanji ? segments : null,
       romaji: p.romaji,
       rank: -1,
+      jlpt: 0,
       units,
     })
   }
@@ -47,6 +52,7 @@ async function build(): Promise<VocabEntry[]> {
       meaning: gloss,
       segments: text ? alignFurigana(text, reading) : null,
       rank,
+      jlpt: levels[`${text}|${reading}`] ?? 0,
       units,
     })
   }

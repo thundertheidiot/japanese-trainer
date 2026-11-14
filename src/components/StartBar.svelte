@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { currentModeId, settings } from '../lib/settings.svelte'
+  import { speech, speechSupported } from '../lib/speech.svelte'
   import { getMode, resolveOptions } from '../modes/registry'
 
   /** Sticky footer with shared + mode options and the Start button. `children` adds source options. */
@@ -11,7 +12,7 @@
     children,
   }: { count: number; unit?: string; onstart: () => void; children?: Snippet } = $props()
 
-  const mode = $derived(getMode(currentModeId()))
+  const mode = $derived(getMode(currentModeId(), settings.sourceId))
   const modeOpts = $derived(resolveOptions(mode, settings.modeOptions[mode.id]))
 
   function setModeOption(key: string, value: boolean) {
@@ -23,6 +24,14 @@
   <div class="opts">
     {@render children?.()}
     <label><input type="checkbox" bind:checked={settings.showScriptLabel} /> Show script label</label>
+    <label title="Save results to your word history, which schedules reviews. Off: rounds don't change anything.">
+      <input type="checkbox" bind:checked={settings.trackProgress} /> Track progress
+    </label>
+    {#if speechSupported}
+      <label title={speech.hasJapaneseVoice ? 'Read words aloud after answering' : 'No Japanese voice found; install one in your OS/browser'}>
+        <input type="checkbox" bind:checked={settings.speak} /> Speak words{#if !speech.hasJapaneseVoice}<span class="warn">(no Japanese voice)</span>{/if}
+      </label>
+    {/if}
     {#each mode.options as opt (opt.key)}
       <label>
         <input type="checkbox" checked={modeOpts[opt.key]}
@@ -48,4 +57,5 @@
   .opts :global(label) { display: flex; gap: 6px; align-items: center; cursor: pointer; }
   .go { display: flex; gap: 14px; align-items: center; }
   .count { color: var(--muted); }
+  .warn { color: var(--warn); font-size: 0.85em; margin-left: 4px; }
 </style>
