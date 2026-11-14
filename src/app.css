@@ -1,0 +1,75 @@
+:root {
+  --bg: #f6f4ef;
+  --card: #ffffff;
+  --fg: #1f1d1a;
+  --muted: #77716a;
+  --line: #e2ddd4;
+  --chip: #efebe3;
+  --accent: #d1473a;
+  --accent-fg: #ffffff;
+  --hiragana: #3b6fb6;
+  --katakana: #b0548f;
+  --ok: #2e8b57;
+  --bad: #d1473a;
+  --warn: #b7791f;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-jp: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #17161a;
+    --card: #222126;
+    --fg: #ece9e4;
+    --muted: #9a958d;
+    --line: #35333a;
+    --chip: #2c2a31;
+    --accent: #e8604f;
+    --hiragana: #6f9be0;
+    --katakana: #d37bb4;
+    --ok: #4cbb7f;
+    --bad: #ef6b5b;
+    --warn: #e0a84a;
+    color-scheme: dark;
+  }
+}
+
+/* Any element tagged with a script picks up that script's colour. */
+[data-script='hiragana'] { --script-color: var(--hiragana); }
+[data-script='katakana'] { --script-color: var(--katakana); }
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.4 var(--font-ui);
+}
+
+.jp { font-family: var(--font-jp); }
+
+.btn {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 22px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn.small { padding: 7px 14px; }
+.btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.link {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 2px 4px;
+}
