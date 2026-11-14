@@ -26,8 +26,12 @@ export interface VocabSettings {
   order: 'smart' | 'random'
 }
 
+export type ThemeChoice = 'system' | 'light' | 'dark'
+
 export interface Settings {
   sourceId: string
+  /** Colour scheme; 'system' follows the OS. Applied as <html data-theme> (see index.html). */
+  theme: ThemeChoice
   /** Selected kana rows for the kana source (see lib/quiz/selection.ts). */
   selection: string[]
   vocab: VocabSettings
@@ -48,6 +52,7 @@ const allHiragana = SCRIPTS[0].groups.flatMap((g) => g.rows.map((r) => rowKey('h
 
 export const settings = persisted<Settings>('kana-quiz:settings:v1', {
   sourceId: 'kana',
+  theme: 'system',
   selection: ['hiragana:main:a'],
   vocab: {
     selection: allHiragana,
