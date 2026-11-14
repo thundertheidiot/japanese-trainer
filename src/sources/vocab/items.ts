@@ -21,6 +21,7 @@ export function toQuizItem(e: VocabEntry, opts: { showFurigana: boolean }): Quiz
     meaning: e.meaning,
     answers: [e.romaji ?? compiled.canonical],
     pattern: compiled.pattern,
+    parts: compiled.parts,
     script: scriptOf(e),
   }
 }

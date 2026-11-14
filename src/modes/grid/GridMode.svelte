@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import AnswerDiff from '../../components/AnswerDiff.svelte'
   import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
   import { answerLabel, isCorrect, normalize } from '../../lib/quiz/answer'
@@ -146,6 +147,9 @@
         aria-label="romaji for {cell.item.prompt}"
       />
       <span class="expected">{showAnswer(cell) ? answerLabel(cell.item) : ''}</span>
+      {#if showAnswer(cell) && cell.state === 'wrong' && normalize(cell.value)}
+        <AnswerDiff item={cell.item} typed={cell.value} compact />
+      {/if}
     </label>
   {/each}
 </div>

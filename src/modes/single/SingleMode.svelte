@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
+  import AnswerDiff from '../../components/AnswerDiff.svelte'
   import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
   import { answerLabel, isCorrect, normalize } from '../../lib/quiz/answer'
@@ -105,6 +106,7 @@
         spellcheck="false"
       />
       <div class="feedback">{missed ? answerLabel(current) : ''}</div>
+      {#if missed && normalize(input)}<div class="diff"><AnswerDiff item={current} typed={input} /></div>{/if}
     </div>
   {/if}
 
@@ -132,6 +134,7 @@
   .answer:focus { border-color: var(--accent); }
   .card.bad .answer { border-color: var(--bad); color: var(--bad); }
   .feedback { min-height: 1.6em; margin-top: 10px; font-weight: 600; color: var(--bad); }
+  .diff { margin-top: 8px; }
   .score { display: flex; justify-content: center; gap: 18px; margin-top: 14px; font-weight: 600; }
   .ok { color: var(--ok); }
   .bad { color: var(--bad); }
