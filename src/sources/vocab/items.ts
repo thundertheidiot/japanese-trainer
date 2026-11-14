@@ -18,6 +18,7 @@ export function toQuizItem(e: VocabEntry, opts: { showFurigana: boolean }): Quiz
     id: e.id,
     prompt: e.text,
     segments: opts.showFurigana && e.segments ? e.segments : undefined,
+    reading: e.segments ? e.reading : undefined,
     meaning: e.meaning,
     answers: [e.romaji ?? compiled.canonical],
     pattern: compiled.pattern,

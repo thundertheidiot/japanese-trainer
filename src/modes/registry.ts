@@ -1,4 +1,5 @@
 import GridMode from './grid/GridMode.svelte'
+import MatchMode from './match/MatchMode.svelte'
 import SingleMode from './single/SingleMode.svelte'
 import type { QuizMode } from './types'
 
@@ -22,10 +23,29 @@ export const MODES: QuizMode[] = [
     ],
     keepMountedOnFinish: true,
   },
+  {
+    id: 'match',
+    name: 'Match meanings',
+    description: 'Pair each word with its English meaning. Learn what words mean.',
+    component: MatchMode,
+    options: [
+      { key: 'decoys', label: 'Extra decoy meanings', default: true },
+      { key: 'repeatMissed', label: 'Bring missed words back', default: true },
+      { key: 'flip', label: 'English on the left', default: false },
+    ],
+    sources: ['vocab'],
+    choiceAnswers: true,
+  },
 ]
 
-export function getMode(id: string): QuizMode {
-  return MODES.find((m) => m.id === id) ?? MODES[0]
+export function modesFor(sourceId: string): QuizMode[] {
+  return MODES.filter((m) => !m.sources || m.sources.includes(sourceId))
+}
+
+/** The mode with this id if the source offers it, else the source's first mode. */
+export function getMode(id: string, sourceId: string): QuizMode {
+  const available = modesFor(sourceId)
+  return available.find((m) => m.id === id) ?? available[0]
 }
 
 export function resolveOptions(mode: QuizMode, stored: Record<string, boolean> | undefined) {

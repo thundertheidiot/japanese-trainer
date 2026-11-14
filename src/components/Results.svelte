@@ -7,6 +7,7 @@
   let {
     result,
     showMissed = true,
+    choiceAnswers = false,
     onretry,
     onagain,
     onback,
@@ -14,6 +15,8 @@
     result: QuizResult
     /** Hide the missed list when the mode already shows its own review. */
     showMissed?: boolean
+    /** Attempts are picked options (e.g. meanings), shown as-is rather than diffed as rōmaji. */
+    choiceAnswers?: boolean
     onretry: () => void
     onagain: () => void
     onback: () => void
@@ -48,12 +51,13 @@
     <h3>Missed</h3>
     <div class="missed">
       {#each missed as r (r.item.id)}
-        {@const wrong = r.attempts.filter((a) => a && !isCorrect(r.item, a))}
+        {@const wrong = r.attempts.filter((a) => a && (choiceAnswers ? a !== r.item.meaning : !isCorrect(r.item, a)))}
         <div class="m" data-script={r.item.script}>
           <div class="k"><Prompt item={r.item} /></div>
           <div class="r">{answerLabel(r.item)}</div>
           {#if r.item.meaning}<div class="r">{r.item.meaning}</div>{/if}
-          {#if wrong.length}<div class="you"><AnswerDiff item={r.item} typed={wrong[0]} compact /></div>{/if}
+          {#if wrong.length && choiceAnswers}<div class="you picked">not “{wrong[0]}”</div>
+          {:else if wrong.length}<div class="you"><AnswerDiff item={r.item} typed={wrong[0]} compact /></div>{/if}
         </div>
       {/each}
     </div>
@@ -77,6 +81,7 @@
   .k { font-size: 2rem; }
   .r { color: var(--muted); font-size: 0.85rem; }
   .you { margin-top: 4px; }
+  .picked { color: var(--bad); font-size: 0.8rem; }
   kbd {
     font: inherit; font-size: 0.7rem; font-weight: 400; color: var(--muted);
     border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; margin-left: 6px;

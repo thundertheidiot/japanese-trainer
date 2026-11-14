@@ -11,6 +11,8 @@ export interface QuizItem {
   prompt: string
   /** Optional furigana breakdown of `prompt`; rendered instead of the plain prompt. */
   segments?: Segment[]
+  /** Kana reading, when it differs from what `prompt` shows (kanji words). */
+  reading?: string
   /** Optional English hint shown with the prompt. */
   meaning?: string
   /** Accepted answers; `answers[0]` is shown as the correct one. */

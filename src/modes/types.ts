@@ -30,4 +30,11 @@ export interface QuizMode {
    * e.g. so the grid can still be reviewed after finishing.
    */
   keepMountedOnFinish?: boolean
+  /** Source ids (tabs) this mode is offered on; omit for all. */
+  sources?: string[]
+  /**
+   * Answers are picked, not typed: attempts hold the chosen option (e.g. an English meaning),
+   * so results list them as-is instead of diffing them as rōmaji.
+   */
+  choiceAnswers?: boolean
 }

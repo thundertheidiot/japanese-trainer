@@ -23,6 +23,8 @@ export interface VocabEntry {
   romaji?: string
   /** Frequency rank among dictionary entries (0 = most common); -1 for curated phrases. */
   rank: number
+  /** JLPT level: 5 = N5 (easiest) … 1 = N1; 0 = not on the lists. */
+  jlpt: number
   /** Kana units of the reading (see lib/japanese/romaji.ts tokenize). */
   units: string[]
 }

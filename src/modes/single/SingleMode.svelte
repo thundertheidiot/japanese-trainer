@@ -6,6 +6,7 @@
   import { answerLabel, isCorrect, normalize } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
+  import { speakItem } from '../../lib/speech.svelte'
   import type { QuizItem } from '../../lib/quiz/types'
   import type { QuizModeProps } from '../types'
 
@@ -52,6 +53,7 @@
     if (!current) return
     if (missed) return advance()
     const given = normalize(input)
+    speakItem(current)
     if (isCorrect(current, given)) {
       tracker.record(current, given, true)
       done++

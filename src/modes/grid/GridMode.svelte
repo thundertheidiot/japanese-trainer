@@ -6,6 +6,7 @@
   import { answerLabel, isCorrect, normalize } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
+  import { speakItem } from '../../lib/speech.svelte'
   import type { QuizItem } from '../../lib/quiz/types'
   import type { QuizModeProps } from '../types'
 
@@ -66,6 +67,7 @@
     const ok = isCorrect(c.item, given)
     c.state = ok ? (c.state === 'retry' ? 'corrected' : 'correct') : 'wrong'
     tracker.record(c.item, given, ok)
+    if (ok) speakItem(c.item)
     if (!cells.some(isOpen)) finish()
   }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Results from './components/Results.svelte'
+  import { recordRun } from './lib/history.svelte'
   import type { QuizItem, QuizResult } from './lib/quiz/types'
   import { currentModeId, settings } from './lib/settings.svelte'
   import { getMode, resolveOptions } from './modes/registry'
@@ -15,7 +16,7 @@
 
   const source = $derived(getSource(settings.sourceId))
   const Setup = $derived(source.setup)
-  const mode = $derived(getMode(currentModeId()))
+  const mode = $derived(getMode(currentModeId(), settings.sourceId))
   const Mode = $derived(mode.component)
   const options = $derived(resolveOptions(mode, settings.modeOptions[mode.id]))
 
@@ -28,6 +29,7 @@
   }
 
   function finish(r: QuizResult) {
+    if (settings.trackProgress) recordRun(r)
     result = r
     phase = 'results'
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -39,7 +41,7 @@
 <main>
   {#if phase === 'setup'}
     <header>
-      <h1>Kana Quiz</h1>
+      <h1>Japanese Practice</h1>
       <nav class="tabs" aria-label="Content">
         {#each SOURCES as s (s.id)}
           <button class:on={s.id === source.id} aria-current={s.id === source.id} onclick={() => (settings.sourceId = s.id)}>
@@ -54,6 +56,7 @@
       <Results
         {result}
         showMissed={!mode.keepMountedOnFinish}
+        choiceAnswers={mode.choiceAnswers}
         onretry={() => start(result!.items.filter((r) => !r.firstTry).map((r) => r.item))}
         onagain={() => start(items)}
         onback={toSetup}
