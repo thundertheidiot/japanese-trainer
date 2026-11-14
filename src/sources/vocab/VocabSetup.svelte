@@ -26,7 +26,7 @@
   const preview = $derived(shuffle(matching).slice(0, 18))
 
   const TOP_N = [500, 1000, 2500, 5000, 10000, 0]
-  const LENGTHS = [0, 2, 3, 4, 6, 8]
+  const LENGTHS = [0, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20]
   const COUNTS = [10, 20, 50, 100, 0]
 
   function start() {
@@ -76,7 +76,13 @@
         {#each TOP_N as n (n)}<option value={n}>{n ? `${n.toLocaleString()} words` : 'All'}</option>{/each}
       </select>
     </label>
-    <label>
+    <label title="Length in kana; combos like きゃ count as one">
+      <span class="label">Min length</span>
+      <select bind:value={v.minLength}>
+        {#each LENGTHS as n (n)}<option value={n}>{n ? `${n} kana` : 'Any'}</option>{/each}
+      </select>
+    </label>
+    <label title="Length in kana; combos like きゃ count as one">
       <span class="label">Max length</span>
       <select bind:value={v.maxLength}>
         {#each LENGTHS as n (n)}<option value={n}>{n ? `${n} kana` : 'Any'}</option>{/each}

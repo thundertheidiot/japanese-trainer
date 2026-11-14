@@ -15,6 +15,7 @@ export function filterVocab(entries: VocabEntry[], f: VocabSettings): VocabEntry
       f.kinds[e.kind] &&
       (!f.topN || e.rank < f.topN) &&
       (f.includeKanji || !e.segments) &&
+      (!f.minLength || e.units.length >= f.minLength) &&
       (!f.maxLength || e.units.length <= f.maxLength) &&
       e.units.every((u) => allowed.has(u)),
   )

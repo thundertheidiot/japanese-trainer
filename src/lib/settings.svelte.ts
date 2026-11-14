@@ -13,7 +13,8 @@ export interface VocabSettings {
   allowSpecial: boolean
   /** Only the N most common dictionary entries; 0 = all. Curated phrases are always in. */
   topN: number
-  /** Max length in kana units; 0 = no limit. */
+  /** Min / max length in kana units; 0 = no limit. */
+  minLength: number
   maxLength: number
   /** Items per round; 0 = all matching. */
   count: number
@@ -42,6 +43,7 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
     showFurigana: true,
     allowSpecial: true,
     topN: 2500,
+    minLength: 0,
     maxLength: 0,
     count: 20,
   },
