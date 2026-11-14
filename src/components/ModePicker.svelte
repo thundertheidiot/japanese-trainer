@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { settings } from '../lib/settings.svelte'
+  import { currentModeId, setCurrentModeId } from '../lib/settings.svelte'
   import { MODES } from '../modes/registry'
 </script>
 
 <div class="modes" role="radiogroup" aria-label="Quiz mode">
   {#each MODES as m (m.id)}
-    <button class="mode" class:on={m.id === settings.modeId} role="radio" aria-checked={m.id === settings.modeId}
-      onclick={() => (settings.modeId = m.id)}>
+    <button class="mode" class:on={m.id === currentModeId()} role="radio" aria-checked={m.id === currentModeId()}
+      onclick={() => setCurrentModeId(m.id)}>
       <strong>{m.name}</strong>
       <span>{m.description}</span>
     </button>
