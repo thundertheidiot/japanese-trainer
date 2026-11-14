@@ -1,7 +1,7 @@
 <script lang="ts">
   import Results from './components/Results.svelte'
   import type { QuizItem, QuizResult } from './lib/quiz/types'
-  import { settings } from './lib/settings.svelte'
+  import { currentModeId, settings } from './lib/settings.svelte'
   import { getMode, resolveOptions } from './modes/registry'
   import { SOURCES, getSource } from './sources/registry'
 
@@ -15,7 +15,7 @@
 
   const source = $derived(getSource(settings.sourceId))
   const Setup = $derived(source.setup)
-  const mode = $derived(getMode(settings.modeId))
+  const mode = $derived(getMode(currentModeId()))
   const Mode = $derived(mode.component)
   const options = $derived(resolveOptions(mode, settings.modeOptions[mode.id]))
 

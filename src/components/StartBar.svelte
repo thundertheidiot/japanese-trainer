@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { settings } from '../lib/settings.svelte'
+  import { currentModeId, settings } from '../lib/settings.svelte'
   import { getMode, resolveOptions } from '../modes/registry'
 
   /** Sticky footer with shared + mode options and the Start button. `children` adds source options. */
@@ -11,7 +11,7 @@
     children,
   }: { count: number; unit?: string; onstart: () => void; children?: Snippet } = $props()
 
-  const mode = $derived(getMode(settings.modeId))
+  const mode = $derived(getMode(currentModeId()))
   const modeOpts = $derived(resolveOptions(mode, settings.modeOptions[mode.id]))
 
   function setModeOption(key: string, value: boolean) {

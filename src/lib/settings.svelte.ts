@@ -25,7 +25,10 @@ export interface Settings {
   /** Selected kana rows for the kana source (see lib/quiz/selection.ts). */
   selection: string[]
   vocab: VocabSettings
+  /** Fallback mode for sources without their own choice yet (also the pre-per-source setting). */
   modeId: string
+  /** Chosen mode per source id. */
+  modeBySource: Record<string, string>
   showScriptLabel: boolean
   /** Per-mode option values, keyed by mode id then option key. */
   modeOptions: Record<string, Record<string, boolean>>
@@ -48,6 +51,16 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
     count: 20,
   },
   modeId: 'single',
+  modeBySource: {},
   showScriptLabel: false,
   modeOptions: {},
 })
+
+/** Mode chosen for the current source. Reactive when read inside $derived / templates. */
+export function currentModeId(): string {
+  return settings.modeBySource[settings.sourceId] ?? settings.modeId
+}
+
+export function setCurrentModeId(id: string): void {
+  settings.modeBySource[settings.sourceId] = id
+}
