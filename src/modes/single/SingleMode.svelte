@@ -24,6 +24,11 @@
 
   $effect(() => inputEl?.focus())
 
+  /** Longest text the box has to fit: what was typed, or the expected answer. */
+  const answerLen = $derived(current ? Math.max(input.length, current.answers[0].length) : 0)
+  /** Widen the card for long words/phrases so the prompt and answer stay readable. */
+  const long = $derived(!!current && ([...current.prompt].length > 8 || answerLen > 16))
+
   /** Shrink long prompts (words, phrases) so they fit on one or two lines. */
   function sizeFor(text: string) {
     const n = [...text].length
@@ -72,7 +77,7 @@
   }
 </script>
 
-<div class="wrap">
+<div class="wrap" class:long>
   <div class="top">
     <button class="link" onclick={onquit}>← Quit</button>
     <span>{done} / {total}</span>
@@ -88,6 +93,8 @@
       {#if current.meaning}<div class="meaning">{current.meaning}</div>{/if}
       <input
         class="answer"
+        style:width="max(280px, {answerLen + 3}ch)"
+        style:font-size="min(1.6rem, calc((100vw - 90px) / {((answerLen + 3) * 0.55).toFixed(2)}))"
         bind:this={inputEl}
         bind:value={input}
         readonly={missed}
@@ -109,7 +116,8 @@
 </div>
 
 <style>
-  .wrap { max-width: 520px; margin: 0 auto; text-align: center; }
+  .wrap { max-width: 520px; margin: 0 auto; text-align: center; transition: max-width 0.15s; }
+  .wrap.long { max-width: 960px; }
   .top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 0.9rem; }
   .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 10px 0 24px; }
   .progress > div { height: 100%; background: var(--accent); transition: width 0.15s; }
@@ -118,7 +126,7 @@
   .kana { line-height: 1.5; font-weight: 700; overflow-wrap: anywhere; }
   .meaning { color: var(--muted); margin-top: 4px; }
   .answer {
-    width: 100%; max-width: 280px; margin-top: 18px; font-size: 1.6rem; text-align: center;
+    max-width: 100%; margin-top: 18px; font-size: 1.6rem; text-align: center;
     padding: 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--bg); color: var(--fg); outline: none;
   }
   .answer:focus { border-color: var(--accent); }

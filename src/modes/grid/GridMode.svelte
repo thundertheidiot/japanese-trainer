@@ -38,6 +38,11 @@
     (c.state === 'wrong' || c.state === 'skipped') && (finished || !run.repeatMissed)
   /** Words and phrases need wider cells than single kana. */
   const wide = run.items.some((i) => [...i.prompt].length > 2 || i.meaning)
+  /** Long phrases take two or three columns so the answer box fits the typed text. */
+  function spanFor(c: Cell) {
+    const n = Math.max(c.value.length, c.item.answers[0].length, [...c.item.prompt].length * 2)
+    return n > 32 ? 3 : n > 16 ? 2 : undefined
+  }
   const settled = $derived(cells.filter((c) => !isOpen(c)).length)
 
   $effect(() => inputs[0]?.focus())
@@ -123,7 +128,7 @@
 
 <div class="grid" class:wide>
   {#each cells as cell, i (cell.item.id)}
-    <label class="cell {cell.state}" data-script={cell.item.script}>
+    <label class="cell {cell.state}" data-script={cell.item.script} data-span={wide ? spanFor(cell) : undefined}>
       {#if showScriptLabel}<span class="tag"><ScriptTag script={cell.item.script} /></span>{/if}
       <span class="kana"><Prompt item={cell.item} /></span>
       {#if cell.item.meaning}<span class="meaning" title={cell.item.meaning}>{cell.item.meaning}</span>{/if}
@@ -165,7 +170,10 @@
   }
   .tag { position: absolute; top: 3px; left: 4px; transform: scale(0.8); transform-origin: left top; }
   .kana { font-size: 2.2rem; line-height: 1.2; white-space: nowrap; }
-  .grid.wide { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .grid.wide { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-flow: dense; }
+  /* Only span when the viewport has room for that many 190px columns. */
+  @media (min-width: 440px) { .cell[data-span] { grid-column: span 2; } }
+  @media (min-width: 640px) { .cell[data-span='3'] { grid-column: span 3; } }
   .grid.wide .kana { font-size: 1.35rem; line-height: 1.7; white-space: normal; text-align: center; word-break: keep-all; }
   .grid.wide input { margin-top: auto; }
   .meaning {
