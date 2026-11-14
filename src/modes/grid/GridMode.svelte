@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
   import { answerLabel, isCorrect, normalize } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
@@ -35,6 +36,8 @@
   /** Hide corrections while misses are still being retried, so you have to recall them. */
   const showAnswer = (c: Cell) =>
     (c.state === 'wrong' || c.state === 'skipped') && (finished || !run.repeatMissed)
+  /** Words and phrases need wider cells than single kana. */
+  const wide = run.items.some((i) => [...i.prompt].length > 2 || i.meaning)
   const settled = $derived(cells.filter((c) => !isOpen(c)).length)
 
   $effect(() => inputs[0]?.focus())
@@ -118,11 +121,12 @@
   {/if}
 </div>
 
-<div class="grid">
+<div class="grid" class:wide>
   {#each cells as cell, i (cell.item.id)}
     <label class="cell {cell.state}" data-script={cell.item.script}>
       {#if showScriptLabel}<span class="tag"><ScriptTag script={cell.item.script} /></span>{/if}
-      <span class="kana jp">{cell.item.kana}</span>
+      <span class="kana"><Prompt item={cell.item} /></span>
+      {#if cell.item.meaning}<span class="meaning" title={cell.item.meaning}>{cell.item.meaning}</span>{/if}
       <input
         bind:this={inputs[i]}
         bind:value={cell.value}
@@ -134,13 +138,13 @@
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
-        aria-label="romaji for {cell.item.kana}"
+        aria-label="romaji for {cell.item.prompt}"
       />
       <span class="expected">{showAnswer(cell) ? answerLabel(cell.item) : ''}</span>
     </label>
   {/each}
 </div>
-<p class="hint">Enter, Space or Tab moves on. Backspace in an empty box goes back.{run.repeatMissed ? ' Missed kana come back around until you get them.' : ''}</p>
+<p class="hint">Enter, Space or Tab moves on. Backspace in an empty box goes back.{run.repeatMissed ? ' Missed ones come back around until you get them.' : ''}</p>
 
 <style>
   .bar {
@@ -161,6 +165,13 @@
   }
   .tag { position: absolute; top: 3px; left: 4px; transform: scale(0.8); transform-origin: left top; }
   .kana { font-size: 2.2rem; line-height: 1.2; white-space: nowrap; }
+  .grid.wide { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .grid.wide .kana { font-size: 1.35rem; line-height: 1.7; white-space: normal; text-align: center; word-break: keep-all; }
+  .grid.wide input { margin-top: auto; }
+  .meaning {
+    font-size: 0.75rem; color: var(--muted); text-align: center; line-height: 1.25;
+    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
   input {
     width: 100%; text-align: center; font-size: 1rem; padding: 4px; border-radius: 6px;
     border: 1px solid var(--line); background: var(--bg); color: var(--fg); outline: none;

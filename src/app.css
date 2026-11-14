@@ -9,6 +9,8 @@
   --accent-fg: #ffffff;
   --hiragana: #3b6fb6;
   --katakana: #b0548f;
+  --kanji: #2f8a7e;
+  --mixed: #8a6d3b;
   --ok: #2e8b57;
   --bad: #d1473a;
   --warn: #b7791f;
@@ -28,6 +30,8 @@
     --accent: #e8604f;
     --hiragana: #6f9be0;
     --katakana: #d37bb4;
+    --kanji: #4fbfae;
+    --mixed: #c4a46a;
     --ok: #4cbb7f;
     --bad: #ef6b5b;
     --warn: #e0a84a;
@@ -38,6 +42,8 @@
 /* Any element tagged with a script picks up that script's colour. */
 [data-script='hiragana'] { --script-color: var(--hiragana); }
 [data-script='katakana'] { --script-color: var(--katakana); }
+[data-script='kanji'] { --script-color: var(--kanji); }
+[data-script='mixed'] { --script-color: var(--mixed); }
 
 * { box-sizing: border-box; }
 

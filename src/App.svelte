@@ -1,10 +1,9 @@
 <script lang="ts">
   import Results from './components/Results.svelte'
-  import Setup from './components/Setup.svelte'
-  import { buildPool } from './lib/quiz/selection'
   import type { QuizItem, QuizResult } from './lib/quiz/types'
   import { settings } from './lib/settings.svelte'
   import { getMode, resolveOptions } from './modes/registry'
+  import { SOURCES, getSource } from './sources/registry'
 
   type Phase = 'setup' | 'quiz' | 'results'
 
@@ -14,6 +13,8 @@
   /** Bumped on every start so the mode component remounts fresh. */
   let runId = $state(0)
 
+  const source = $derived(getSource(settings.sourceId))
+  const Setup = $derived(source.setup)
   const mode = $derived(getMode(settings.modeId))
   const Mode = $derived(mode.component)
   const options = $derived(resolveOptions(mode, settings.modeOptions[mode.id]))
@@ -37,7 +38,17 @@
 
 <main>
   {#if phase === 'setup'}
-    <Setup onstart={() => start(buildPool(settings.selection))} />
+    <header>
+      <h1>Kana Quiz</h1>
+      <nav class="tabs" aria-label="Content">
+        {#each SOURCES as s (s.id)}
+          <button class:on={s.id === source.id} aria-current={s.id === source.id} onclick={() => (settings.sourceId = s.id)}>
+            {s.name}
+          </button>
+        {/each}
+      </nav>
+    </header>
+    <Setup onstart={start} />
   {:else}
     {#if phase === 'results' && result}
       <Results
@@ -50,13 +61,7 @@
     {/if}
     {#if phase === 'quiz' || mode.keepMountedOnFinish}
       {#key runId}
-        <Mode
-          {items}
-          {options}
-          showScriptLabel={settings.showScriptLabel}
-          onfinish={finish}
-          onquit={toSetup}
-        />
+        <Mode {items} {options} showScriptLabel={settings.showScriptLabel} onfinish={finish} onquit={toSetup} />
       {/key}
     {/if}
   {/if}
@@ -64,4 +69,12 @@
 
 <style>
   main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  h1 { font-size: 1.6rem; margin: 0; }
+  .tabs { display: flex; background: var(--chip); border-radius: 10px; padding: 3px; }
+  .tabs button {
+    font: inherit; font-weight: 600; border: 0; background: none; color: var(--muted);
+    padding: 7px 18px; border-radius: 8px; cursor: pointer;
+  }
+  .tabs button.on { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 </style>

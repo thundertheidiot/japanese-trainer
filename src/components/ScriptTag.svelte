@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { ScriptId } from '../data/kana'
-  let { script }: { script: ScriptId } = $props()
+  import type { ItemScript } from '../lib/quiz/types'
+  let { script }: { script: ItemScript } = $props()
 </script>
 
 <span class="tag" data-script={script}>{script}</span>
