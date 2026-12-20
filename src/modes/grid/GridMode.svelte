@@ -3,7 +3,7 @@
   import AnswerDiff from '../../components/AnswerDiff.svelte'
   import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
-  import { answerLabel, isCorrect, normalize } from '../../lib/quiz/answer'
+  import { answerLabel, isCorrect, normalize, spaceIsText } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
   import { speakItem } from '../../lib/speech.svelte'
@@ -88,6 +88,8 @@
   }
 
   function onkeydown(i: number, e: KeyboardEvent) {
+    // In multi-word answers (sentences) Space is part of the answer until it's complete.
+    if (e.key === ' ' && isEditable(cells[i]) && spaceIsText(cells[i].item, cells[i].value)) return
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       if (e.repeat) return
@@ -155,7 +157,7 @@
     </label>
   {/each}
 </div>
-<p class="hint">Enter, Space or Tab moves on. Backspace in an empty box goes back.{run.repeatMissed ? ' Missed ones come back around until you get them.' : ''}</p>
+<p class="hint">Enter, Space or Tab moves on (in sentences Space types a space until the sentence is complete). Backspace in an empty box goes back.{run.repeatMissed ? ' Missed ones come back around until you get them.' : ''}</p>
 
 <style>
   .bar {

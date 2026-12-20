@@ -3,7 +3,7 @@
   import AnswerDiff from '../../components/AnswerDiff.svelte'
   import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
-  import { answerLabel, isCorrect, normalize } from '../../lib/quiz/answer'
+  import { answerLabel, isCorrect, normalize, spaceIsText } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
   import { speakItem } from '../../lib/speech.svelte'
@@ -71,6 +71,8 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
+    // In multi-word answers (sentences) Space is part of the answer until it's complete.
+    if (e.key === ' ' && current && !missed && spaceIsText(current, input)) return
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       if (!e.repeat) submit()
@@ -116,7 +118,7 @@
     <span class="ok">✓ {tracker.firstTryCorrect}</span>
     <span class="bad">✗ {tracker.misses}</span>
   </div>
-  <p class="hint">Enter or Space to submit. After a miss, press it again to continue.</p>
+  <p class="hint">Enter or Space to submit (in sentences Space types a space until the sentence is complete). After a miss, press it again to continue.</p>
 </div>
 
 <style>

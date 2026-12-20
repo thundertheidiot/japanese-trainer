@@ -24,5 +24,6 @@ export function toQuizItem(e: VocabEntry, opts: { showFurigana: boolean }): Quiz
     pattern: compiled.pattern,
     parts: compiled.parts,
     script: scriptOf(e),
+    spaced: e.kind !== 'word',
   }
 }

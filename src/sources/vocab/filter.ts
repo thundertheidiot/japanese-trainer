@@ -15,7 +15,8 @@ export function filterVocab(entries: VocabEntry[], f: VocabSettings): VocabEntry
     (e) =>
       f.kinds[e.kind] &&
       (!f.topN || e.rank < f.topN) &&
-      // Curated phrases are beginner material, so the JLPT filter keeps them.
+      // Curated phrases are beginner material, so the JLPT filter keeps them. A sentence's level is
+      // that of its hardest word.
       (!f.jlpt || e.kind === 'phrase' || e.jlpt >= f.jlpt) &&
       (f.includeKanji || !e.segments) &&
       (!f.minLength || e.units.length >= f.minLength) &&
