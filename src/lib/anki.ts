@@ -1,0 +1,52 @@
+/**
+ * Minimal AnkiConnect client (https://foosoft.net/projects/anki-connect/, API version 6).
+ * Read-only: the trainer only looks cards up, it never changes the collection.
+ */
+
+export const DEFAULT_ANKI_URL = 'http://127.0.0.1:8765'
+
+export class AnkiError extends Error {}
+
+export async function invoke<T>(url: string, action: string, params: Record<string, unknown> = {}): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(url, { method: 'POST', body: JSON.stringify({ action, version: 6, params }) })
+  } catch {
+    throw new AnkiError(`Can't reach AnkiConnect at ${url}. Is Anki running, and does AnkiConnect allow this page (webCorsOriginList)?`)
+  }
+  const body = (await res.json()) as { result: T; error: string | null }
+  if (body.error) throw new AnkiError(body.error)
+  return body.result
+}
+
+export interface AnkiNote {
+  noteId: number
+  modelName: string
+  tags: string[]
+  fields: Record<string, { value: string; order: number }>
+}
+
+/**
+ * Asks Anki to allow this page if its origin isn't trusted yet (Anki shows a dialog).
+ * Older AnkiConnect versions don't know the action; then there's nothing to ask.
+ */
+export async function requestPermission(url: string): Promise<boolean> {
+  try {
+    const r = await invoke<{ permission: 'granted' | 'denied' }>(url, 'requestPermission')
+    return r.permission === 'granted'
+  } catch (e) {
+    if (e instanceof AnkiError && /unsupported action/i.test(e.message)) return true
+    throw e
+  }
+}
+
+export const deckNames = (url: string) => invoke<string[]>(url, 'deckNames')
+
+/** Notes matching an Anki search, fetched in chunks so huge decks don't time out. */
+export async function findNotes(url: string, query: string): Promise<AnkiNote[]> {
+  const ids = await invoke<number[]>(url, 'findNotes', { query })
+  const notes: AnkiNote[] = []
+  for (let i = 0; i < ids.length; i += 500)
+    notes.push(...(await invoke<AnkiNote[]>(url, 'notesInfo', { notes: ids.slice(i, i + 500) })))
+  return notes
+}

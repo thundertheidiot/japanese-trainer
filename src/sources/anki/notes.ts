@@ -1,0 +1,147 @@
+import type { VocabEntry } from '../../data/vocab/types'
+import { alignFurigana, parseFurigana, type Segment } from '../../lib/japanese/furigana'
+import { isKana } from '../../lib/japanese/kana'
+import { compileReading, tokenize } from '../../lib/japanese/romaji'
+import type { AnkiNote } from '../../lib/anki'
+
+/** What a note field is used for. Every role is optional except `text` (or `furigana`). */
+export type Role = 'text' | 'reading' | 'furigana' | 'meaning' | 'sentence' | 'sentenceMeaning'
+export type FieldMap = Partial<Record<Role, string>>
+
+export const ROLES: { id: Role; label: string; hint: string }[] = [
+  { id: 'text', label: 'Word', hint: 'The word as written, e.g. 本当' },
+  { id: 'reading', label: 'Reading', hint: 'Its kana reading, e.g. ほんとう' },
+  { id: 'furigana', label: 'Word furigana', hint: 'Anki furigana markup, e.g. 本[ほん] 当[とう]; used before Word + Reading' },
+  { id: 'meaning', label: 'Meaning', hint: 'English meaning' },
+  { id: 'sentence', label: 'Sentence', hint: 'Example sentence, ideally with furigana markup' },
+  { id: 'sentenceMeaning', label: 'Sentence meaning', hint: 'English translation of the sentence' },
+]
+
+/** Best guess at which field plays which role, from the field names. */
+export function guessFields(fields: string[]): FieldMap {
+  const find = (re: RegExp, not?: RegExp) => fields.find((f) => re.test(f) && !not?.test(f))
+  const sentenceish = /sentence|example|cloze|audio|sound|image|picture/i
+  return {
+    text:
+      find(/^(word|expression|vocab(ulary)?|kanji|japanese|front|term)$/i) ??
+      find(/(word|expression|vocab|kanji)$/i, /reading|furigana|meaning|audio|spaced|cloze/i) ??
+      fields[0],
+    reading: find(/reading|kana|hiragana|yomi/i, /sentence|furigana|cloze/i),
+    furigana: find(/furigana/i, /sentence/i),
+    meaning: find(/meaning|english|translation|definition|gloss|^back$/i, sentenceish),
+    sentence: find(/sentence.*furigana|example.*furigana/i) ?? find(/^(sentence|example)$/i),
+    sentenceMeaning: find(/(sentence|example).*(meaning|english|translation)/i),
+  }
+}
+
+const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+
+/** Field HTML → plain text: drops [sound:…], tags and entities. */
+export function cleanField(html: string | undefined): string {
+  return (html ?? '')
+    .replace(/\[sound:[^\]]*\]/g, '')
+    .replace(/<br\s*\/?>|<\/(div|p|li)>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) =>
+      e[0] === '#' ? String.fromCodePoint(parseInt(e.slice(1).replace(/^x/i, ''), /^#x/i.test(e) ? 16 : 10)) : (ENTITIES[e.toLowerCase()] ?? m),
+    )
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Anki's furigana markup ("その 話[はなし]は本[ほん] 当[とう]") → text, reading and segments.
+ * Spaces there only separate a reading's base from what comes before, so they're dropped.
+ */
+export function parseAnkiFurigana(html: string) {
+  // Dialogue lines ("A「…」 B「…」") lose their speaker letters.
+  const text = cleanField(html).replace(/(^|[\s」])[A-ZＡ-Ｚ][:：]?(?=「)/g, '$1')
+  return parseFurigana(text.replace(/\s+/g, ''))
+}
+
+const quizzable = (reading: string) => !!tokenize(reading)?.length && !!compileReading(reading)
+const allKana = (s: string) => [...s].every((c) => isKana(c) || /[\s、。！？!?・〜～「」『』（）()…]/u.test(c))
+
+/** First reading when a field lists several ("ほんとう、ほんと"). */
+const firstReading = (s: string) => s.split(/[、,;；／/・\s]+/)[0] ?? ''
+
+export interface NoteEntries {
+  entries: VocabEntry[]
+  /** Parts of the note that couldn't be turned into quizzable text (no reading, odd characters). */
+  skipped: number
+}
+
+/**
+ * Turns one note into a word entry and/or a sentence entry.
+ * `lookup` finds a reading for a kanji word when the note has neither furigana nor a reading field.
+ */
+export function noteToEntries(note: AnkiNote, map: FieldMap, rank: number, lookup?: (text: string) => string | undefined): NoteEntries {
+  const field = (role: Role) => (map[role] ? note.fields[map[role]!]?.value : undefined)
+  const entries: VocabEntry[] = []
+  let skipped = 0
+
+  // Word
+  let text = ''
+  let reading = ''
+  let segments: Segment[] | null = null
+  const furi = cleanField(field('furigana'))
+  if (furi.includes('[')) {
+    const p = parseAnkiFurigana(furi)
+    ;({ text, reading } = p)
+    segments = p.segments.some((s) => s.ruby) ? p.segments : null
+  } else {
+    text = cleanField(field('text')) || furi
+    if (allKana(text)) reading = text
+    else reading = firstReading(cleanField(field('reading'))) || lookup?.(text) || ''
+    if (reading && !allKana(text)) segments = alignFurigana(text, reading)
+  }
+  if (text) {
+    if (quizzable(reading)) {
+      entries.push({
+        id: `anki:${note.noteId}`,
+        kind: 'word',
+        text,
+        reading,
+        meaning: cleanField(field('meaning')),
+        segments,
+        rank,
+        jlpt: 0,
+        units: tokenize(reading)!,
+      })
+    } else skipped++
+  }
+
+  // Example sentence
+  const sentence = cleanField(field('sentence'))
+  if (sentence) {
+    const p = parseAnkiFurigana(sentence)
+    if (quizzable(p.reading)) {
+      entries.push({
+        id: `anki:${note.noteId}:sentence`,
+        kind: 'sentence',
+        text: p.text,
+        reading: p.reading,
+        meaning: cleanField(field('sentenceMeaning')),
+        segments: p.segments.some((s) => s.ruby) ? p.segments : null,
+        rank,
+        jlpt: 0,
+        units: tokenize(p.reading)!,
+      })
+    } else skipped++
+  }
+  return { entries, skipped }
+}
+
+/** Anki search for the chosen deck and scope, plus any extra search text. */
+export function buildQuery(deck: string, scope: AnkiScope, extra: string): string {
+  const parts = [deck ? `"deck:${deck.replace(/"/g, '\\"')}"` : '', SCOPES.find((s) => s.id === scope)?.query ?? '', extra.trim()]
+  return parts.filter(Boolean).join(' ') || 'deck:*'
+}
+
+export type AnkiScope = 'studied' | 'week' | 'month' | 'all'
+export const SCOPES: { id: AnkiScope; label: string; query: string }[] = [
+  { id: 'studied', label: "Cards I've studied", query: '-is:new' },
+  { id: 'week', label: 'Reviewed in the last 7 days', query: 'rated:7' },
+  { id: 'month', label: 'Learned in the last 30 days', query: 'introduced:30' },
+  { id: 'all', label: 'All cards, new ones too', query: '' },
+]

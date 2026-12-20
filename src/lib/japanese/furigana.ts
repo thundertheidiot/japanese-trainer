@@ -24,7 +24,7 @@ export function alignFurigana(text: string, reading: string): Segment[] {
 /** Parse "お元気[げんき]ですか" markup: a non-kana run directly followed by [reading]. */
 export function parseFurigana(src: string): { text: string; reading: string; segments: Segment[] } {
   const segments: Segment[] = []
-  const re = /([^ぁ-ゖァ-ヺー[\]、。！？\s]+)\[([^\]]+)\]/gu
+  const re = /([^ぁ-ゖァ-ヺー[\]、。！？「」『』（）\s]+)\[([^\]]+)\]/gu
   let last = 0
   for (const m of src.matchAll(re)) {
     if (m.index > last) segments.push({ text: src.slice(last, m.index) })

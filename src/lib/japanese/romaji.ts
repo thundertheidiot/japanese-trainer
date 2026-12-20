@@ -11,7 +11,7 @@ for (const s of SCRIPTS) for (const g of s.groups) for (const r of g.rows) for (
 export const SOKUON = new Set(['っ', 'ッ'])
 export const CHOON = 'ー'
 /** Characters in a reading that are not typed. */
-const IGNORED = /[\s、。！？!?・〜～]/u
+const IGNORED = /[\s、。！？!?・〜～「」『』（）()…]/u
 
 /** Split a kana reading into chart units, っ and ー. Returns null if it contains anything else. */
 export function tokenize(reading: string): string[] | null {
