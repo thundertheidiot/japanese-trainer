@@ -1,5 +1,7 @@
 import { SCRIPTS } from '../data/kana'
 import type { VocabKind } from '../data/vocab/types'
+import type { AnkiScope, FieldMap } from '../sources/anki/notes'
+import { DEFAULT_ANKI_URL } from './anki'
 import { persisted } from './persisted.svelte'
 import { rowKey } from './quiz/selection'
 
@@ -26,6 +28,22 @@ export interface VocabSettings {
   order: 'smart' | 'random'
 }
 
+export interface AnkiSettings {
+  /** AnkiConnect address. */
+  url: string
+  /** Deck name; '' = all decks. */
+  deck: string
+  scope: AnkiScope
+  /** Extra Anki search text, e.g. "tag:verb". */
+  query: string
+  kinds: { word: boolean; sentence: boolean }
+  showFurigana: boolean
+  count: number
+  order: 'smart' | 'random'
+  /** Field roles per note type name. */
+  fields: Record<string, FieldMap>
+}
+
 export type ThemeChoice = 'system' | 'light' | 'dark'
 
 export interface Settings {
@@ -35,6 +53,7 @@ export interface Settings {
   /** Selected kana rows for the kana source (see lib/quiz/selection.ts). */
   selection: string[]
   vocab: VocabSettings
+  anki: AnkiSettings
   /** Fallback mode for sources without their own choice yet (also the pre-per-source setting). */
   modeId: string
   /** Chosen mode per source id. */
@@ -67,6 +86,17 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
     kanaFilter: true,
     jlpt: 0,
     order: 'smart',
+  },
+  anki: {
+    url: DEFAULT_ANKI_URL,
+    deck: '',
+    scope: 'studied',
+    query: '',
+    kinds: { word: true, sentence: false },
+    showFurigana: true,
+    count: 20,
+    order: 'smart',
+    fields: {},
   },
   modeId: 'single',
   modeBySource: {},

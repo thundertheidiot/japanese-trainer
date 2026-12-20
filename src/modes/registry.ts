@@ -34,7 +34,7 @@ export const MODES: QuizMode[] = [
       { key: 'repeatMissed', label: 'Bring missed words back', default: true },
       { key: 'flip', label: 'English on the left', default: false },
     ],
-    sources: ['vocab'],
+    sources: ['vocab', 'anki'],
     choiceAnswers: true,
   },
   {

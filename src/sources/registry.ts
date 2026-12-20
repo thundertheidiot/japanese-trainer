@@ -1,3 +1,4 @@
+import AnkiSetup from './anki/AnkiSetup.svelte'
 import KanaSetup from './kana/KanaSetup.svelte'
 import type { QuizSource } from './types'
 import VocabSetup from './vocab/VocabSetup.svelte'
@@ -6,6 +7,7 @@ import VocabSetup from './vocab/VocabSetup.svelte'
 export const SOURCES: QuizSource[] = [
   { id: 'kana', name: 'Kana', setup: KanaSetup },
   { id: 'vocab', name: 'Vocab', setup: VocabSetup },
+  { id: 'anki', name: 'Anki', setup: AnkiSetup },
 ]
 
 export function getSource(id: string): QuizSource {

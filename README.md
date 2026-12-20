@@ -27,6 +27,7 @@ src/
   lib/
     japanese/           Kana tokenizing, reading → romaji matcher, furigana alignment (+ tests)
     quiz/               Mode-agnostic: QuizItem/QuizResult, answer checking, ResultTracker
+    anki.ts             Read-only AnkiConnect client
     history.svelte.ts   Per-item study history + spaced-repetition schedule (all sources/modes)
     speech.svelte.ts    Browser text-to-speech for readings
     persisted.svelte.ts localStorage-backed $state
@@ -35,6 +36,7 @@ src/
     registry.ts         SOURCES (shown as tabs)
     kana/               Kana chart rows
     vocab/              Words/phrases: filters (kana, JLPT, frequency, length), smart picking
+    anki/               Words + example sentences from your Anki cards via AnkiConnect
   modes/                How to quiz; a mode can limit itself to some sources (`sources`)
     registry.ts         MODES
     single/             One item at a time
@@ -44,6 +46,15 @@ src/
   components/           Shared UI: row picker, mode picker, start bar, prompt (with furigana), results
   App.svelte            Tabs + setup → quiz → results flow
 ```
+
+## Anki
+
+The **Anki** tab reads your cards live through [AnkiConnect](https://foosoft.net/projects/anki-connect/)
+(read-only). Anki has to be open, and AnkiConnect's `webCorsOriginList` must include the page's
+origin (e.g. `http://localhost:5173`). Pick a deck and which cards (studied, recently reviewed, …);
+the fields holding the word, reading/furigana, meaning and example sentence are guessed from their
+names per note type and can be changed under **Fields**. Words with neither furigana nor a reading
+field get their reading from the built-in dictionary.
 
 ## Extending
 
