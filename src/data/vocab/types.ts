@@ -17,6 +17,8 @@ export interface VocabEntry {
   text: string
   /** Kana reading; what the user types the romaji of. */
   reading: string
+  /** Other accepted readings (何: なん besides なに), e.g. from Anki cards that list several. */
+  altReadings?: string[]
   meaning: string
   /** Furigana breakdown when `text` contains kanji, else null. */
   segments: Segment[] | null
