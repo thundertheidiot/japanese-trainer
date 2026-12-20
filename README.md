@@ -38,6 +38,7 @@ src/
     single/             One item at a time
     grid/               Everything on screen at once
     match/              Match words to English meanings on a rolling board (vocab only)
+    type/               Speed typing: a stream of words typed as romaji, with WPM and accuracy
   components/           Shared UI: row picker, mode picker, start bar, prompt (with furigana), results
   App.svelte            Tabs + setup → quiz → results flow
 ```
