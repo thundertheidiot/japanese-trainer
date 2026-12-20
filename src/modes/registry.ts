@@ -1,6 +1,7 @@
 import GridMode from './grid/GridMode.svelte'
 import MatchMode from './match/MatchMode.svelte'
 import SingleMode from './single/SingleMode.svelte'
+import TypeMode from './type/TypeMode.svelte'
 import type { QuizMode } from './types'
 
 /** Register new modes here; the setup screen and App pick them up automatically. */
@@ -35,6 +36,17 @@ export const MODES: QuizMode[] = [
     ],
     sources: ['vocab'],
     choiceAnswers: true,
+  },
+  {
+    id: 'type',
+    name: 'Speed typing',
+    description: 'A stream of words to type as romaji against the clock. WPM and accuracy.',
+    component: TypeMode,
+    options: [
+      { key: 'timed', label: '60-second test (words repeat)', default: false },
+      { key: 'showMeaning', label: 'Show meaning of the current word', default: false },
+    ],
+    keepMountedOnFinish: true,
   },
 ]
 

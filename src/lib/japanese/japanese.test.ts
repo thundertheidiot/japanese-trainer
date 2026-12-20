@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PHRASES } from '../../data/vocab/phrases'
-import { normalize } from '../quiz/answer'
+import { isPrefix, normalize } from '../quiz/answer'
 import { alignFurigana, parseFurigana } from './furigana'
 import { compileReading, tokenize } from './romaji'
 
@@ -99,5 +99,24 @@ describe('mistake explanation', () => {
     ])
     expect(diffChars('gakou', 'gakkou').filter((o) => o.type !== 'eq')).toEqual([{ type: 'del', b: 'k' }])
     expect(diffChars('kaa', 'ka').filter((o) => o.type !== 'eq')).toEqual([{ type: 'ins', a: 'a' }])
+  })
+})
+
+describe('isPrefix', () => {
+  const vocab = (reading: string): QuizItem => {
+    const c = compileReading(reading)!
+    return { id: reading, prompt: reading, answers: [c.canonical], pattern: c.pattern, parts: c.parts, script: 'hiragana' }
+  }
+  it('follows any mix of accepted spellings', () => {
+    const item = vocab('しゃしん')
+    for (const s of ['', 's', 'sh', 'sha', 'shas', 'shashi', 'sya', 'syasin', 'shasin', 'shashinn']) expect(isPrefix(item, s), s).toBe(true)
+    for (const s of ['a', 'shx', 'shashinx']) expect(isPrefix(item, s), s).toBe(false)
+  })
+  it('handles っ and plain answer lists', () => {
+    expect(isPrefix(vocab('がっこう'), 'gak')).toBe(true)
+    expect(isPrefix(vocab('がっこう'), 'gac')).toBe(false)
+    const kana: QuizItem = { id: 'し', prompt: 'し', answers: ['shi', 'si'], script: 'hiragana' }
+    expect(isPrefix(kana, 'si')).toBe(true)
+    expect(isPrefix(kana, 'shu')).toBe(false)
   })
 })
