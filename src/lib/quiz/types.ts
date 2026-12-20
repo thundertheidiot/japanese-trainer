@@ -22,6 +22,8 @@ export interface QuizItem {
   /** Accepted spellings per unit (what `pattern` was built from); used to explain mistakes. */
   parts?: string[][]
   script: ItemScript
+  /** Several words (phrases, sentences): Space types a space until the answer is complete. */
+  spaced?: boolean
 }
 
 export interface ItemResult {

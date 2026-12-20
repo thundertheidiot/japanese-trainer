@@ -6,6 +6,39 @@ import { compileReading, tokenize } from '../../lib/japanese/romaji'
 type RawEntry = [text: string, reading: string, gloss: string, isPhrase: number]
 
 let cache: Promise<VocabEntry[]> | null = null
+let sentenceCache: Promise<VocabEntry[]> | null = null
+
+/** Loads (once) the Tatoeba sentences, a separate lazy chunk only fetched when they're wanted. */
+export function loadSentences(): Promise<VocabEntry[]> {
+  return (sentenceCache ??= buildSentences())
+}
+
+type RawSentence = [src: string, spokenWords: string, english: string, jlpt: number]
+
+async function buildSentences(): Promise<VocabEntry[]> {
+  const { default: data } = await import('../../data/vocab/sentences.json')
+  const out: VocabEntry[] = []
+  for (const [src, spoken, english, jlpt] of data.entries as RawSentence[]) {
+    const { text, reading, segments } = parseFurigana(src)
+    const units = tokenize(reading)
+    if (!units || !compileReading(reading)) continue
+    // Spaced answer, e.g. "kyou wa samui desu"; any spacing (or none) is accepted when typing.
+    const words = spoken.split(' ').map((w) => compileReading(w)?.canonical)
+    out.push({
+      id: `sentence:${text}`,
+      kind: 'sentence',
+      text,
+      reading,
+      meaning: english,
+      segments: segments.some((s) => s.ruby) ? segments : null,
+      romaji: words.every(Boolean) ? words.join(' ') : undefined,
+      rank: -1,
+      jlpt,
+      units,
+    })
+  }
+  return out
+}
 
 /** Loads (once) the dictionary + curated phrases. The dictionary is a separate lazy chunk. */
 export function loadVocab(): Promise<VocabEntry[]> {

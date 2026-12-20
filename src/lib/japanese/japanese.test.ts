@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PHRASES } from '../../data/vocab/phrases'
-import { isPrefix, normalize } from '../quiz/answer'
+import { isPrefix, normalize, spaceIsText } from '../quiz/answer'
 import { alignFurigana, parseFurigana } from './furigana'
 import { compileReading, tokenize } from './romaji'
 
@@ -118,5 +118,16 @@ describe('isPrefix', () => {
     const kana: QuizItem = { id: 'し', prompt: 'し', answers: ['shi', 'si'], script: 'hiragana' }
     expect(isPrefix(kana, 'si')).toBe(true)
     expect(isPrefix(kana, 'shu')).toBe(false)
+  })
+})
+
+describe('spaceIsText', () => {
+  const c = compileReading('よるだった')!
+  const item: QuizItem = { id: 's', prompt: '夜だった。', answers: [c.canonical], pattern: c.pattern, parts: c.parts, script: 'kanji', spaced: true }
+  it('types spaces inside unfinished multi-word answers only', () => {
+    expect(spaceIsText(item, 'yoru')).toBe(true)
+    expect(spaceIsText(item, 'yoru datta')).toBe(false)
+    expect(spaceIsText(item, '')).toBe(false)
+    expect(spaceIsText({ ...item, spaced: false }, 'yoru')).toBe(false)
   })
 })

@@ -41,3 +41,11 @@ export function isPrefix(item: QuizItem, input: string): boolean {
   }
   return walk(0, 0)
 }
+
+/**
+ * Should Space type a space rather than submit? Only in multi-word items (sentences, phrases)
+ * that have been started but aren't complete yet. Spaces never affect grading.
+ */
+export function spaceIsText(item: QuizItem, input: string): boolean {
+  return !!item.spaced && normalize(input) !== '' && !isCorrect(item, input)
+}

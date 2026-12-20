@@ -12,14 +12,20 @@
   import type { SourceSetupProps } from '../types'
   import { filterVocab, pickSmart } from './filter'
   import { toQuizItem } from './items'
-  import { loadVocab } from './load'
+  import { loadSentences, loadVocab } from './load'
 
   let { onstart }: SourceSetupProps = $props()
 
   const v = settings.vocab
-  let entries = $state<VocabEntry[] | null>(null)
+  let words = $state<VocabEntry[] | null>(null)
+  let sentences = $state<VocabEntry[] | null>(null)
   let loadError = $state('')
-  loadVocab().then((e) => (entries = e), (err) => (loadError = String(err)))
+  loadVocab().then((e) => (words = e), (err) => (loadError = String(err)))
+  // Sentences are a big download of their own; only fetch them once they're switched on.
+  $effect(() => {
+    if (v.kinds.sentence && !sentences) loadSentences().then((s) => (sentences = s), (err) => (loadError = String(err)))
+  })
+  const entries = $derived(words && (!v.kinds.sentence || sentences) ? [...words, ...(sentences ?? [])] : null)
 
   const selection = $derived(new Set(v.selection))
   const matching = $derived(entries ? filterVocab(entries, v) : [])
@@ -35,7 +41,7 @@
     return c
   })
 
-  const TOP_N = [500, 1000, 2500, 5000, 10000, 0]
+  const TOP_N = [500, 1000, 2500, 5000, 10000, 20000, 0]
   const LENGTHS = [0, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20]
   const COUNTS = [10, 20, 50, 100, 0]
   const JLPT = [
@@ -105,7 +111,7 @@
         {#each JLPT as j (j.value)}<option value={j.value}>{j.label}</option>{/each}
       </select>
     </label>
-    <label title="Dictionary words ranked by newspaper frequency">
+    <label title="Dictionary words ranked by frequency (newspapers, then example sentences). Phrases and sentences are not limited.">
       <span class="label">Most common</span>
       <select bind:value={v.topN}>
         {#each TOP_N as n (n)}<option value={n}>{n ? `${n.toLocaleString()} words` : 'All'}</option>{/each}

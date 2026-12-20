@@ -56,7 +56,7 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
   selection: ['hiragana:main:a'],
   vocab: {
     selection: allHiragana,
-    kinds: { word: true, expression: false, phrase: true },
+    kinds: { word: true, expression: false, phrase: true, sentence: false },
     includeKanji: true,
     showFurigana: true,
     allowSpecial: true,

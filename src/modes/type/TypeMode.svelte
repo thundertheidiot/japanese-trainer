@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import Prompt from '../../components/Prompt.svelte'
-  import { answerLabel, isCorrect, isPrefix, normalize } from '../../lib/quiz/answer'
+  import { answerLabel, isCorrect, isPrefix, normalize, spaceIsText } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
   import type { QuizItem, QuizResult } from '../../lib/quiz/types'
@@ -39,7 +39,12 @@
 
   const finished = $derived(endedAt !== null)
   const current = $derived(finished ? null : slots[index])
-  const onTrack = $derived(!current || isPrefix(current.item, input))
+  /** How much of the input is still on track; only the characters after it are marked wrong. */
+  const goodLen = $derived.by(() => {
+    if (!current) return 0
+    for (let k = input.length; k > 0; k--) if (isPrefix(current.item, input.slice(0, k))) return k
+    return 0
+  })
   const elapsed = $derived(startedAt === null ? 0 : (endedAt ?? now) - startedAt)
   const done = $derived(slots.slice(0, index).map((s) => ({ typed: normalize(s.typed), correct: s.state === 'ok' })))
   const liveWpm = $derived(Math.round(wpm(typedChars(done), elapsed)))
@@ -72,12 +77,21 @@
     if (finished) return
     startedAt ??= performance.now()
     const ie = e as InputEvent
-    input = (e.currentTarget as HTMLInputElement).value
-    // Space (or a mobile keyboard's word break) ends the word.
+    input = (e.currentTarget as HTMLInputElement).value.replace(/^\s+/, '').replace(/\s{2,}/g, ' ')
+    const item = slots[index].item
+    // Space (or a mobile keyboard's word break) ends the word. In multi-word answers (sentences)
+    // it only does once the answer is complete; until then it's part of the answer.
     const space = input.search(/\s/)
     if (space >= 0) {
-      input = input.slice(0, space)
-      return submit()
+      const before = input.trimEnd()
+      if (!item.spaced) {
+        input = input.slice(0, space)
+        return submit()
+      }
+      if (!spaceIsText(item, before)) {
+        input = before
+        return submit()
+      }
     }
     if (ie.inputType?.startsWith('insert')) {
       keys++
@@ -166,11 +180,11 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="board" class:done={finished} class:blurred={!focused && !finished} bind:this={boardEl} onclick={focusInput}>
   {#each visible as slot, i (i)}
-    <span class="word {slot.state}" class:current={i === index && !finished} class:off={i === index && !onTrack} bind:this={wordEls[i]}
+    <span class="word {slot.state}" class:current={i === index && !finished} bind:this={wordEls[i]}
       title={slot.state === 'bad' ? answerLabel(slot.item) : undefined}>
       <span class="jp-word"><Prompt item={slot.item} /></span>
       <span class="typed">
-        {#if i === index && !finished}{input}<span class="caret"></span>{:else}{slot.typed}{/if}
+        {#if i === index && !finished}{input.slice(0, goodLen)}<span class="wrong">{input.slice(goodLen)}</span><span class="caret"></span>{:else}{slot.typed}{/if}
       </span>
       {#if finished && slot.state === 'bad'}<span class="expected">{slot.item.answers[0]}</span>{/if}
     </span>
@@ -204,7 +218,8 @@
 />
 
 <p class="hint">
-  Type the romaji, Space to move on. Backspace on an empty word goes back to fix a mistake. Esc quits.
+  Type the romaji, Space to move on (in sentences, Space moves on once the sentence is complete; Enter
+  gives up on it). Backspace on an empty word goes back to fix a mistake. Esc quits.
   {run.timed ? 'The clock starts on your first key.' : ''}
 </p>
 
@@ -244,13 +259,12 @@
   }
   .board.done .word { height: auto; justify-content: flex-start; }
   .jp-word { font-size: 1.7rem; line-height: 1.6; white-space: nowrap; }
-  .typed { min-height: 1.3em; font-size: 0.95rem; font-family: ui-monospace, monospace; white-space: nowrap; }
+  .typed { min-height: 1.3em; font-size: 0.95rem; font-family: ui-monospace, monospace; white-space: pre; }
   .expected { font-size: 0.8rem; font-family: ui-monospace, monospace; color: var(--muted); }
 
   .word.current { background: var(--chip); border-bottom-color: var(--accent); }
   .word.current .typed { color: var(--fg); }
-  .word.current.off { border-bottom-color: var(--bad); }
-  .word.current.off .typed { color: var(--bad); }
+  .word.current .wrong { color: var(--bad); text-decoration: underline wavy; text-underline-offset: 3px; }
   .word.ok .jp-word { opacity: 0.55; }
   .word.ok .typed { color: var(--ok); }
   .word.bad .jp-word { color: var(--bad); }
