@@ -88,3 +88,20 @@ describe('dialogue sentences', () => {
     expect(entries.map((e) => e.kind)).toEqual(['sentence'])
   })
 })
+
+describe('several readings', () => {
+  const map = guessFields(KAISHI)
+  it('accepts every reading furigana or the reading field lists', async () => {
+    const { toQuizItem } = await import('../vocab/items')
+    const { isCorrect } = await import('../../lib/quiz/answer')
+    const nani = noteToEntries(note({ Word: '何', 'Word Reading': 'なに・なん', 'Word Furigana': '何[なに・なん]' }), map, 0).entries[0]
+    expect([nani.reading, nani.altReadings]).toEqual(['なに', ['なん']])
+    const item = toQuizItem(nani, { showFurigana: true })!
+    expect(item.answers).toEqual(['nani', 'nan'])
+    for (const s of ['nani', 'nan']) expect(isCorrect(item, s)).toBe(true)
+    for (const s of ['naninan', 'na']) expect(isCorrect(item, s)).toBe(false)
+
+    const yon = noteToEntries(note({ Word: '四', 'Word Reading': 'よん・し', 'Word Furigana': '四[よん]' }), map, 0).entries[0]
+    expect([yon.reading, yon.altReadings]).toEqual(['よん', ['し']])
+  })
+})

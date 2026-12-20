@@ -63,7 +63,21 @@ const quizzable = (reading: string) => !!tokenize(reading)?.length && !!compileR
 const allKana = (s: string) => [...s].every((c) => isKana(c) || /[\s、。！？!?・〜～「」『』（）()…]/u.test(c))
 
 /** First reading when a field lists several ("ほんとう、ほんと"). */
-const firstReading = (s: string) => s.split(/[、,;；／/・\s]+/)[0] ?? ''
+const splitReadings = (s: string) => s.split(/[、,;；／/・\s]+/).filter(Boolean)
+
+/**
+ * Readings spelled out by furigana whose rubies may list alternatives (何[なに・なん]):
+ * the first is every ruby's first choice, then one per other choice.
+ */
+function furiganaReadings(segments: Segment[]): string[] {
+  const choices = segments.map((s) => (s.ruby ? splitReadings(s.ruby) : [s.text]))
+  const first = choices.map((c) => c[0] ?? '')
+  const out = [first.join('')]
+  choices.forEach((c, i) => {
+    for (const alt of c.slice(1)) out.push(first.map((f, j) => (j === i ? alt : f)).join(''))
+  })
+  return out
+}
 
 export interface NoteEntries {
   entries: VocabEntry[]
@@ -82,26 +96,33 @@ export function noteToEntries(note: AnkiNote, map: FieldMap, rank: number, looku
 
   // Word
   let text = ''
-  let reading = ''
+  let readings: string[] = []
   let segments: Segment[] | null = null
   const furi = cleanField(field('furigana'))
+  const listed = splitReadings(cleanField(field('reading')))
   if (furi.includes('[')) {
     const p = parseAnkiFurigana(furi)
-    ;({ text, reading } = p)
+    text = p.text
+    readings = furiganaReadings(p.segments)
     segments = p.segments.some((s) => s.ruby) ? p.segments : null
   } else {
     text = cleanField(field('text')) || furi
-    if (allKana(text)) reading = text
-    else reading = firstReading(cleanField(field('reading'))) || lookup?.(text) || ''
-    if (reading && !allKana(text)) segments = alignFurigana(text, reading)
+    if (allKana(text)) readings = [text]
+    else readings = listed.length ? [...listed] : [lookup?.(text) ?? '']
+    if (readings[0] && !allKana(text)) segments = alignFurigana(text, readings[0])
   }
+  // Every reading the note lists is accepted (四: よん, し), not only the one in the furigana.
+  if (!allKana(text)) readings.push(...listed)
+  readings = [...new Set(readings)].filter(quizzable)
+  const [reading, ...altReadings] = readings
   if (text) {
-    if (quizzable(reading)) {
+    if (reading) {
       entries.push({
         id: `anki:${note.noteId}`,
         kind: 'word',
         text,
         reading,
+        altReadings: altReadings.length ? altReadings : undefined,
         meaning: cleanField(field('meaning')),
         segments,
         rank,
@@ -115,6 +136,7 @@ export function noteToEntries(note: AnkiNote, map: FieldMap, rank: number, looku
   const sentence = cleanField(field('sentence'))
   if (sentence) {
     const p = parseAnkiFurigana(sentence)
+    p.reading = furiganaReadings(p.segments)[0]
     if (quizzable(p.reading)) {
       entries.push({
         id: `anki:${note.noteId}:sentence`,
