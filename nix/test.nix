@@ -70,6 +70,22 @@ pkgs.testers.runNixOSTest {
     # Started by the test once the sync server has a collection.
     systemd.services.japanese-trainer-anki.wantedBy = pkgs.lib.mkForce [ ];
   };
+  # With login and reviews on. Kanidm itself isn't here; this checks that nothing works without it.
+  nodes.locked = {
+    imports = [ self.nixosModules.default ];
+    environment.etc."oidc-secret".text = "secret";
+    environment.etc."api-token".text = "token";
+    services.japanese-trainer = {
+      enable = true;
+      publicUrl = "https://trainer.test";
+      reviewDeck = "Kaishi 1.5k";
+      apiTokenFile = "/etc/api-token";
+      oidc = {
+        issuer = "https://idm.test/oauth2/openid/japanese-trainer";
+        clientSecretFile = "/etc/oidc-secret";
+      };
+    };
+  };
   testScript = ''
     import json
 
@@ -103,6 +119,15 @@ pkgs.testers.runNixOSTest {
     words = json.dumps({"words": [{"id": "a", "text": "学校", "reading": "がっこう", "meaning": "school"}], "count": 1, "direction": "ja-en"})
     out = machine.succeed(f"curl -s localhost:8787/api/ai/sentences -d '{words}'")
     assert "It is a school." in out, out
+
+    locked.wait_for_unit("japanese-trainer.service")
+    locked.wait_for_open_port(8787)
+    locked.succeed("curl -sf localhost:8787/ | grep -q 'Japanese Practice'")
+    for path in ["profile", "review"]:
+        code = locked.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' localhost:8787/api/{path}")
+        assert code == "401", code
+    locked.succeed("curl -sf -H 'Authorization: Bearer token' localhost:8787/api/profile")
+    locked.succeed("curl -si localhost:8787/auth/login | grep -qi 'location: /?login-error='")
 
     for unit in ["japanese-trainer", "japanese-trainer-anki"]:
         pid = machine.succeed(f"systemctl show -P MainPID {unit}").strip()

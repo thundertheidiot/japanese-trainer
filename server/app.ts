@@ -1,9 +1,13 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { AiError, check, generate, type AiOptions } from './ai.ts'
+import { AnkiCallError, ankiClient } from './anki.ts'
+import { LoginError, sameSecret, type Oidc } from './auth.ts'
+import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import type { CheckRequest, GenerateRequest, ServerConfig, SyncRequest } from './types.ts'
 
@@ -14,10 +18,24 @@ export interface AppOptions {
   /** AnkiConnect, or the headless bridge in anki/. */
   ankiUrl: string
   ai: AiOptions | null
+  /** Login; null leaves the server open to whoever can reach it. */
+  auth?: Oidc | null
+  /** Lets other programs read the profile and leave notes without logging in. */
+  apiToken?: string
+  reviews?: Reviews | null
+  /** Address people open the trainer at, when it's behind a proxy. */
+  publicUrl?: string
 }
 
 /** Only these reach Anki: nothing that changes cards. */
 const ANKI_ACTIONS = new Set(['version', 'requestPermission', 'deckNames', 'findNotes', 'findCards', 'notesInfo', 'sync', 'syncStatus'])
+/** What the API token is good for. */
+const TOKEN_ROUTES = new Set(['GET /api/profile', 'POST /api/notes'])
+/** Card media, by file type. Nothing that a browser would run (svg, html). */
+const MEDIA: Record<string, string> = {
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.wav': 'audio/wav',
+  '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+}
 const MAX_BODY = 8 * 1024 * 1024
 const MAX_WORDS = 60
 const MAX_SENTENCES = 10
@@ -58,30 +76,56 @@ async function readJson<T>(req: IncomingMessage): Promise<T> {
 }
 
 /** Browsers name the page a request comes from; other websites may not use this server. */
-function checkOrigin(req: IncomingMessage): void {
+function checkOrigin(req: IncomingMessage, publicUrl?: string): void {
   const origin = req.headers.origin
   if (!origin) return
   const host = URL.canParse(origin) ? new URL(origin).host : ''
-  if (host !== req.headers.host) throw new HttpError(403, 'Requests from other sites are not allowed')
+  if (publicUrl ? origin !== new URL(publicUrl).origin : host !== req.headers.host) throw new HttpError(403, 'Requests from other sites are not allowed')
+}
+
+/** Only the app's own code may run, including the small inline script in index.html. */
+function pagePolicy(html: string): string {
+  const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`)
+  return [
+    "default-src 'self'",
+    `script-src 'self' ${inline.join(' ')}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    'font-src https://fonts.gstatic.com',
+    "img-src 'self' data: blob:",
+    'media-src blob:',
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ')
 }
 
 export function createApp(opts: AppOptions): Server {
-  const { store, ai } = opts
+  const { store, ai, auth = null, reviews = null } = opts
+  const callAnki = ankiClient(opts.ankiUrl)
   const zipped = new Map<string, Buffer>()
 
   async function anki(req: IncomingMessage) {
     const body = await readJson<{ action: string; params?: unknown }>(req)
     if (!ANKI_ACTIONS.has(body.action)) return { result: null, error: 'unsupported action' }
     try {
-      const res = await fetch(opts.ankiUrl, {
-        method: 'POST',
-        body: JSON.stringify({ action: body.action, version: 6, params: body.params ?? {} }),
-        signal: AbortSignal.timeout(120_000),
-      })
-      return await res.json()
-    } catch {
-      return { result: null, error: "The trainer's server can't reach Anki. Is it running?" }
+      return { result: await callAnki(body.action, body.params as Record<string, unknown>), error: null }
+    } catch (e) {
+      if (e instanceof AnkiCallError) return { result: null, error: e.message }
+      throw e
     }
+  }
+
+  function requireReviews(): Reviews {
+    if (!reviews) throw new HttpError(404, 'Reviews are not turned on')
+    return reviews
+  }
+
+  /** Who is asking, or an error. */
+  function requireLogin(req: IncomingMessage, route: string): void {
+    if (!auth || auth.user(req)) return
+    const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
+    if (token && opts.apiToken && TOKEN_ROUTES.has(route) && sameSecret(token, opts.apiToken)) return
+    throw new HttpError(401, 'Log in first')
   }
 
   function requireAi(): AiOptions {
@@ -90,9 +134,29 @@ export function createApp(opts: AppOptions): Server {
   }
 
   async function api(req: IncomingMessage, url: URL): Promise<unknown> {
-    switch (`${req.method} ${url.pathname}`) {
-      case 'GET /api/config':
-        return { app: 'japanese-trainer', ai: ai?.model ?? null } satisfies ServerConfig
+    const route = `${req.method} ${url.pathname}`
+    if (route === 'GET /api/config')
+      return {
+        app: 'japanese-trainer', ai: ai?.model ?? null, reviewDeck: reviews?.deck ?? null, login: auth && { user: auth.user(req) },
+      } satisfies ServerConfig
+    requireLogin(req, route)
+    switch (route) {
+      case 'GET /api/review':
+        return requireReviews().status()
+      case 'POST /api/review/start':
+        await readJson(req)
+        return requireReviews().start()
+      case 'POST /api/review/answer': {
+        const { session, turn, grade } = await readJson<{ session: string; turn: number; grade: number }>(req)
+        if (![1, 2, 3, 4].includes(grade)) throw new HttpError(400, 'grade must be 1 to 4')
+        return requireReviews().answer(session, turn, grade)
+      }
+      case 'POST /api/review/undo': {
+        const { session, turn } = await readJson<{ session: string; turn: number }>(req)
+        return requireReviews().undo(session, turn)
+      }
+      case 'POST /api/review/finish':
+        return requireReviews().finish((await readJson<{ session: string }>(req)).session)
       case 'POST /api/sync': {
         const body = await readJson<SyncRequest>(req)
         if (!body.rows || !Array.isArray(body.events)) throw new HttpError(400, 'Expected rows and events')
@@ -128,6 +192,31 @@ export function createApp(opts: AppOptions): Server {
     throw new HttpError(404, 'Not found')
   }
 
+  async function serveMedia(req: IncomingMessage, res: ServerResponse, name: string) {
+    requireLogin(req, 'GET /api/review/media')
+    const type = MEDIA[extname(name).toLowerCase()]
+    const data = type ? await requireReviews().media(name) : null
+    if (!data) throw new HttpError(404, 'Not found')
+    res.writeHead(200, { 'content-type': type, 'content-length': data.length, 'cache-control': 'private, max-age=86400' }).end(data)
+  }
+
+  async function login(req: IncomingMessage, res: ServerResponse, url: URL) {
+    if (!auth) throw new HttpError(404, 'Not found')
+    try {
+      if (req.method === 'GET' && url.pathname === '/auth/login') return await auth.login(res)
+      if (req.method === 'GET' && url.pathname === '/auth/callback') return await auth.callback(req, res, url.searchParams)
+    } catch (e) {
+      if (!(e instanceof LoginError)) throw e
+      return void res.writeHead(303, { location: `/?login-error=${encodeURIComponent(e.message)}`, 'cache-control': 'no-store' }).end()
+    }
+    if (req.method === 'POST' && url.pathname === '/auth/logout') {
+      checkOrigin(req, opts.publicUrl)
+      auth.logout(req, res)
+      return void res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}')
+    }
+    throw new HttpError(404, 'Not found')
+  }
+
   async function serveFile(req: IncomingMessage, res: ServerResponse, pathname: string) {
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed')
     let name: string
@@ -146,6 +235,7 @@ export function createApp(opts: AppOptions): Server {
       throw new HttpError(404, 'Not found')
     }
     const type = TYPES[extname(path)] ?? 'application/octet-stream'
+    if (type.startsWith('text/html')) res.setHeader('content-security-policy', pagePolicy(data.toString()))
     // Vite puts a content hash in the names under assets/, so those never change.
     const immutable = name.startsWith('/assets/')
     res.setHeader('content-type', type)
@@ -167,12 +257,16 @@ export function createApp(opts: AppOptions): Server {
   return createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
+      res.setHeader('x-content-type-options', 'nosniff')
+      res.setHeader('referrer-policy', 'no-referrer')
+      if (url.pathname.startsWith('/auth/')) return await login(req, res, url)
       if (!url.pathname.startsWith('/api/')) return await serveFile(req, res, url.pathname)
-      checkOrigin(req)
+      checkOrigin(req, opts.publicUrl)
+      if (req.method === 'GET' && url.pathname === '/api/review/media') return await serveMedia(req, res, url.searchParams.get('name') ?? '')
       const body = JSON.stringify(await api(req, url))
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(body)
     } catch (e) {
-      const status = e instanceof HttpError ? e.status : e instanceof AiError ? 502 : 500
+      const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof AiError || e instanceof AnkiCallError ? 502 : 500
       if (status === 500) console.error(e)
       const message = status === 500 ? 'Something went wrong on the server' : (e as Error).message
       if (res.headersSent) res.destroy()

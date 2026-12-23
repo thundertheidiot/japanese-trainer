@@ -15,21 +15,25 @@
 <script lang="ts">
   import { countCards, requestPermission, syncAnki, type SyncStatus } from '../lib/anki'
   import type { QuizItem } from '../lib/quiz/types'
-  import { ankiUrl, server, syncHistory } from '../lib/server.svelte'
+  import type { ReviewStatus } from '../../server/types'
+  import { ankiUrl, logout, review, server, syncHistory } from '../lib/server.svelte'
   import { buildDrill, grammarOfTheDay, type Drill, type GrammarPoint } from './today'
 
-  let { ondrill, onsentences }: { ondrill: (items: QuizItem[]) => void; onsentences: (grammar?: string) => void } = $props()
+  let { onreview, ondrill, onsentences }: { onreview: () => void; ondrill: (items: QuizItem[]) => void; onsentences: (grammar?: string) => void } = $props()
 
   const day = studyDay()
   let loading = $state(true)
   let ankiError = $state('')
   let due = $state<number | null>(null)
   let reviewed = $state(0)
+  let deck = $state<ReviewStatus | null>(null)
   let sync = $state<SyncStatus | null>(null)
   let drill = $state<Drill | null>(null)
   let grammar = $state<GrammarPoint | null>(null)
   let showAnswer = $state(false)
 
+  /** New cards count too when the deck can be done here; `is:due` leaves them out. */
+  const allReviewed = $derived(due === 0 && (!deck || deck.counts.new + deck.counts.learning + deck.counts.review === 0))
   const isDone = (s: Step) => progress.day === day && progress.done.includes(s)
 
   async function load() {
@@ -40,6 +44,7 @@
     try {
       await requestPermission(url)
       sync = await syncAnki(url)
+      if (server.reviewDeck) deck = await review.status()
       ;[due, reviewed, grammar] = await Promise.all([
         countCards(url, 'is:due -is:suspended -is:buried'),
         countCards(url, 'rated:1'),
@@ -88,16 +93,24 @@
 {#if server.syncError}<p class="warn">Progress isn't syncing: {server.syncError}</p>{/if}
 
 <ol>
-  <li class:done={due === 0}>
+  <li class:done={allReviewed}>
     <div class="text">
       <h2>Anki reviews</h2>
       <p>
         {#if due === null}{loading ? 'Checking…' : 'Unavailable while Anki is'}
-        {:else if due === 0}All caught up. {reviewed} reviewed today.
-        {:else}{due} due, {reviewed} reviewed today. Do these in the Anki app, then sync it.{/if}
+        {:else if allReviewed}All caught up. {reviewed} reviewed today.
+        {:else}{due} due, {reviewed} reviewed today.{#if !server.reviewDeck} Do these in the Anki app, then sync it.{/if}{/if}
       </p>
+      {#if deck}
+        <p>{server.reviewDeck}: {deck.counts.new} new, {deck.counts.learning} learning, {deck.counts.review} to review</p>
+        {#if deck.syncError}<p class="bad">{deck.syncError}</p>{/if}
+      {/if}
     </div>
+    {#if server.reviewDeck}
+      <button class="btn small" disabled={!deck} onclick={onreview}>Review</button>
+    {:else}
     <button class="btn small ghost" onclick={load} disabled={loading}>{loading ? 'Checking…' : 'Check again'}</button>
+    {/if}
   </li>
 
   <li class:done={isDone('drill')}>
@@ -136,6 +149,7 @@
     </li>
   {/if}
 </ol>
+{#if server.user}<p class="user">{server.user} · <button class="link" onclick={logout}>Log out</button></p>{/if}
 
 <style>
   .sub { color: var(--muted); margin: 0 0 16px; }
@@ -158,5 +172,7 @@
     background: color-mix(in srgb, var(--bad) 10%, var(--card)); border: 1px solid var(--bad); border-radius: 12px;
   }
   .error p { margin: 0; }
+  li .bad { color: var(--bad); }
+  .user { color: var(--muted); font-size: 0.85rem; text-align: center; margin-top: 24px; }
   .warn { color: var(--muted); }
 </style>

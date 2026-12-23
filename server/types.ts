@@ -42,6 +42,41 @@ export interface ServerConfig {
   app: 'japanese-trainer'
   /** Model name, or null when AI isn't set up. */
   ai: string | null
+  /** Deck that can be reviewed here, or null when reviews are off. */
+  reviewDeck: string | null
+  /** Null when the server has no login; `user` is null until you've logged in. */
+  login: { user: string | null } | null
+}
+
+export interface ReviewCounts {
+  new: number
+  learning: number
+  review: number
+}
+
+export interface ReviewCard {
+  cardId: number
+  /** Note fields as stored (HTML), in order. */
+  fields: { name: string; value: string }[]
+  /** When it comes back after each grade, for grades 1 (Again) to 4 (Easy). */
+  intervals: string[]
+}
+
+/** A review session as the client sees it. */
+export interface ReviewState {
+  session: string
+  /** Number of the card being shown; every answer names it, so none counts twice. */
+  turn: number
+  /** Null when nothing is left for now. */
+  card: ReviewCard | null
+  counts: ReviewCounts
+  canUndo: boolean
+}
+
+export interface ReviewStatus {
+  counts: ReviewCounts
+  /** Why the last sync failed, if it did. */
+  syncError: string | null
 }
 
 export interface StudyWord {

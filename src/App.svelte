@@ -1,16 +1,18 @@
 <script lang="ts">
+  import Login from './components/Login.svelte'
   import Results from './components/Results.svelte'
   import ThemeToggle from './components/ThemeToggle.svelte'
   import { recordRun } from './lib/history.svelte'
   import type { QuizItem, QuizResult } from './lib/quiz/types'
-  import { syncHistory } from './lib/server.svelte'
+  import { server, serverReady, syncHistory } from './lib/server.svelte'
+  import ReviewPage from './review/ReviewPage.svelte'
   import { currentModeId, settings } from './lib/settings.svelte'
   import { getMode, resolveOptions } from './modes/registry'
   import SentencesPage from './sentences/SentencesPage.svelte'
   import { SOURCES, getSource } from './sources/registry'
   import TodayPage, { markDone, type Step } from './today/TodayPage.svelte'
 
-  type Phase = 'setup' | 'quiz' | 'results'
+  type Phase = 'setup' | 'quiz' | 'results' | 'review'
 
   let phase = $state<Phase>('setup')
   let items = $state<QuizItem[]>([])
@@ -73,11 +75,19 @@
     phase = 'setup'
   }
 
+  let ready = $state(false)
+  void serverReady.then(() => (ready = true))
   void syncHistory()
 </script>
 
 <main>
-  {#if phase === 'setup'}
+  {#if !ready}
+    <!-- Asking the server who you are takes a moment; don't flash a page you may not see. -->
+  {:else if server.loginNeeded && phase === 'setup'}
+    <Login />
+  {:else if phase === 'review'}
+    <ReviewPage onclose={toSetup} />
+  {:else if phase === 'setup'}
     <header>
       <h1>Japanese Practice</h1>
       <div class="right">
@@ -92,7 +102,7 @@
       </div>
     </header>
     {#if settings.sourceId === 'today'}
-      <TodayPage ondrill={(items) => { step = 'drill'; start(items) }} onsentences={practise} />
+      <TodayPage onreview={() => (phase = 'review')} ondrill={(items) => { step = 'drill'; start(items) }} onsentences={practise} />
     {:else if settings.sourceId === 'sentences'}
       {#key sentences}
         <SentencesPage grammar={sentences?.grammar} autostart={!!sentences} onfinish={finishStep} />
