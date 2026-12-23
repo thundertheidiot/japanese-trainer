@@ -19,7 +19,7 @@ let
     mkdir $out && cd $out
     openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -subj "/CN=Test CA" -keyout ca.key -out ca.pem
     openssl req -newkey rsa:2048 -nodes -subj "/CN=sync.test" -keyout key.pem -out csr.pem
-    echo "subjectAltName=DNS:sync.test,DNS:ai.test" > ext
+    echo "subjectAltName=DNS:sync.test,DNS:ai.test,DNS:idm.test" > ext
     openssl x509 -req -in csr.pem -CA ca.pem -CAkey ca.key -days 36500 -extfile ext -out cert.pem
   '';
   https = locations: {
@@ -28,6 +28,14 @@ let
     sslCertificateKey = "${certs}/key.pem";
     inherit locations;
   };
+  # Just enough of a login server to be sent there. The %20 would be lost if the module didn't escape it.
+  issuer = "https://idm.test/oauth2/openid/japanese%20trainer";
+  idm = pkgs.writeTextDir "oauth2/openid/japanese trainer/.well-known/openid-configuration" (builtins.toJSON {
+    inherit issuer;
+    authorization_endpoint = "https://idm.test/authorize";
+    token_endpoint = "https://idm.test/token";
+    jwks_uri = "https://idm.test/jwks";
+  });
   aiReply = builtins.toJSON {
     choices = [ { message.content = builtins.toJSON { sentences = [ { ja = "学校[がっこう]です。"; en = "It is a school."; words = [ 1 ]; } ]; }; } ];
   };
@@ -70,18 +78,27 @@ pkgs.testers.runNixOSTest {
     # Started by the test once the sync server has a collection.
     systemd.services.japanese-trainer-anki.wantedBy = pkgs.lib.mkForce [ ];
   };
-  # With login and reviews on. Kanidm itself isn't here; this checks that nothing works without it.
+  # With login and reviews on, and allowed to talk to nothing but itself. There is no Kanidm here, so
+  # this covers getting to the login, and that nothing works without one.
   nodes.locked = {
     imports = [ self.nixosModules.default ];
+    security.pki.certificateFiles = [ "${certs}/ca.pem" ];
+    services.nginx = {
+      enable = true;
+      virtualHosts."idm.test" = https { "/".root = idm; };
+    };
     environment.etc."oidc-secret".text = "secret";
     environment.etc."api-token".text = "token";
+    environment.etc."empty".text = "\n";
+    time.timeZone = "Asia/Tokyo";
     services.japanese-trainer = {
       enable = true;
       publicUrl = "https://trainer.test";
-      reviewDeck = "Kaishi 1.5k";
+      reviewDeck = "Kaishi 100%";
       apiTokenFile = "/etc/api-token";
+      allowedNetworks = [ ];
       oidc = {
-        issuer = "https://idm.test/oauth2/openid/japanese-trainer";
+        inherit issuer;
         clientSecretFile = "/etc/oidc-secret";
       };
     };
@@ -130,19 +147,44 @@ pkgs.testers.runNixOSTest {
     ping = '{"jsonrpc": "2.0", "id": 1, "method": "ping"}'
     locked.succeed(f"curl -sf -H 'Authorization: Bearer token' localhost:8787/mcp -d '{ping}'")
     locked.fail(f"curl -sf localhost:8787/mcp -d '{ping}'")
-    locked.succeed("curl -si localhost:8787/auth/login | grep -qi 'location: /?login-error='")
+    config = json.loads(locked.succeed("curl -sf localhost:8787/api/config"))
+    assert config["reviewDeck"] == "Kaishi 100%" and config["login"] == {"user": None}, config
 
-    for unit in ["japanese-trainer", "japanese-trainer-anki"]:
-        pid = machine.succeed(f"systemctl show -P MainPID {unit}").strip()
-        status = machine.succeed(f"cat /proc/{pid}/status")
+    # The name of the login server only becomes known now, as when DNS comes up after the trainer.
+    login = "curl -si localhost:8787/auth/login | tr -d '\\r' | grep -i '^location: "
+    locked.succeed(login + "/?login-error='")
+    locked.succeed("cat /etc/hosts > /root/hosts && echo '127.0.0.1 idm.test' >> /root/hosts && mv /root/hosts /etc/hosts")
+    locked.succeed(login + "https://idm.test/authorize?'")
+    # nscd gets a new socket when it restarts.
+    locked.succeed("systemctl restart nscd")
+    locked.wait_for_open_port(8787)
+    locked.succeed(login + "https://idm.test/authorize?'")
+
+    def sandboxed(node, unit):
+        pid = node.succeed(f"systemctl show -P MainPID {unit}").strip()
+        status = node.succeed(f"cat /proc/{pid}/status")
         assert "CapBnd:\t0000000000000000" in status and "NoNewPrivs:\t1" in status and "Seccomp:\t2" in status, status
         # Its root holds nothing of the host's beyond what the module binds.
-        for path in ["etc/passwd", "etc/anki-password", "etc/shadow", "bin/sh", "run/current-system", "var/lib/private/anki-sync-server"]:
-            machine.fail(f"test -e /proc/{pid}/root/{path}")
-        print(machine.succeed(f"ls -A /proc/{pid}/root /proc/{pid}/root/etc"))
+        etc = set(node.succeed(f"find /proc/{pid}/root/etc -mindepth 1 -maxdepth 1 -printf '%f\\n'").split())
+        assert etc <= {"hosts", "nsswitch.conf", "resolv.conf", "ssl"}, etc
+        for path in ["bin/sh", "run/current-system", "var/lib/private/anki-sync-server", "home"]:
+            node.fail(f"test -e /proc/{pid}/root/{path}")
         # 0 is locked down, 10 is wide open.
-        print(machine.succeed(f"systemd-analyze security --no-pager {unit}"))
-        machine.succeed(f"systemd-analyze security --no-pager --threshold=15 {unit}")
+        print(node.succeed(f"systemd-analyze security --no-pager {unit} | tail -n 1"))
+        node.succeed(f"systemd-analyze security --no-pager --threshold=11 {unit}")
+
+    sandboxed(machine, "japanese-trainer")
+    sandboxed(machine, "japanese-trainer-anki")
+    sandboxed(locked, "japanese-trainer")
+    locked.succeed("systemctl show -P IPAddressDeny japanese-trainer | grep -q '0.0.0.0/0'")
+
+    # With an unusable secret it doesn't start, rather than start without protection.
+    locked.succeed("mkdir -p /run/systemd/system/japanese-trainer.service.d")
+    locked.succeed("printf '[Service]\\nRestart=no\\nLoadCredential=\\nLoadCredential=oidc-secret:/etc/oidc-secret\\nLoadCredential=api-token:/etc/empty\\n' > /run/systemd/system/japanese-trainer.service.d/test.conf")
+    locked.succeed("systemctl daemon-reload")
+    locked.execute("systemctl restart japanese-trainer")
+    locked.wait_until_succeeds("systemctl is-failed japanese-trainer")
+    locked.succeed("journalctl -b -u japanese-trainer | grep -q 'file for API_TOKEN is empty'")
     machine.fail("journalctl -b -u japanese-trainer -u japanese-trainer-anki | grep -iE 'sync failed|not permitted|denied'")
   '';
 }

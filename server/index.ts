@@ -23,10 +23,20 @@ const root = join(import.meta.dirname, '..')
 const host = env.HOST || '127.0.0.1'
 const port = Number(env.PORT || 8787)
 
-const secret = (name: string) => (env[`${name}_FILE`] ? readFileSync(env[`${name}_FILE`]!, 'utf8').trim() : env[name]) || undefined
+function secret(name: string): string | undefined {
+  const file = env[`${name}_FILE`]
+  if (!file) return env[name] || undefined
+  const value = readFileSync(file, 'utf8').trim()
+  // Carrying on without it could leave something open that was meant to be protected.
+  if (!value) throw new Error(`The file for ${name} is empty`)
+  return value
+}
 
 function oidcOptions() {
-  if (!env.OIDC_ISSUER) return null
+  if (!env.OIDC_ISSUER) {
+    if (env.OIDC_CLIENT_ID || env.OIDC_CLIENT_SECRET || env.OIDC_CLIENT_SECRET_FILE) throw new Error('Login is only half set up: OIDC_ISSUER is missing')
+    return null
+  }
   const clientSecret = secret('OIDC_CLIENT_SECRET')
   if (!env.OIDC_CLIENT_ID || !clientSecret || !env.PUBLIC_URL) throw new Error('OIDC_ISSUER also needs OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and PUBLIC_URL')
   return { issuer: env.OIDC_ISSUER, clientId: env.OIDC_CLIENT_ID, clientSecret, publicUrl: env.PUBLIC_URL }
