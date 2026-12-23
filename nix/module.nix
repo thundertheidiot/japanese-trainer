@@ -110,19 +110,18 @@ in
       };
       username = mkOption {
         type = types.str;
-        example = "me@example.com";
-        description = "AnkiWeb (or sync server) user name.";
+        example = "me";
+        description = "User name on your Anki sync server.";
       };
       passwordFile = mkOption {
         type = types.str;
-        example = "/run/secrets/ankiweb";
+        example = "/run/secrets/anki-sync";
         description = "File on the server holding the password. Not a Nix path, which would copy it to the store.";
       };
       syncUrl = mkOption {
-        type = types.nullOr types.str;
-        default = null;
+        type = types.str;
         example = "http://127.0.0.1:27701/";
-        description = "Your own Anki sync server; null for AnkiWeb.";
+        description = "Your own Anki sync server, e.g. services.anki-sync-server. Not AnkiWeb: its terms allow only the official apps.";
       };
       syncMinutes = mkOption {
         type = types.ints.positive;
@@ -208,9 +207,9 @@ in
         ANKI_PASSWORD_FILE = "%d/password";
         ANKI_SYNC_MINUTES = toString cfg.anki.syncMinutes;
         ANKI_BRIDGE_PORT = toString cfg.anki.port;
+        ANKI_SYNC_URL = cfg.anki.syncUrl;
         SSL_CERT_FILE = caBundle;
-      }
-      // lib.optionalAttrs (cfg.anki.syncUrl != null) { ANKI_SYNC_URL = cfg.anki.syncUrl; };
+      };
       serviceConfig = {
         ExecStart = lib.getExe' cfg.anki.package "anki-bridge";
         StateDirectory = "japanese-trainer-anki";

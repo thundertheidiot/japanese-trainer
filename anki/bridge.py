@@ -1,10 +1,14 @@
 """Headless Anki for the trainer.
 
-Keeps a copy of your collection up to date with AnkiWeb (or your own sync server) using Anki's
+Keeps a copy of your collection up to date with your own Anki sync server, using Anki's
 own library, no desktop app, and answers the few read-only AnkiConnect actions the trainer uses.
-It never uploads a whole collection: when a full sync is needed it always downloads.
+It never uploads a whole collection: when a full sync is needed it always downloads. That is only safe
+because it never changes cards. Before it ever records reviews, it must stop replacing a copy that has
+unsynced ones.
 
-Environment: ANKI_DATA_DIR, ANKI_USERNAME, ANKI_PASSWORD_FILE, ANKI_SYNC_URL (own sync server),
+Not for AnkiWeb, whose terms allow only the official apps.
+
+Environment: ANKI_DATA_DIR, ANKI_USERNAME, ANKI_PASSWORD_FILE, ANKI_SYNC_URL,
 ANKI_SYNC_MINUTES (default 15), ANKI_BRIDGE_HOST, ANKI_BRIDGE_PORT.
 """
 
@@ -25,7 +29,7 @@ MIN_SYNC_GAP = 60
 
 
 class Bridge:
-    def __init__(self, data_dir: Path, username: str, password: str, endpoint: str | None):
+    def __init__(self, data_dir: Path, username: str, password: str, endpoint: str):
         data_dir.mkdir(parents=True, exist_ok=True)
         self.key_file = data_dir / "sync-key.json"
         self.username, self.password, self.endpoint = username, password, endpoint
@@ -152,7 +156,7 @@ def main() -> None:
         Path(env["ANKI_DATA_DIR"]),
         env["ANKI_USERNAME"],
         Path(env["ANKI_PASSWORD_FILE"]).read_text().strip(),
-        env.get("ANKI_SYNC_URL") or None,
+        env["ANKI_SYNC_URL"],
     )
     minutes = float(env.get("ANKI_SYNC_MINUTES") or 15)
 
