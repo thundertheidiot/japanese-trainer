@@ -79,41 +79,58 @@ Without MCP, the same token works for `GET /api/profile?days=30` (weakest items,
 The flake's module runs the trainer. It reads your cards from an official Anki with AnkiConnect on the same
 machine. That Anki can run without a display (`QT_QPA_PLATFORM=offscreen`), and syncs with AnkiWeb as usual.
 
+In your flake:
+
 ```nix
-{
-  inputs.japanese-trainer.url = "git+https://git.example.com/you/japanese-trainer.git";
-  # in the host's modules: inputs.japanese-trainer.nixosModules.default, and
-  services.japanese-trainer = {
-    enable = true;
-    publicUrl = "https://japanese.example.com";
-    oidc = {
-      issuer = "https://idm.example.com/oauth2/openid/japanese-trainer";
-      clientSecretFile = "/run/secrets/trainer-oidc";   # files on the server, not Nix paths
-    };
-    apiTokenFile = "/run/secrets/trainer-token";        # for AI agents, e.g. from `openssl rand -hex 32`
-    reviewDeck = "Kaishi 1.5k";
-    # anki.port = 8765;                          # AnkiConnect's port
-    ai = {
-      baseUrl = "https://openrouter.ai/api/v1";
-      model = "...";
-      apiKeyFile = "/run/secrets/openrouter";
-    };
+inputs.japanese-trainer.url = "github:thundertheidiot/japanese-trainer";
+```
+
+In the server's configuration, with `inputs.japanese-trainer.nixosModules.default` among its modules:
+
+```nix
+services.japanese-trainer = {
+  enable = true;
+  publicUrl = "https://japanese.example.com";
+  oidc = {
+    issuer = "https://idm.example.com/oauth2/openid/japanese-trainer";
+    clientSecretFile = "/run/secrets/trainer-oidc";
   };
-  services.nginx.virtualHosts."japanese.example.com" = {
+  apiTokenFile = "/run/secrets/trainer-token";   # for AI agents, e.g. from `openssl rand -hex 32`
+  reviewDeck = "Kaishi 1.5k";
+  ai = {
+    baseUrl = "https://openrouter.ai/api/v1";
+    model = "...";
+    apiKeyFile = "/run/secrets/openrouter";
+  };
+  # allowedNetworks = [ "10.0.0.0/24" ];         # if everything it talks to is in there
+  # anki.port = 8765;                            # AnkiConnect's port
+};
+
+services.nginx = {
+  enable = true;
+  recommendedProxySettings = true;
+  virtualHosts."japanese.example.com" = {
     forceSSL = true;    # plus your certificate
     locations."/".proxyPass = "http://127.0.0.1:8787";
   };
-}
+};
 ```
 
-Without a desktop Anki, `anki.enable = true` runs `anki/bridge.py` instead: a small read-only client built on
+The secrets are files on the server, written as strings: a Nix path, or one put into a string, would copy
+the secret to the world-readable store. They are read at start, so restart the service after changing one.
+
+AnkiConnect answers any program on the same machine, with or without the trainer's login. Keep it on
+127.0.0.1.
+
+Without a desktop Anki, and without `reviewDeck`, `anki.enable = true` runs `anki/bridge.py` instead: a small read-only client built on
 Anki's library. It needs `anki.username`, `anki.passwordFile` and `anki.syncUrl` for your own sync server
 (NixOS has `services.anki-sync-server`). It isn't for AnkiWeb, whose
 [terms](https://ankiweb.net/account/terms) don't allow third-party clients.
 
 The services run as throwaway users without privileges, in a root file system holding only their own
-packages, state and what name lookups and HTTPS need. `nix flake check -L` runs the whole setup in a VM
-and fails if the sandbox breaks something or gets looser.
+packages, state and what name lookups and HTTPS need. They can listen on their own port only. By default they
+may connect anywhere; `allowedNetworks` limits that. `nix flake check -L` runs two setups in VMs and fails if
+the sandbox breaks something or gets looser. It doesn't include a real Kanidm or desktop Anki.
 
 ## Layout
 

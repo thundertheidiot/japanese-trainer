@@ -6,14 +6,34 @@ let
   inherit (lib) mkEnableOption mkIf mkOption types;
   packages = self.packages.${pkgs.stdenv.hostPlatform.system};
   caBundle = "/etc/ssl/certs/ca-certificates.crt";
+  etc = config.environment.etc;
+  nscd = config.services.nscd.enable;
 
-  # Both services see a root file system with only their own packages, their state directory and
-  # the files below. Checked by nix/test.nix, which also runs everything they do inside it.
+  # systemd gives % a meaning of its own, and drops a variable it can't make sense of.
+  escape = lib.replaceStrings [ "%" ] [ "%%" ];
+
+  secretFiles = lib.filterAttrs (_: file: file != null) (
+    {
+      "oidc.clientSecretFile" = cfg.oidc.clientSecretFile;
+      apiTokenFile = cfg.apiTokenFile;
+      "ai.apiKeyFile" = cfg.ai.apiKeyFile;
+    }
+    // lib.optionalAttrs cfg.anki.enable { "anki.passwordFile" = cfg.anki.passwordFile; }
+  );
+
+  # Both services see a root file system with only their own packages, their state directory, the
+  # files below, and /proc, /sys and /dev cut down by systemd. nix/test.nix checks this.
   sandbox = port: {
     confinement = {
       enable = true;
       binSh = null;
     };
+    # Files are bound when a service starts, so it has to restart to see new ones.
+    restartTriggers = map (name: etc.${name}.source) (
+      lib.filter (name: etc ? ${name}) [ "hosts" "nsswitch.conf" "ssl/certs/ca-certificates.crt" ]
+    );
+    after = lib.optional nscd "nscd.service";
+    partOf = lib.optional nscd "nscd.service";
     serviceConfig = {
       Restart = "on-failure";
       RestartSec = 5;
@@ -29,14 +49,15 @@ let
       UMask = "0077";
       StateDirectoryMode = "0700";
 
-      # Files: name lookups and certificates from the host, nothing else.
+      # Files: name lookups and certificates from the host, nothing else. Lookups go through the host's
+      # nscd, which notices when resolv.conf changes; the copy bound here does not.
       BindReadOnlyPaths = [
         "-/etc/resolv.conf"
         "-/etc/hosts"
         "-/etc/nsswitch.conf"
-        "-/run/nscd"
         caBundle
-      ];
+      ]
+      ++ lib.optional nscd "/run/nscd:/var/run/nscd";
       ProtectSystem = "strict";
       ProtectHome = true;
       PrivateTmp = true;
@@ -65,7 +86,7 @@ let
       SystemCallFilter = [ "@system-service" "~@privileged @resources" ];
       SystemCallErrorNumber = "EPERM";
 
-      # Network: may connect out (sync, AI) but listen on its own port only.
+      # Network: may listen on its own port only, and connect out to allowedNetworks.
       # AF_UNIX is for name lookups through nscd.
       RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" ];
       SocketBindDeny = "any";
@@ -76,6 +97,10 @@ let
       MemorySwapMax = 0;
       TasksMax = 128;
       LimitCORE = 0;
+    }
+    // lib.optionalAttrs (cfg.allowedNetworks != null) {
+      IPAddressDeny = "any";
+      IPAddressAllow = [ "localhost" ] ++ cfg.allowedNetworks;
     };
   };
 in
@@ -91,7 +116,7 @@ in
     address = mkOption {
       type = types.str;
       default = "127.0.0.1";
-      description = "Address to listen on. There is no login, so keep it on a trusted network or behind a proxy that has one.";
+      description = "Address to listen on. Keep the default behind a reverse proxy; this is plain http.";
     };
     port = mkOption {
       type = types.port;
@@ -99,6 +124,16 @@ in
       description = "Port to listen on.";
     };
     openFirewall = mkEnableOption "opening the port in the firewall";
+    allowedNetworks = mkOption {
+      type = types.nullOr (types.listOf types.str);
+      default = null;
+      example = [ "10.0.0.0/24" ];
+      description = ''
+        Addresses the services may talk to, in either direction, besides this machine itself; null
+        for any. Must cover the login server, the AI, and the reverse proxy if they run elsewhere,
+        and the DNS server if services.nscd is off. An empty list allows only this machine.
+      '';
+    };
     publicUrl = mkOption {
       type = types.nullOr types.str;
       default = null;
@@ -219,6 +254,14 @@ in
         message = "services.japanese-trainer.reviewDeck needs a real Anki with AnkiConnect; the built-in headless one (anki.enable) is read-only.";
       }
       {
+        assertion = lib.all (file: lib.hasPrefix "/" file && !lib.hasPrefix builtins.storeDir file) (lib.attrValues secretFiles);
+        message = "services.japanese-trainer: ${lib.concatStringsSep ", " (lib.attrNames secretFiles)} must be absolute paths outside the Nix store, which everyone can read.";
+      }
+      {
+        assertion = cfg.anki.port != cfg.port && cfg.anki.port >= (if cfg.anki.enable then 1024 else 1);
+        message = "services.japanese-trainer.anki.port must differ from the trainer's port, and be 1024 or higher with anki.enable.";
+      }
+      {
         assertion = cfg.port >= 1024;
         message = "services.japanese-trainer.port must be 1024 or higher: the service has no privileges. Use a reverse proxy for 80 or 443.";
       }
@@ -234,7 +277,7 @@ in
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" ];
       environment = {
-        HOST = cfg.address;
+        HOST = escape cfg.address;
         PORT = toString cfg.port;
         DATA_DIR = "%S/japanese-trainer";
         ANKI_URL = "http://127.0.0.1:${toString cfg.anki.port}";
@@ -243,27 +286,27 @@ in
         SSL_CERT_FILE = caBundle;
       }
       // lib.optionalAttrs (cfg.ai.baseUrl != null) {
-        AI_BASE_URL = cfg.ai.baseUrl;
-        AI_MODEL = cfg.ai.model;
+        AI_BASE_URL = escape cfg.ai.baseUrl;
+        AI_MODEL = escape cfg.ai.model;
       }
       // lib.optionalAttrs (cfg.ai.apiKeyFile != null) { AI_API_KEY_FILE = "%d/ai-key"; }
       # The sandbox hides /etc/localtime, and study days depend on local time.
       // lib.optionalAttrs (config.time.timeZone != null) { TZ = config.time.timeZone; }
-      // lib.optionalAttrs (cfg.publicUrl != null) { PUBLIC_URL = cfg.publicUrl; }
+      // lib.optionalAttrs (cfg.publicUrl != null) { PUBLIC_URL = escape cfg.publicUrl; }
       // lib.optionalAttrs (cfg.oidc.issuer != null) {
-        OIDC_ISSUER = cfg.oidc.issuer;
-        OIDC_CLIENT_ID = cfg.oidc.clientId;
+        OIDC_ISSUER = escape cfg.oidc.issuer;
+        OIDC_CLIENT_ID = escape cfg.oidc.clientId;
         OIDC_CLIENT_SECRET_FILE = "%d/oidc-secret";
       }
       // lib.optionalAttrs (cfg.apiTokenFile != null) { API_TOKEN_FILE = "%d/api-token"; }
-      // lib.optionalAttrs (cfg.reviewDeck != null) { REVIEW_DECK = cfg.reviewDeck; };
+      // lib.optionalAttrs (cfg.reviewDeck != null) { REVIEW_DECK = escape cfg.reviewDeck; };
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
         StateDirectory = "japanese-trainer";
         LoadCredential =
-          lib.optional (cfg.ai.apiKeyFile != null) "ai-key:${cfg.ai.apiKeyFile}"
-          ++ lib.optional (cfg.oidc.issuer != null) "oidc-secret:${cfg.oidc.clientSecretFile}"
-          ++ lib.optional (cfg.apiTokenFile != null) "api-token:${cfg.apiTokenFile}";
+          lib.optional (cfg.ai.apiKeyFile != null) "ai-key:${escape cfg.ai.apiKeyFile}"
+          ++ lib.optional (cfg.oidc.issuer != null) "oidc-secret:${escape cfg.oidc.clientSecretFile}"
+          ++ lib.optional (cfg.apiTokenFile != null) "api-token:${escape cfg.apiTokenFile}";
         # No MemoryDenyWriteExecute here: Node compiles JavaScript to machine code as it runs.
       };
     } ];
@@ -275,17 +318,17 @@ in
       after = [ "network-online.target" ];
       environment = {
         ANKI_DATA_DIR = "%S/japanese-trainer-anki";
-        ANKI_USERNAME = cfg.anki.username;
+        ANKI_USERNAME = escape cfg.anki.username;
         ANKI_PASSWORD_FILE = "%d/password";
         ANKI_SYNC_MINUTES = toString cfg.anki.syncMinutes;
         ANKI_BRIDGE_PORT = toString cfg.anki.port;
-        ANKI_SYNC_URL = cfg.anki.syncUrl;
+        ANKI_SYNC_URL = escape cfg.anki.syncUrl;
         SSL_CERT_FILE = caBundle;
       };
       serviceConfig = {
         ExecStart = lib.getExe' cfg.anki.package "anki-bridge";
         StateDirectory = "japanese-trainer-anki";
-        LoadCredential = "password:${cfg.anki.passwordFile}";
+        LoadCredential = "password:${escape cfg.anki.passwordFile}";
         MemoryDenyWriteExecute = true;
       };
     } ]);
