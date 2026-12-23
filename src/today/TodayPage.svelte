@@ -1,0 +1,162 @@
+<script lang="ts" module>
+  import { persisted } from '../lib/persisted.svelte'
+  import { studyDay } from './today'
+
+  export type Step = 'drill' | 'sentences' | 'grammar'
+  const progress = persisted<{ day: string; done: Step[] }>('japanese:today:v1', { day: '', done: [] })
+
+  export function markDone(step: Step) {
+    const day = studyDay()
+    if (progress.day !== day) Object.assign(progress, { day, done: [] })
+    if (!progress.done.includes(step)) progress.done.push(step)
+  }
+</script>
+
+<script lang="ts">
+  import { countCards, requestPermission, syncAnki, type SyncStatus } from '../lib/anki'
+  import type { QuizItem } from '../lib/quiz/types'
+  import { ankiUrl, server, syncHistory } from '../lib/server.svelte'
+  import { buildDrill, grammarOfTheDay, type Drill, type GrammarPoint } from './today'
+
+  let { ondrill, onsentences }: { ondrill: (items: QuizItem[]) => void; onsentences: (grammar?: string) => void } = $props()
+
+  const day = studyDay()
+  let loading = $state(true)
+  let ankiError = $state('')
+  let due = $state<number | null>(null)
+  let reviewed = $state(0)
+  let sync = $state<SyncStatus | null>(null)
+  let drill = $state<Drill | null>(null)
+  let grammar = $state<GrammarPoint | null>(null)
+  let showAnswer = $state(false)
+
+  const isDone = (s: Step) => progress.day === day && progress.done.includes(s)
+
+  async function load() {
+    loading = true
+    ankiError = ''
+    await syncHistory()
+    let url: string | null = await ankiUrl()
+    try {
+      await requestPermission(url)
+      sync = await syncAnki(url)
+      ;[due, reviewed, grammar] = await Promise.all([
+        countCards(url, 'is:due -is:suspended -is:buried'),
+        countCards(url, 'rated:1'),
+        grammarOfTheDay(url, day),
+      ])
+    } catch (e) {
+      ankiError = e instanceof Error ? e.message : String(e)
+      due = null
+      url = null
+    }
+    try {
+      drill = await buildDrill(url)
+    } catch (e) {
+      ankiError ||= e instanceof Error ? e.message : String(e)
+    }
+    loading = false
+  }
+  load()
+
+  // Coming back from reviewing in the Anki app: look again.
+  function onvisible() {
+    if (document.visibilityState === 'visible' && !loading) load()
+  }
+
+  const drillFrom = $derived.by(() => {
+    if (!drill) return ''
+    const parts = []
+    if (drill.failed) parts.push(`${drill.failed} you failed in Anki since yesterday`)
+    if (drill.trouble) parts.push(`${drill.trouble} you missed here before`)
+    return parts.join(', ') || "Nothing failed lately, so here are some of this week's words"
+  })
+</script>
+
+<svelte:document onvisibilitychange={onvisible} />
+
+<p class="sub">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+
+{#if ankiError}
+  <div class="error" role="alert"><p>{ankiError}</p><button class="btn small ghost" onclick={load}>Retry</button></div>
+{:else if sync?.error}
+  <div class="error" role="alert">
+    <p>Anki couldn't sync, so this may be out of date: {sync.error}</p>
+    <button class="btn small ghost" onclick={load}>Retry</button>
+  </div>
+{/if}
+{#if server.syncError}<p class="warn">Progress isn't syncing: {server.syncError}</p>{/if}
+
+<ol>
+  <li class:done={due === 0}>
+    <div class="text">
+      <h2>Anki reviews</h2>
+      <p>
+        {#if due === null}{loading ? 'Checking…' : 'Unavailable while Anki is'}
+        {:else if due === 0}All caught up. {reviewed} reviewed today.
+        {:else}{due} due, {reviewed} reviewed today. Do these in the Anki app, then sync it.{/if}
+      </p>
+    </div>
+    <button class="btn small ghost" onclick={load} disabled={loading}>{loading ? 'Checking…' : 'Check again'}</button>
+  </li>
+
+  <li class:done={isDone('drill')}>
+    <div class="text">
+      <h2>Trouble words</h2>
+      <p>
+        {#if !drill}{loading ? 'Collecting…' : 'Unavailable'}
+        {:else if drill.items.length}{drillFrom}.
+        {:else}Nothing to drill. Practise something in the other tabs first.{/if}
+      </p>
+      {#if drill?.items.length}<p class="jp words">{drill.items.map((i) => i.prompt).join('　')}</p>{/if}
+    </div>
+    <button class="btn small" disabled={!drill?.items.length} onclick={() => ondrill(drill!.items)}>Drill {drill?.items.length || ''}</button>
+  </li>
+
+  <li class:done={isDone('sentences')}>
+    <div class="text">
+      <h2>Sentences</h2>
+      <p>{server.ai ? 'Translate a few new sentences made from your recent words.' : 'Needs an AI model set up on the server.'}</p>
+    </div>
+    <button class="btn small" disabled={!server.ai} onclick={() => onsentences()}>Practise</button>
+  </li>
+
+  {#if grammar}
+    <li class:done={isDone('grammar')}>
+      <div class="text">
+        <h2>Grammar</h2>
+        <p class="jp q">{grammar.question}</p>
+        {#if showAnswer}<p class="jp">{grammar.answer}</p>{/if}
+      </div>
+      {#if !showAnswer}
+        <button class="btn small" onclick={() => { showAnswer = true; if (!server.ai) markDone('grammar') }}>Show</button>
+      {:else if server.ai}
+        <button class="btn small" onclick={() => onsentences(`${grammar!.question} ${grammar!.answer}`)}>Use it</button>
+      {/if}
+    </li>
+  {/if}
+</ol>
+
+<style>
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  li {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+    border-radius: 12px; padding: 14px 16px;
+  }
+  li.done { border-left-color: var(--ok); }
+  li.done h2::after { content: '✓ done'; margin-left: 8px; font-size: 0.8rem; color: var(--ok); }
+  .text { min-width: 0; }
+  li .btn { flex: none; min-height: 40px; }
+  h2 { font-size: 1.05rem; margin: 0 0 2px; }
+  li p { margin: 0; color: var(--muted); }
+  li .q, li .words { color: var(--fg); }
+  .words { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .error {
+    display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 10px 16px;
+    background: color-mix(in srgb, var(--bad) 10%, var(--card)); border: 1px solid var(--bad); border-radius: 12px;
+  }
+  .error p { margin: 0; }
+  .warn { color: var(--muted); }
+</style>

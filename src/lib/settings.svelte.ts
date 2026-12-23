@@ -1,4 +1,5 @@
 import { SCRIPTS } from '../data/kana'
+import type { Direction } from '../../server/types'
 import type { VocabKind } from '../data/vocab/types'
 import type { AnkiScope, FieldMap } from '../sources/anki/notes'
 import { DEFAULT_ANKI_URL } from './anki'
@@ -44,9 +45,18 @@ export interface AnkiSettings {
   fields: Record<string, FieldMap>
 }
 
+export interface SentenceSettings {
+  /** Anki search for the words to use. */
+  window: string
+  direction: Direction
+  count: number
+  furigana: boolean
+}
+
 export type ThemeChoice = 'system' | 'light' | 'dark'
 
 export interface Settings {
+  /** Open tab: 'today', 'sentences' or a source id. */
   sourceId: string
   /** Colour scheme; 'system' follows the OS. Applied as <html data-theme> (see index.html). */
   theme: ThemeChoice
@@ -54,6 +64,7 @@ export interface Settings {
   selection: string[]
   vocab: VocabSettings
   anki: AnkiSettings
+  sentences: SentenceSettings
   /** Fallback mode for sources without their own choice yet (also the pre-per-source setting). */
   modeId: string
   /** Chosen mode per source id. */
@@ -70,7 +81,7 @@ export interface Settings {
 const allHiragana = SCRIPTS[0].groups.flatMap((g) => g.rows.map((r) => rowKey('hiragana', g.id, r.id)))
 
 export const settings = persisted<Settings>('kana-quiz:settings:v1', {
-  sourceId: 'kana',
+  sourceId: 'today',
   theme: 'system',
   selection: ['hiragana:main:a'],
   vocab: {
@@ -98,6 +109,7 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
     order: 'smart',
     fields: {},
   },
+  sentences: { window: 'rated:7', direction: 'ja-en', count: 5, furigana: false },
   modeId: 'single',
   modeBySource: {},
   showScriptLabel: false,

@@ -6,12 +6,13 @@
   import { statusOf, type ItemStatus } from '../../lib/history.svelte'
   import { shuffle } from '../../lib/quiz/shuffle'
   import type { QuizItem } from '../../lib/quiz/types'
+  import { ankiUrl, server } from '../../lib/server.svelte'
   import { settings } from '../../lib/settings.svelte'
   import type { SourceSetupProps } from '../types'
   import { pickSmart } from '../vocab/filter'
   import { toQuizItem } from '../vocab/items'
-  import { loadVocab } from '../vocab/load'
   import { buildQuery, guessFields, noteToEntries, ROLES, SCOPES, type FieldMap } from './notes'
+  import { readingLookup } from './words'
 
   let { onstart }: SourceSetupProps = $props()
 
@@ -24,20 +25,18 @@
   let lookup = $state<Map<string, string> | null>(null)
   let extra = $state(a.query)
   let urlDraft = $state(a.url)
+  let url = a.url
 
   const query = $derived(buildQuery(a.deck, a.scope, a.query))
 
-  loadVocab().then((entries) => {
-    const m = new Map<string, string>()
-    for (const e of entries) if (e.kind === 'word' && e.segments && !m.has(e.text)) m.set(e.text, e.reading)
-    lookup = m
-  })
+  readingLookup().then((m) => (lookup = m))
 
   async function connect() {
     error = ''
     try {
-      await requestPermission(a.url)
-      decks = (await deckNames(a.url)).sort()
+      url = await ankiUrl()
+      await requestPermission(url)
+      decks = (await deckNames(url)).sort()
     } catch (e) {
       decks = null
       error = String(e instanceof Error ? e.message : e)
@@ -52,7 +51,7 @@
     const id = ++request
     const q = query
     loading = true
-    findNotes(a.url, q).then(
+    findNotes(url, q).then(
       (n) => {
         if (id !== request) return
         notes = n
@@ -134,14 +133,18 @@
 {#if error}
   <div class="error">
     <p>{error}</p>
-    <p class="muted">
-      Anki must be open with the AnkiConnect add-on. If it is, add this page's address
-      (<code>{location.origin}</code>) to <code>webCorsOriginList</code> in AnkiConnect's config, then retry.
-    </p>
-    <div class="row">
-      <label class="url">AnkiConnect address <input bind:value={urlDraft} onchange={() => (a.url = urlDraft.trim())} /></label>
+    {#if server.online}
       <button class="btn small" onclick={connect}>Retry</button>
-    </div>
+    {:else}
+      <p class="muted">
+        Anki must be open with the AnkiConnect add-on. If it is, add this page's address
+        (<code>{location.origin}</code>) to <code>webCorsOriginList</code> in AnkiConnect's config, then retry.
+      </p>
+      <div class="row">
+        <label class="url">AnkiConnect address <input bind:value={urlDraft} onchange={() => (a.url = urlDraft.trim())} /></label>
+        <button class="btn small" onclick={connect}>Retry</button>
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -258,7 +261,9 @@
     border-radius: 12px; padding: 14px 16px;
   }
   .field { display: flex; flex-direction: column; gap: 6px; }
+  .field, .field.row label { min-width: 0; max-width: 100%; }
   .field.row { flex-direction: row; gap: 16px; flex-wrap: wrap; }
+  .panel select { max-width: 100%; }
   .field.row label, .roles label { display: flex; flex-direction: column; gap: 6px; }
   .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }

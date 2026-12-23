@@ -4,18 +4,77 @@ Japanese study drills: hiragana / katakana recognition, plus vocabulary and sent
 (reading, meaning matching, speed typing) with JLPT levels, spaced-repetition scheduling and
 text-to-speech. Svelte 5 + TypeScript + Vite.
 
+It opens on **Today**: what's due in Anki, a drill of the words you failed, a few AI-written sentences
+using your recent words, and one grammar card. Everything you answer goes into one learner profile on
+the server, shared by all your devices and readable by any AI you study with.
+
 ```sh
 npm install
 npm run dev      # http://localhost:5173
+npm run server   # http://localhost:8787: profile, Anki proxy, AI; also serves dist/
 npm run build    # static site in dist/
 npm run check    # type check
-npm test         # unit tests (romaji matching, furigana, phrase data)
+npm test         # unit tests
 ```
+
+## Server
+
+`server/` is plain Node (24+) with no runtime dependencies. The drills work without it, but Sentences
+and syncing don't. Configure it with environment variables, listed in `server/index.ts`. For the
+Sentences tab, point it at any OpenAI-compatible API:
+
+```sh
+AI_BASE_URL=https://openrouter.ai/api/v1 AI_MODEL=... AI_API_KEY_FILE=~/key npm run server
+```
+
+There is no login: keep it on a trusted network (LAN, VPN) or behind a proxy that has one.
+
+### For other AIs
+
+- `GET /api/profile?days=30`: weakest items with the wrong answers given, recent sentence mistakes, notes
+- `POST /api/notes` `{"author": "...", "text": "..."}`: leave a note about the learner; later sessions
+  and the Sentences tab see it
+
+### On a NixOS server
+
+The flake's module runs the trainer plus a headless Anki (`anki/bridge.py`) that syncs with AnkiWeb or
+your own sync server, so neither your PC nor a desktop Anki has to be on. It uses Anki's own library,
+makes no changes to your cards, and never uploads a whole collection: if a full sync is needed, it
+downloads.
+
+```nix
+{
+  inputs.japanese-trainer.url = "git+ssh://forgejo@git.home/thunder/japanese-trainer.git";
+  # in the host's modules: inputs.japanese-trainer.nixosModules.default, and
+  services.japanese-trainer = {
+    enable = true;
+    address = "0.0.0.0";
+    openFirewall = true;
+    anki = {
+      username = "you@example.com";
+      passwordFile = "/run/secrets/ankiweb";     # files on the server, not Nix paths
+      # syncUrl = "http://127.0.0.1:27701/";     # your own sync server instead of AnkiWeb
+    };
+    ai = {
+      baseUrl = "https://openrouter.ai/api/v1";
+      model = "...";
+      apiKeyFile = "/run/secrets/openrouter";
+    };
+  };
+}
+```
+
+`nix flake check -L` tests the whole setup in a VM.
 
 ## Layout
 
 ```
+server/                 HTTP server: app.ts (routes), store.ts (SQLite profile), ai.ts (prompts), types.ts (shared)
+anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
+nix/                    Packages, NixOS module, VM test
 src/
+  today/                Today page and how its drill and grammar card are picked
+  sentences/            Sentences tab: translate AI-written sentences
   data/                 Quiz data, no UI code
     kana/               Kana chart: types, row builders, hiragana, katakana (+ extended)
     vocab/
@@ -28,6 +87,8 @@ src/
     japanese/           Kana tokenizing, reading → romaji matcher, furigana alignment (+ tests)
     quiz/               Mode-agnostic: QuizItem/QuizResult, answer checking, ResultTracker
     anki.ts             Read-only AnkiConnect client
+    server.svelte.ts    Connection to server/: history sync, AI calls
+    outbox.svelte.ts    Results waiting to be synced
     history.svelte.ts   Per-item study history + spaced-repetition schedule (all sources/modes)
     speech.svelte.ts    Browser text-to-speech for readings
     persisted.svelte.ts localStorage-backed $state
@@ -50,7 +111,8 @@ src/
 ## Anki
 
 The **Anki** tab reads your cards live through [AnkiConnect](https://foosoft.net/projects/anki-connect/)
-(read-only). Anki has to be open, and AnkiConnect's `webCorsOriginList` must include the page's
+(read-only). With the server running, it goes through the server, and nothing needs setting up in the
+browser. Without it, Anki has to be open on the same machine, and AnkiConnect's `webCorsOriginList` must include the page's
 origin (e.g. `http://localhost:5173`). Pick a deck and which cards (studied, recently reviewed, …);
 the fields holding the word, reading/furigana, meaning and example sentence are guessed from their
 names per note type and can be changed under **Fields**. Words with neither furigana nor a reading

@@ -1,5 +1,6 @@
 /**
  * Minimal AnkiConnect client (https://foosoft.net/projects/anki-connect/, API version 6).
+ * Talks to the trainer's server when there is one (see `ankiUrl` in server.svelte.ts).
  * Read-only: the trainer only looks cards up, it never changes the collection.
  */
 
@@ -49,4 +50,23 @@ export async function findNotes(url: string, query: string): Promise<AnkiNote[]>
   for (let i = 0; i < ids.length; i += 500)
     notes.push(...(await invoke<AnkiNote[]>(url, 'notesInfo', { notes: ids.slice(i, i + 500) })))
   return notes
+}
+
+export const countCards = (url: string, query: string) => invoke<number[]>(url, 'findCards', { query }).then((ids) => ids.length)
+
+export interface SyncStatus {
+  /** ms epoch; 0 = never. */
+  lastSync: number
+  error: string | null
+}
+
+/** Has the headless Anki (anki/bridge.py) fetch new reviews. Null when talking to a regular Anki, which holds them already. */
+export async function syncAnki(url: string): Promise<SyncStatus | null> {
+  try {
+    await invoke<SyncStatus>(url, 'syncStatus')
+  } catch (e) {
+    if (e instanceof AnkiError && /unsupported action/i.test(e.message)) return null
+    throw e
+  }
+  return invoke<SyncStatus>(url, 'sync')
 }

@@ -1,0 +1,98 @@
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import type { CheckRequest, CheckResult, HistoryRow, ItemStat, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
+
+const DAY = 24 * 60 * 60 * 1000
+
+/** Everything the trainer and the AI know about the learner, in one SQLite file. */
+export class Store {
+  #db: DatabaseSync
+
+  constructor(path: string) {
+    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+    this.#db = new DatabaseSync(path)
+    this.#db.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS history (id TEXT PRIMARY KEY, last INTEGER NOT NULL, stat TEXT);
+      CREATE TABLE IF NOT EXISTS events (
+        uid TEXT PRIMARY KEY, at INTEGER NOT NULL, item_id TEXT NOT NULL, prompt TEXT NOT NULL,
+        reading TEXT, meaning TEXT, mode TEXT NOT NULL, correct INTEGER NOT NULL, wrong TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS events_at ON events (at);
+      CREATE TABLE IF NOT EXISTS practice (
+        id INTEGER PRIMARY KEY, at INTEGER NOT NULL, ja TEXT NOT NULL, en TEXT NOT NULL,
+        direction TEXT NOT NULL, grammar TEXT, answer TEXT NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL);
+    `)
+  }
+
+  /** Merge a device's changes (the latest answer per item wins) and return the full history. */
+  sync(req: SyncRequest): SyncResponse {
+    const putRow = this.#db.prepare(
+      `INSERT INTO history (id, last, stat) VALUES (?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET last = excluded.last, stat = excluded.stat WHERE excluded.last > history.last`,
+    )
+    const putEvent = this.#db.prepare('INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    this.#db.exec('BEGIN')
+    try {
+      for (const [id, row] of Object.entries(req.rows)) putRow.run(id, row.last, row.stat && JSON.stringify(row.stat))
+      for (const e of req.events)
+        putEvent.run(e.uid, e.at, e.itemId, e.prompt, e.reading ?? null, e.meaning ?? null, e.mode, e.correct ? 1 : 0, JSON.stringify(e.wrong))
+      this.#db.exec('COMMIT')
+    } catch (e) {
+      this.#db.exec('ROLLBACK')
+      throw e
+    }
+    const rows: Record<string, HistoryRow> = {}
+    for (const r of this.#db.prepare('SELECT id, last, stat FROM history').all())
+      rows[r.id as string] = { last: r.last as number, stat: r.stat ? (JSON.parse(r.stat as string) as ItemStat) : null }
+    return { rows }
+  }
+
+  addPractice(req: CheckRequest, result: CheckResult, now = Date.now()): void {
+    this.#db
+      .prepare('INSERT INTO practice (at, ja, en, direction, grammar, answer, verdict, feedback) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(now, req.sentence.ja, req.sentence.en, req.direction, req.grammar ?? null, req.answer, result.verdict, result.feedback)
+  }
+
+  addNote(author: string, text: string, now = Date.now()): void {
+    this.#db.prepare('INSERT INTO notes (at, author, text) VALUES (?, ?, ?)').run(now, author, text)
+  }
+
+  /** The learner at a glance: what an AI needs to pick up where the last session left off. */
+  profile(days = 30, now = Date.now()) {
+    const since = now - days * DAY
+    const totals = this.#db
+      .prepare('SELECT COUNT(*) AS answered, COALESCE(SUM(correct), 0) AS correct FROM events WHERE at >= ?')
+      .get(since)!
+    const weak = this.#db
+      .prepare(
+        `SELECT item_id AS id, prompt, reading, meaning, COUNT(*) AS seen, SUM(1 - correct) AS missed,
+                json_group_array(json(wrong)) AS wrong, MAX(at) AS lastSeen
+         FROM events WHERE at >= ? GROUP BY item_id HAVING missed > 0
+         ORDER BY missed DESC, 1.0 * missed / COUNT(*) DESC LIMIT 40`,
+      )
+      .all(since)
+      .map((r) => ({
+        ...r,
+        lastSeen: new Date(r.lastSeen as number).toISOString(),
+        wrong: [...new Set((JSON.parse(r.wrong as string) as string[][]).flat().filter(Boolean))].slice(0, 5),
+      }))
+    const iso = (r: Record<string, unknown>) => ({ ...r, at: new Date(r.at as number).toISOString() })
+    return {
+      days,
+      drills: { answered: totals.answered as number, correctFirstTry: totals.correct as number },
+      weak,
+      sentenceMistakes: this.#db
+        .prepare("SELECT at, ja, en, direction, grammar, answer, verdict, feedback FROM practice WHERE at >= ? AND verdict != 'correct' ORDER BY at DESC, id DESC LIMIT 20")
+        .all(since)
+        .map(iso),
+      notes: this.#db.prepare('SELECT at, author, text FROM notes ORDER BY at DESC, id DESC LIMIT 20').all().map(iso),
+    }
+  }
+}
+
+export type Profile = ReturnType<Store['profile']>
+export type { StudyEvent }

@@ -3,9 +3,12 @@
   import ThemeToggle from './components/ThemeToggle.svelte'
   import { recordRun } from './lib/history.svelte'
   import type { QuizItem, QuizResult } from './lib/quiz/types'
+  import { syncHistory } from './lib/server.svelte'
   import { currentModeId, settings } from './lib/settings.svelte'
   import { getMode, resolveOptions } from './modes/registry'
+  import SentencesPage from './sentences/SentencesPage.svelte'
   import { SOURCES, getSource } from './sources/registry'
+  import TodayPage, { markDone, type Step } from './today/TodayPage.svelte'
 
   type Phase = 'setup' | 'quiz' | 'results'
 
@@ -14,12 +17,37 @@
   let result = $state<QuizResult | null>(null)
   /** Bumped on every start so the mode component remounts fresh. */
   let runId = $state(0)
+  /** Today's step being worked on, ticked off when it's finished. */
+  let step = $state<Step | null>(null)
+  /** Set when Today sends you to the Sentences tab. */
+  let sentences = $state<{ grammar?: string } | null>(null)
+
+  // Always open on the day's plan.
+  settings.sourceId = 'today'
+  const TABS = [{ id: 'today', name: 'Today' }, { id: 'sentences', name: 'Sentences' }, ...SOURCES]
 
   const source = $derived(getSource(settings.sourceId))
   const Setup = $derived(source.setup)
   const mode = $derived(getMode(currentModeId(), settings.sourceId))
   const Mode = $derived(mode.component)
   const options = $derived(resolveOptions(mode, settings.modeOptions[mode.id]))
+
+  function openTab(id: string) {
+    step = null
+    sentences = null
+    settings.sourceId = id
+  }
+
+  function practise(grammar?: string) {
+    step = grammar ? 'grammar' : 'sentences'
+    sentences = { grammar }
+    settings.sourceId = 'sentences'
+  }
+
+  function finishStep() {
+    if (step) markDone(step)
+    step = null
+  }
 
   function start(next: QuizItem[]) {
     items = next
@@ -30,13 +58,22 @@
   }
 
   function finish(r: QuizResult) {
-    if (settings.trackProgress) recordRun(r)
+    if (settings.trackProgress) {
+      recordRun(r, Date.now(), mode.id, mode.choiceAnswers)
+      void syncHistory()
+    }
+    finishStep()
     result = r
     phase = 'results'
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const toSetup = () => (phase = 'setup')
+  function toSetup() {
+    step = null
+    phase = 'setup'
+  }
+
+  void syncHistory()
 </script>
 
 <main>
@@ -45,8 +82,8 @@
       <h1>Japanese Practice</h1>
       <div class="right">
         <nav class="tabs" aria-label="Content">
-          {#each SOURCES as s (s.id)}
-            <button class:on={s.id === source.id} aria-current={s.id === source.id} onclick={() => (settings.sourceId = s.id)}>
+          {#each TABS as s (s.id)}
+            <button class:on={s.id === settings.sourceId} aria-current={s.id === settings.sourceId} onclick={() => openTab(s.id)}>
               {s.name}
             </button>
           {/each}
@@ -54,7 +91,15 @@
         <ThemeToggle />
       </div>
     </header>
-    <Setup onstart={start} />
+    {#if settings.sourceId === 'today'}
+      <TodayPage ondrill={(items) => { step = 'drill'; start(items) }} onsentences={practise} />
+    {:else if settings.sourceId === 'sentences'}
+      {#key sentences}
+        <SentencesPage grammar={sentences?.grammar} autostart={!!sentences} onfinish={finishStep} />
+      {/key}
+    {:else}
+      <Setup onstart={start} />
+    {/if}
   {:else}
     {#if phase === 'results' && result}
       <Results
@@ -85,4 +130,11 @@
     padding: 7px 18px; border-radius: 8px; cursor: pointer;
   }
   .tabs button.on { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+  @media (max-width: 560px) {
+    main { padding: 14px 12px 48px; }
+    h1 { font-size: 1.3rem; }
+    .right { display: contents; }
+    .tabs { order: 1; width: 100%; }
+    .tabs button { flex: 1; padding: 9px 4px; font-size: 0.9rem; }
+  }
 </style>
