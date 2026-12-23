@@ -1,0 +1,15 @@
+{
+  "name": "Japanese Practice",
+  "short_name": "Japanese",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1c151f",
+  "theme_color": "#1c151f",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

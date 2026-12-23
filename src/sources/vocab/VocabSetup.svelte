@@ -195,7 +195,7 @@
     border-radius: 12px; padding: 14px 16px;
   }
   .field { display: flex; flex-direction: column; gap: 6px; }
-  .field.row { flex-direction: row; gap: 16px; }
+  .field.row { flex-flow: row wrap; gap: 16px; }
   .field.row label { display: flex; flex-direction: column; gap: 6px; }
   .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
