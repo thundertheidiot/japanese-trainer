@@ -4,6 +4,13 @@ const DAY = 24 * 60 * 60 * 1000
 /** Days until the next review after reaching box N (index = box). */
 const INTERVAL_DAYS = [0, 1, 2, 4, 8, 16, 32, 64, 128]
 const MAX_BOX = INTERVAL_DAYS.length - 1
+/** Boxes at or above this (a week or more between reviews) count as known. */
+export const KNOWN_BOX = 4
+
+/** Study day, changing at 4am like Anki's default. */
+export function studyDay(now = Date.now()): string {
+  return new Date(now - 4 * 60 * 60 * 1000).toLocaleDateString('sv')
+}
 
 /** An item's schedule after an answer. Shared by the app and the server, so both come to the same result. */
 export function afterAnswer(before: ItemStat | null | undefined, correct: boolean, at: number): ItemStat {

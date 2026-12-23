@@ -15,7 +15,7 @@ import { Store } from './store.ts'
  *   ANKI_URL            AnkiConnect or the headless bridge (http://127.0.0.1:8765)
  *   AI_BASE_URL, AI_MODEL, AI_API_KEY              any OpenAI-compatible API
  *   OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET   login; also needs PUBLIC_URL
- *   API_TOKEN           lets other programs read the profile and leave notes when login is on
+ *   API_TOKEN           lets AI agents read the learner's data at /mcp and leave notes
  *   REVIEW_DECK         Anki deck to review here. Needs an AnkiConnect whose Anki nobody else uses.
  */
 const env = process.env

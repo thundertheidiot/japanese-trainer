@@ -3,6 +3,7 @@
   import Results from './components/Results.svelte'
   import ThemeToggle from './components/ThemeToggle.svelte'
   import { recordRun } from './lib/history.svelte'
+  import { queueRound } from './lib/outbox.svelte'
   import type { QuizItem, QuizResult } from './lib/quiz/types'
   import { server, serverReady, syncHistory } from './lib/server.svelte'
   import ReviewPage from './review/ReviewPage.svelte'
@@ -19,6 +20,7 @@
   let result = $state<QuizResult | null>(null)
   /** Bumped on every start so the mode component remounts fresh. */
   let runId = $state(0)
+  let startedAt = 0
   /** Today's step being worked on, ticked off when it's finished. */
   let step = $state<Step | null>(null)
   /** Set when Today sends you to the Sentences tab. */
@@ -55,13 +57,21 @@
     items = next
     result = null
     runId++
+    startedAt = Date.now()
     phase = 'quiz'
     window.scrollTo({ top: 0 })
   }
 
   function finish(r: QuizResult) {
     if (settings.trackProgress) {
-      recordRun(r, Date.now(), mode.id, mode.choiceAnswers)
+      const now = Date.now()
+      const answered = r.items.filter((i) => i.attempts.length)
+      recordRun(r, now, mode.id, mode.choiceAnswers)
+      if (answered.length)
+        queueRound({
+          at: now, mode: mode.id, source: settings.sourceId, items: answered.length, correct: answered.filter((i) => i.firstTry).length,
+          seconds: Math.round((r.typing?.ms ?? now - startedAt) / 100) / 10, wpm: r.typing?.wpm, accuracy: r.typing?.accuracy,
+        })
       void syncHistory()
     }
     finishStep()

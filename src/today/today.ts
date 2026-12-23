@@ -13,11 +13,7 @@ import { loadVocab } from '../sources/vocab/load'
 
 const HOUR = 60 * 60 * 1000
 export const DRILL_SIZE = 15
-
-/** Study day, changing at 4am like Anki's default. */
-export function studyDay(now = Date.now()): string {
-  return new Date(now - 4 * HOUR).toLocaleDateString('sv')
-}
+export { studyDay } from '../../server/schedule'
 
 /** Ids missed in the trainer that are due again, most missed first. */
 export function troubleIds(stats: typeof history, now = Date.now()): string[] {

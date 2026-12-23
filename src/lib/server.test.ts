@@ -10,6 +10,7 @@ beforeEach(() => {
   outbox.dirty = {}
   outbox.events = []
   outbox.resets = {}
+  outbox.rounds = []
 })
 
 it('queues every answer for the server, with what was typed wrong', () => {

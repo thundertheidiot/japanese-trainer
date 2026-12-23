@@ -98,16 +98,18 @@ async function exchange(): Promise<void> {
   const dirty = { ...$state.snapshot(outbox.dirty) }
   const resets = { ...$state.snapshot(outbox.resets) }
   const events = $state.snapshot(outbox.events)
+  const rounds = $state.snapshot(outbox.rounds)
   const rows: SyncRequest['rows'] = {}
   for (const [id, last] of Object.entries(dirty)) rows[id] = { last, stat: $state.snapshot(history[id]) ?? null }
   try {
-    const res = await call<SyncResponse>('/api/sync', { resets, rows, events } satisfies SyncRequest)
+    const res = await call<SyncResponse>('/api/sync', { resets, rows, events, rounds } satisfies SyncRequest)
     updateOutbox(() => {
       // Keep whatever was answered while the request was under way.
       for (const [id, at] of Object.entries(dirty)) if (outbox.dirty[id] === at) delete outbox.dirty[id]
       for (const [id, at] of Object.entries(resets)) if (outbox.resets[id] === at) delete outbox.resets[id]
-      const sent = new Set(events.map((e) => e.uid))
+      const sent = new Set([...events, ...rounds].map((e) => e.uid))
       outbox.events = outbox.events.filter((e) => !sent.has(e.uid))
+      outbox.rounds = outbox.rounds.filter((r) => !sent.has(r.uid))
     })
     updateHistory(() => mergeRows(history, res.rows, { ...outbox.dirty, ...outbox.resets }))
     server.syncError = ''

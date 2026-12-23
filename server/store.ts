@@ -21,21 +21,33 @@ export class Store {
         reading TEXT, meaning TEXT, mode TEXT NOT NULL, correct INTEGER NOT NULL, wrong TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS events_at ON events (at);
+      CREATE INDEX IF NOT EXISTS events_item ON events (item_id, at);
       CREATE TABLE IF NOT EXISTS practice (
         id INTEGER PRIMARY KEY, at INTEGER NOT NULL, ja TEXT NOT NULL, en TEXT NOT NULL,
         direction TEXT NOT NULL, grammar TEXT, answer TEXT NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS rounds (
+        uid TEXT PRIMARY KEY, at INTEGER NOT NULL, mode TEXT NOT NULL, source TEXT NOT NULL, items INTEGER NOT NULL,
+        correct INTEGER NOT NULL, seconds REAL NOT NULL, wpm REAL, accuracy REAL
+      );
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, expires INTEGER NOT NULL);
     `)
-    this.#addResetColumn()
+    this.#upgrade()
   }
 
-  /** When each item's progress was last reset; answers from before that never count again. */
-  #addResetColumn(): void {
-    if (this.#db.prepare("SELECT 1 FROM pragma_table_info('history') WHERE name = 'reset_at'").get()) return
-    this.#db.exec('ALTER TABLE history ADD COLUMN reset_at INTEGER NOT NULL DEFAULT 0')
-    this.#db.exec('UPDATE history SET reset_at = last WHERE stat IS NULL')
+  /** Columns added after the first version. */
+  #upgrade(): void {
+    const add = (table: string, column: string, type: string) => {
+      if (this.#db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(column)) return false
+      this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+      return true
+    }
+    // When each item's progress was last reset; answers from before that never count again.
+    if (add('history', 'reset_at', 'INTEGER NOT NULL DEFAULT 0')) this.#db.exec('UPDATE history SET reset_at = last WHERE stat IS NULL')
+    // Studied words in a practice sentence, and which of them were missed.
+    add('practice', 'words', "TEXT NOT NULL DEFAULT '[]'")
+    add('practice', 'missed', "TEXT NOT NULL DEFAULT '[]'")
   }
 
   /**
@@ -88,6 +100,8 @@ export class Store {
         if (!isNew || taken.has(e.itemId) || e.at <= (mine?.resetAt ?? 0)) continue
         save(e.itemId, afterAnswer(mine?.stat, e.correct, e.at), mine?.resetAt ?? 0)
       }
+      const putRound = this.#db.prepare('INSERT OR IGNORE INTO rounds VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      for (const r of req.rounds ?? []) putRound.run(r.uid, r.at, r.mode, r.source, r.items, r.correct, r.seconds, r.wpm ?? null, r.accuracy ?? null)
       this.#db.exec('COMMIT')
     } catch (e) {
       this.#db.exec('ROLLBACK')
@@ -101,8 +115,11 @@ export class Store {
 
   addPractice(req: CheckRequest, result: CheckResult, now = Date.now()): void {
     this.#db
-      .prepare('INSERT INTO practice (at, ja, en, direction, grammar, answer, verdict, feedback) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(now, req.sentence.ja, req.sentence.en, req.direction, req.grammar ?? null, req.answer, result.verdict, result.feedback)
+      .prepare('INSERT INTO practice (at, ja, en, direction, grammar, answer, verdict, feedback, words, missed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(
+        now, req.sentence.ja, req.sentence.en, req.direction, req.grammar ?? null, req.answer, result.verdict, result.feedback,
+        JSON.stringify(req.words.map((w) => w.text)), JSON.stringify(req.words.filter((w) => result.missedIds.includes(w.id)).map((w) => w.text)),
+      )
   }
 
   addNote(author: string, text: string, now = Date.now()): void {
@@ -153,6 +170,11 @@ export class Store {
         .map(iso),
       notes: this.#db.prepare('SELECT at, author, text FROM notes ORDER BY at DESC, id DESC LIMIT 20').all().map(iso),
     }
+  }
+
+  /** Rows of a read-only query, for server/learner.ts. */
+  all(sql: string, ...params: (string | number)[]): Record<string, unknown>[] {
+    return this.#db.prepare(sql).all(...params)
   }
 }
 

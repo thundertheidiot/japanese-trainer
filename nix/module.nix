@@ -130,7 +130,7 @@ in
       type = types.nullOr types.str;
       default = null;
       example = "/run/secrets/trainer-token";
-      description = "File holding a token that lets other programs read the learner profile and leave notes when login is on.";
+      description = "File holding a token for AI agents: with it they can read the learner's data over MCP (/mcp) and leave notes.";
     };
 
     reviewDeck = mkOption {
@@ -247,6 +247,8 @@ in
         AI_MODEL = cfg.ai.model;
       }
       // lib.optionalAttrs (cfg.ai.apiKeyFile != null) { AI_API_KEY_FILE = "%d/ai-key"; }
+      # The sandbox hides /etc/localtime, and study days depend on local time.
+      // lib.optionalAttrs (config.time.timeZone != null) { TZ = config.time.timeZone; }
       // lib.optionalAttrs (cfg.publicUrl != null) { PUBLIC_URL = cfg.publicUrl; }
       // lib.optionalAttrs (cfg.oidc.issuer != null) {
         OIDC_ISSUER = cfg.oidc.issuer;

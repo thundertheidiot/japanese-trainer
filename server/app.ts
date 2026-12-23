@@ -7,6 +7,7 @@ import { gzip } from 'node:zlib'
 import { AiError, check, generate, type AiOptions } from './ai.ts'
 import { AnkiCallError, ankiClient } from './anki.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
+import { createMcp } from './mcp.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import type { CheckRequest, GenerateRequest, ServerConfig, SyncRequest } from './types.ts'
@@ -20,7 +21,7 @@ export interface AppOptions {
   ai: AiOptions | null
   /** Login; null leaves the server open to whoever can reach it. */
   auth?: Oidc | null
-  /** Lets other programs read the profile and leave notes without logging in. */
+  /** Lets AI agents and other programs read the learner's data (/mcp, /api/profile) and leave notes. */
   apiToken?: string
   reviews?: Reviews | null
   /** Address people open the trainer at, when it's behind a proxy. */
@@ -102,6 +103,7 @@ function pagePolicy(html: string): string {
 export function createApp(opts: AppOptions): Server {
   const { store, ai, auth = null, reviews = null } = opts
   const callAnki = ankiClient(opts.ankiUrl)
+  const mcp = createMcp(store, callAnki, reviews?.deck ?? null)
   const zipped = new Map<string, Buffer>()
 
   async function anki(req: IncomingMessage) {
@@ -123,9 +125,30 @@ export function createApp(opts: AppOptions): Server {
   /** Who is asking, or an error. */
   function requireLogin(req: IncomingMessage, route: string): void {
     if (!auth || auth.user(req)) return
-    const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
-    if (token && opts.apiToken && TOKEN_ROUTES.has(route) && sameSecret(token, opts.apiToken)) return
+    if (TOKEN_ROUTES.has(route) && hasToken(req)) return
     throw new HttpError(401, 'Log in first')
+  }
+
+  function hasToken(req: IncomingMessage): boolean {
+    const token = /^Bearer (.+)$/i.exec(req.headers.authorization ?? '')?.[1]
+    return !!token && !!opts.apiToken && sameSecret(token, opts.apiToken)
+  }
+
+  async function serveMcp(req: IncomingMessage, res: ServerResponse) {
+    checkOrigin(req, opts.publicUrl)
+    // A browser login doesn't count here: agents have the token.
+    if ((auth || opts.apiToken) && !hasToken(req)) {
+      res.setHeader('www-authenticate', 'Bearer')
+      throw new HttpError(401, 'Send the API token as "Authorization: Bearer ..."')
+    }
+    // GET would open a stream and DELETE end a session; there are neither.
+    if (req.method !== 'POST') {
+      res.setHeader('allow', 'POST')
+      throw new HttpError(405, 'Method not allowed')
+    }
+    const reply = await mcp(await readJson(req))
+    if (!reply) return void res.writeHead(202).end()
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(reply))
   }
 
   function requireAi(): AiOptions {
@@ -260,6 +283,7 @@ export function createApp(opts: AppOptions): Server {
       res.setHeader('x-content-type-options', 'nosniff')
       res.setHeader('referrer-policy', 'no-referrer')
       if (url.pathname.startsWith('/auth/')) return await login(req, res, url)
+      if (url.pathname === '/mcp') return await serveMcp(req, res)
       if (!url.pathname.startsWith('/api/')) return await serveFile(req, res, url.pathname)
       checkOrigin(req, opts.publicUrl)
       if (req.method === 'GET' && url.pathname === '/api/review/media') return await serveMedia(req, res, url.searchParams.get('name') ?? '')
