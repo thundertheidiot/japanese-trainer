@@ -1,9 +1,8 @@
 /**
  * Deeply reactive state mirrored to localStorage.
  * Storage failures (private mode, blocked site data) fall back to defaults silently.
- * `shared`: take over what other tabs store, so the last tab to write doesn't drop their changes.
  */
-export function persisted<T extends object>(key: string, defaults: T, shared = false): T {
+export function persisted<T extends object>(key: string, defaults: T): T {
   let initial = defaults
   try {
     const raw = localStorage.getItem(key)
@@ -22,15 +21,50 @@ export function persisted<T extends object>(key: string, defaults: T, shared = f
       }
     })
   })
-  if (shared && typeof window !== 'undefined')
-    window.addEventListener('storage', (e) => {
-      if (e.key !== key || !e.newValue) return
-      const next = mergeDefaults(defaults, JSON.parse(e.newValue)) as Record<string, unknown>
-      const mine = state as Record<string, unknown>
-      for (const k of Object.keys(mine)) delete mine[k]
-      Object.assign(mine, next)
-    })
   return state
+}
+
+/**
+ * State that several tabs change. Change it only inside `update`, which starts from what is stored
+ * now and stores the result right away, so one tab doesn't undo what another just did.
+ */
+export function sharedState<T extends object>(key: string, defaults: T): { state: T; update: (change: () => void) => void } {
+  const state = $state(structuredClone(defaults))
+  let known: string | null = null
+
+  function read() {
+    let raw: string | null
+    let next: T
+    try {
+      raw = localStorage.getItem(key)
+      if (raw === null || raw === known) return
+      next = mergeDefaults(structuredClone(defaults), JSON.parse(raw))
+    } catch {
+      return
+    }
+    known = raw
+    const mine = state as Record<string, unknown>
+    for (const k of Object.keys(mine)) if (!(k in next)) delete mine[k]
+    Object.assign(mine, next)
+  }
+
+  read()
+  // Look at what is stored now, not at the event: by the time it arrives it may be outdated.
+  if (typeof window !== 'undefined') window.addEventListener('storage', (e) => e.key === key && read())
+  return {
+    state,
+    update(change) {
+      read()
+      change()
+      try {
+        const json = JSON.stringify(state)
+        localStorage.setItem(key, json)
+        known = json
+      } catch {
+        /* ignore */
+      }
+    },
+  }
 }
 
 /** Fill in keys missing from stored data (e.g. settings added in a newer version), recursively for plain objects. */

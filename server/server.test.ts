@@ -49,6 +49,21 @@ describe('Store', () => {
     expect(sync(s, { resets: { a: 40 }, events: [event('2', { itemId: 'a', at: 45, correct: true })] }).a.stat).toMatchObject({ seen: 1, box: 1 })
   })
 
+  it('never counts answers from before a reset again, whatever order things arrive in', () => {
+    const s = new Store(':memory:')
+    const right = event('2', { itemId: 'a', at: 41, correct: true })
+    sync(s, { rows: { a: { last: 20, stat: stat(20, 6) } } })
+    sync(s, { events: [right] })
+    expect(sync(s, { resets: { a: 30 } }).a.stat).toMatchObject({ seen: 1, misses: 0, box: 1 })
+    expect(sync(s, { events: [event('late', { itemId: 'a', at: 25 })] }).a.stat).toMatchObject({ seen: 1, misses: 0 })
+  })
+
+  it('understands resets queued by the previous version of the app', () => {
+    const s = new Store(':memory:')
+    sync(s, { rows: { a: { last: 10, stat: stat(10, 6) } } })
+    expect(sync(s, { rows: { a: { last: 30, stat: null } } }).a).toEqual({ last: 30, stat: null })
+  })
+
   it('sums up weak items once per event, with the wrong answers given', () => {
     const s = new Store(':memory:')
     const events = [event('1'), event('2', { wrong: ['tsu', 'so'] }), event('3', { itemId: 'ok', correct: true, wrong: [] }), event('4', { at: 0 })]

@@ -3,7 +3,7 @@
   import { studyDay } from './today'
 
   export type Step = 'drill' | 'sentences' | 'grammar'
-  const progress = persisted<{ day: string; done: Step[] }>('japanese:today:v1', { day: '', done: [] }, true)
+  const progress = persisted<{ day: string; done: Step[] }>('japanese:today:v1', { day: '', done: [] })
 
   export function markDone(step: Step) {
     const day = studyDay()
