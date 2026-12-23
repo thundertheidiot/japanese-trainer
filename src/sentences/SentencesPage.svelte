@@ -137,7 +137,7 @@
 {#if ready && !server.ai}
   <p class="muted">
     {server.online ? 'The server has no AI model set up.' : 'This needs the trainer\'s server, which isn\'t running here.'}
-    See “Server” in the README.
+    See “Server” in docs/guide.md.
   </p>
 {:else if phase === 'setup'}
   <p class="muted">New sentences made from your own Anki words. Translate them and get corrected; words you miss come back in later drills.</p>
