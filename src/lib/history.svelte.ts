@@ -1,4 +1,4 @@
-import { afterAnswer } from '../../server/schedule'
+import { afterAnswer, KNOWN_BOX } from '../../server/schedule'
 import type { ItemStat as SharedStat } from '../../server/types'
 import { outbox, queueEvent, updateOutbox } from './outbox.svelte'
 import { sharedState } from './persisted.svelte'
@@ -17,8 +17,7 @@ export type ItemStat = SharedStat
 
 export type ItemStatus = 'new' | 'due' | 'learning' | 'known'
 
-/** Boxes at or above this (a week or more between reviews) count as known. */
-export const KNOWN_BOX = 4
+export { KNOWN_BOX }
 
 const store = sharedState<Record<string, ItemStat>>('japanese:history:v1', {})
 export const history = store.state

@@ -24,6 +24,21 @@ export interface StudyEvent {
   wrong: string[]
 }
 
+/** One finished round of drills. */
+export interface StudyRound {
+  uid: string
+  at: number
+  mode: string
+  /** Tab it was started from. */
+  source: string
+  items: number
+  correct: number
+  seconds: number
+  /** Speed typing only. */
+  wpm?: number
+  accuracy?: number
+}
+
 /** An item's schedule, or null when its progress was reset at `last`. */
 export interface HistoryRow {
   last: number
@@ -36,6 +51,7 @@ export interface SyncRequest {
   /** The device's own idea of changed items; only used for what the server doesn't know from events. */
   rows: Record<string, HistoryRow>
   events: StudyEvent[]
+  rounds?: StudyRound[]
 }
 export interface SyncResponse {
   rows: Record<string, HistoryRow>

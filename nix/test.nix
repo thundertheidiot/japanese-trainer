@@ -127,6 +127,9 @@ pkgs.testers.runNixOSTest {
         code = locked.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' localhost:8787/api/{path}")
         assert code == "401", code
     locked.succeed("curl -sf -H 'Authorization: Bearer token' localhost:8787/api/profile")
+    ping = '{"jsonrpc": "2.0", "id": 1, "method": "ping"}'
+    locked.succeed(f"curl -sf -H 'Authorization: Bearer token' localhost:8787/mcp -d '{ping}'")
+    locked.fail(f"curl -sf localhost:8787/mcp -d '{ping}'")
     locked.succeed("curl -si localhost:8787/auth/login | grep -qi 'location: /?login-error='")
 
     for unit in ["japanese-trainer", "japanese-trainer-anki"]:

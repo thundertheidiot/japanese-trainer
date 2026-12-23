@@ -36,4 +36,6 @@ export interface ItemResult {
 
 export interface QuizResult {
   items: ItemResult[]
+  /** Speed typing only; `ms` counts from the first key. */
+  typing?: { wpm: number; accuracy: number; ms: number }
 }

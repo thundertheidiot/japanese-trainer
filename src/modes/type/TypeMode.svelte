@@ -139,7 +139,7 @@
     inputEl?.blur()
     // Timed runs only count the words you reached.
     const r = tracker.result()
-    const result: QuizResult = { items: r.items.filter((i) => i.attempts.length) }
+    const result: QuizResult = { items: r.items.filter((i) => i.attempts.length), typing: { wpm: liveWpm, accuracy: acc, ms: elapsed } }
     onfinish(result)
   }
 

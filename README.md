@@ -59,13 +59,18 @@ cards are not: undo takes back Anki's last change, whoever made it.
 - If Anki needs you to choose between two copies, reviews stop until you have. Nothing is overwritten.
 - Leave Anki's timebox setting off: its message would block a headless Anki.
 
-### For other AIs
+### For AI agents
 
-With login on, set `API_TOKEN` and send it as `Authorization: Bearer …`. It works for these two only.
+`/mcp` is an MCP server (Streamable HTTP) with everything the trainer knows: `overview`, `items`, `answers`,
+`sentences`, `rounds`, `anki_reviews`, `notes`, and `add_note` to leave something for later sessions. That is
+the only thing agents can change. Set `API_TOKEN` and connect with:
 
-- `GET /api/profile?days=30`: weakest items with the wrong answers given, recent sentence mistakes, notes
-- `POST /api/notes` `{"author": "...", "text": "..."}`: leave a note about the learner; later sessions
-  and the Sentences tab see it
+```json
+{ "type": "http", "url": "https://japanese.example.com/mcp", "headers": { "Authorization": "Bearer <token>" } }
+```
+
+Without MCP, the same token works for `GET /api/profile?days=30` (weakest items, sentence mistakes, notes) and
+`POST /api/notes` `{"author": "...", "text": "..."}`.
 
 ### On a NixOS server
 
@@ -83,6 +88,7 @@ machine. That Anki can run without a display (`QT_QPA_PLATFORM=offscreen`), and 
       issuer = "https://idm.example.com/oauth2/openid/japanese-trainer";
       clientSecretFile = "/run/secrets/trainer-oidc";   # files on the server, not Nix paths
     };
+    apiTokenFile = "/run/secrets/trainer-token";        # for AI agents, e.g. from `openssl rand -hex 32`
     reviewDeck = "Kaishi 1.5k";
     # anki.port = 8765;                          # AnkiConnect's port
     ai = {
@@ -111,7 +117,8 @@ and fails if the sandbox breaks something or gets looser.
 
 ```
 server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
-                        schedule.ts (drill intervals), ai.ts (prompts), types.ts (shared)
+                        schedule.ts (drill intervals), ai.ts (prompts),
+                        mcp.ts + learner.ts (MCP server and its queries), types.ts (shared)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
 src/
