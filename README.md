@@ -64,7 +64,9 @@ downloads.
 }
 ```
 
-`nix flake check -L` tests the whole setup in a VM.
+Both services run as throwaway users without privileges, in a root file system holding only their own
+packages, state and what name lookups and HTTPS need. `nix flake check -L` runs the whole setup in a VM
+and fails if the sandbox breaks something or gets looser.
 
 ## Layout
 
