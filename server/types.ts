@@ -31,6 +31,9 @@ export interface HistoryRow {
 }
 
 export interface SyncRequest {
+  /** Items whose progress was reset, with when. */
+  resets: Record<string, number>
+  /** The device's own idea of changed items; only used for what the server doesn't know from events. */
   rows: Record<string, HistoryRow>
   events: StudyEvent[]
 }

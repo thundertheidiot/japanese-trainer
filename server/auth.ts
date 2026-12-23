@@ -33,6 +33,12 @@ const MAX_PENDING = 200
 /** Allowed difference between our clock and the login server's. */
 const SKEW_S = 60
 
+/** The client secret and the keys we trust travel over these. */
+function requireHttps(address: string, what: string): void {
+  const url = new URL(address)
+  if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw new Error(`${what} must use https`)
+}
+
 const random = () => randomBytes(32).toString('base64url')
 const sha256 = (s: string) => createHash('sha256').update(s).digest()
 export const sameSecret = (a: string, b: string) => timingSafeEqual(sha256(a), sha256(b))
@@ -48,7 +54,8 @@ export class Oidc {
   constructor(opts: OidcOptions, store: Store) {
     const url = new URL(opts.publicUrl)
     this.#secure = url.protocol === 'https:'
-    if (!this.#secure && url.hostname !== 'localhost') throw new Error('PUBLIC_URL must use https when login is on')
+    requireHttps(opts.publicUrl, 'PUBLIC_URL')
+    requireHttps(opts.issuer, 'OIDC_ISSUER')
     this.#opts = { ...opts, issuer: opts.issuer.replace(/\/+$/, '') }
     this.#store = store
   }
@@ -109,6 +116,7 @@ export class Oidc {
   #discover(): Promise<Discovery> {
     this.#discovery ??= getJson<Discovery>(`${this.#opts.issuer}/.well-known/openid-configuration`).then((d) => {
       if (d.issuer.replace(/\/+$/, '') !== this.#opts.issuer) throw new LoginError('The login server calls itself something else than configured.')
+      for (const url of [d.authorization_endpoint, d.token_endpoint, d.jwks_uri]) requireHttps(url, `The login server's ${url}`)
       return d
     })
     // Try again next time rather than remembering a failure.

@@ -5,20 +5,33 @@ import type { ReviewCard, ReviewCounts, ReviewState, ReviewStatus } from './type
 /** The client's idea of the session no longer matches; it should start again. */
 export class ReviewConflict extends Error {}
 
-interface Session {
-  id: string
+/** Something sent to Anki. It is never sent again; a retry only finds out what became of it. */
+type Action =
+  | { kind: 'answer'; grade: number; applied: boolean }
+  | { kind: 'undo'; applied: boolean }
+
+interface Shown {
   turn: number
   card: ReviewCard | null
-  /** Newest review of `card` when it was shown. A newer one means it has been answered. */
+  /** Newest review of `card` when it was shown. */
   log: number
   counts: ReviewCounts
+  media: Set<string>
+}
+
+interface Session extends Shown {
+  id: string
   /** Answers given since the last sync, newest last; syncing makes them final. */
   undo: { cardId: number; log: number }[]
-  media: Set<string>
+  /** Sent, but the next card hasn't been shown yet. */
+  pending: Action | null
+  /** What led from the previous turn to this one. */
+  previous: Action | null
 }
 
 interface GuiCard {
   cardId: number
+  deckName: string
   fields: Record<string, { value: string; order: number }>
   nextReviews: string[]
 }
@@ -37,6 +50,10 @@ export function mediaIn(html: string): string[] {
  * Reviews one deck by driving the real review screen of an Anki nobody is looking at, through
  * AnkiConnect. Anki does all the scheduling. This adds what a phone on a shaky connection needs:
  * an answer sent twice counts once, and a second device takes over instead of interfering.
+ *
+ * Other things may sync that Anki at any moment, which can change the card on its screen. So every
+ * step checks what Anki shows, and when in doubt the session ends rather than guess: starting again
+ * shows where Anki really is.
  */
 export class Reviews {
   #anki: AnkiCall
@@ -65,25 +82,17 @@ export class Reviews {
   }
 
   status(): Promise<ReviewStatus> {
-    return this.#alone(async () => {
-      await this.#requireDeck()
-      return { counts: await this.#counts(), syncError: this.#syncError }
-    })
+    return this.#alone(async () => ({ counts: await this.#counts(), syncError: this.#syncError }))
   }
 
   /** Fetches reviews made elsewhere, then opens the deck. Replaces any session on another device. */
   start(): Promise<ReviewState> {
     return this.#alone(async () => {
       this.#session = null
-      await this.#requireDeck()
       await this.#sync()
       if (this.#syncError) throw new AnkiCallError(this.#syncError)
-      await this.#anki('guiDeckReview', { name: this.#deck })
-      const s: Session = {
-        id: randomBytes(16).toString('hex'), turn: 0, card: null, log: 0, counts: { new: 0, learning: 0, review: 0 }, undo: [], media: new Set(),
-      }
-      await sleep(200)
-      await this.#show(s)
+      await this.#openDeck()
+      const s: Session = { id: randomBytes(16).toString('hex'), ...(await this.#look(1)), undo: [], pending: null, previous: null }
       this.#session = s
       return view(s)
     })
@@ -92,49 +101,55 @@ export class Reviews {
   answer(id: string, turn: number, grade: number): Promise<ReviewState> {
     return this.#alone(async () => {
       const s = this.#require(id)
-      // The same answer again, because the reply to the first got lost.
-      if (turn === s.turn - 1) return view(s)
-      if (turn !== s.turn || !s.card) throw new ReviewConflict('This card was already answered.')
+      const again = this.#repeated(s, turn, (a) => a.kind === 'answer' && a.grade === grade)
+      if (again) return view(s)
+      if (!s.card) throw new ReviewConflict('There is no card to answer.')
       const { cardId } = s.card
-      // Also true if a previous attempt went through but we didn't hear back from Anki.
-      if ((await this.#lastReview(cardId)) === s.log) {
-        const current = await this.#current()
-        if (current?.cardId !== cardId) {
-          this.#session = null
-          throw new ReviewConflict('Anki has moved on to another card, so this answer was not counted.')
-        }
+      if (!s.pending) {
+        if ((await this.#lastReview(cardId)).id !== s.log) this.#end('This card was just answered on another device, so your answer was not counted.')
         await this.#anki('guiShowAnswer')
-        if (!(await this.#anki<boolean>('guiAnswerCard', { ease: grade }))) throw new AnkiCallError("Anki didn't accept the answer. Try again.")
-        if (!(await this.#until(async () => (await this.#lastReview(cardId)) !== s.log)))
-          throw new AnkiCallError("Anki hasn't saved the answer yet. Try again.")
+        // A sync may have changed the card since it was shown to you. If one comes after this check, Anki
+        // goes back to showing a question and refuses the answer.
+        if ((await this.#current())?.cardId !== cardId) this.#end('Anki has moved on to another card, so your answer was not counted.')
+        const sent: Action = { kind: 'answer', grade, applied: false }
+        s.pending = sent
+        this.#syncLater()
+        if (!(await this.#anki<boolean>('guiAnswerCard', { ease: grade }))) {
+          s.pending = null
+          throw new AnkiCallError("Anki didn't accept the answer. Try again.")
+        }
       }
-      s.undo.push({ cardId, log: await this.#lastReview(cardId) })
-      this.#syncLater()
-      await this.#show(s)
-      return view(s)
+      if (!s.pending.applied) {
+        if (!(await this.#until(async () => (await this.#lastReview(cardId)).id !== s.log))) this.#end("It's not clear whether Anki saved that answer.")
+        const saved = await this.#lastReview(cardId)
+        if (saved.ease !== grade) this.#end('This card was answered on another device at the same time.')
+        s.pending.applied = true
+        s.undo.push({ cardId, log: saved.id })
+      }
+      return this.#advance(s)
     })
   }
 
   undo(id: string, turn: number): Promise<ReviewState> {
     return this.#alone(async () => {
       const s = this.#require(id)
-      const last = s.undo.at(-1)
-      if (turn !== s.turn || !last) throw new ReviewConflict('There is nothing to undo.')
-      // Someone else's change on top would be undone instead of the answer.
-      if ((await this.#lastReview(last.cardId)) !== last.log) {
-        s.undo = []
-        throw new ReviewConflict('This card has changed since, so the answer stays.')
+      if (this.#repeated(s, turn, (a) => a.kind === 'undo')) return view(s)
+      if (!s.pending) {
+        const last = s.undo.at(-1)
+        if (!last) throw new ReviewConflict('There is nothing to undo.')
+        // Someone else's change on top would be undone instead of the answer.
+        if ((await this.#lastReview(last.cardId)).id !== last.log) this.#end('This card has changed since, so the answer stays.')
+        s.pending = { kind: 'undo', applied: false }
+        await this.#anki('guiUndo')
       }
-      await this.#anki('guiUndo')
-      if (!(await this.#until(async () => (await this.#lastReview(last.cardId)) !== last.log))) {
-        s.undo = []
-        throw new ReviewConflict("Anki can't undo that any more. It has probably synced since.")
+      if (!s.pending.applied) {
+        const last = s.undo.at(-1)!
+        if (!(await this.#until(async () => (await this.#lastReview(last.cardId)).id !== last.log))) this.#end("Anki can't undo that any more. It has probably synced since.")
+        s.pending.applied = true
+        s.undo.pop()
       }
-      s.undo.pop()
-      if (!(await this.#current())) await this.#anki('guiDeckReview', { name: this.#deck })
-      await sleep(200)
-      await this.#show(s)
-      return view(s)
+      if (!(await this.#current())) await this.#openDeck()
+      return this.#advance(s)
     })
   }
 
@@ -164,17 +179,42 @@ export class Reviews {
     if (!(await this.#anki<string[]>('deckNames')).includes(this.#deck)) throw new AnkiCallError(`Anki has no deck called “${this.#deck}”.`)
   }
 
+  /** Whether the previous turn already did this, because the reply got lost. Anything else must fit the current turn. */
+  #repeated(s: Session, turn: number, same: (a: Action) => boolean): boolean {
+    if (turn === s.turn - 1 && s.previous && same(s.previous)) return true
+    if (turn !== s.turn) throw new ReviewConflict('This page is behind: Anki already moved on.')
+    if (s.pending && !same(s.pending)) this.#end("The step before this one wasn't confirmed.")
+    return false
+  }
+
+  #end(why: string): never {
+    this.#session = null
+    throw new ReviewConflict(`${why} Start again to continue where Anki is.`)
+  }
+
+  async #openDeck(): Promise<void> {
+    await this.#requireDeck()
+    if (!(await this.#anki<boolean>('guiDeckReview', { name: this.#deck }))) throw new AnkiCallError(`Anki couldn't open “${this.#deck}”.`)
+    await sleep(200)
+  }
+
+  /** Shows what follows a completed action. Changes the session only once everything is known. */
+  async #advance(s: Session): Promise<ReviewState> {
+    const next = await this.#look(s.turn + 1)
+    Object.assign(s, next, { previous: s.pending, pending: null })
+    return view(s)
+  }
+
   #require(id: string): Session {
     if (this.#session?.id !== id) throw new ReviewConflict('This review session was opened somewhere else or has ended.')
     return this.#session
   }
 
-  async #show(s: Session): Promise<void> {
+  /** Reads the card on Anki's screen. */
+  async #look(turn: number): Promise<Shown> {
     const gui = await this.#current()
-    s.turn++
-    s.counts = await this.#counts()
-    s.log = gui ? await this.#lastReview(gui.cardId) : 0
-    s.card = gui && {
+    if (gui && gui.deckName !== this.#deck && !gui.deckName.startsWith(`${this.#deck}::`)) this.#end(`Anki is showing another deck (${gui.deckName}).`)
+    const card = gui && {
       cardId: gui.cardId,
       fields: Object.entries(gui.fields)
         .sort(([, a], [, b]) => a.order - b.order)
@@ -182,7 +222,13 @@ export class Reviews {
       // "<\u20681\u2069m" → "<1m"
       intervals: gui.nextReviews.map((t) => t.replace(/[\u2066-\u2069]/g, '')),
     }
-    s.media = new Set(s.card?.fields.flatMap((f) => mediaIn(f.value)))
+    return {
+      turn,
+      card,
+      log: gui ? (await this.#lastReview(gui.cardId)).id : 0,
+      counts: await this.#counts(),
+      media: new Set(card?.fields.flatMap((f) => mediaIn(f.value))),
+    }
   }
 
   async #current(): Promise<GuiCard | null> {
@@ -194,12 +240,13 @@ export class Reviews {
     }
   }
 
-  async #lastReview(cardId: number): Promise<number> {
-    const r = await this.#anki<Record<string, { id: number }[]>>('getReviewsOfCards', { cards: [cardId] })
-    return Math.max(0, ...(r[cardId] ?? []).map((x) => x.id))
+  async #lastReview(cardId: number): Promise<{ id: number; ease: number }> {
+    const r = await this.#anki<Record<string, { id: number; ease: number }[]>>('getReviewsOfCards', { cards: [cardId] })
+    return (r[cardId] ?? []).reduce((a, b) => (b.id > a.id ? b : a), { id: 0, ease: 0 })
   }
 
   async #counts(): Promise<ReviewCounts> {
+    await this.#requireDeck()
     const r = await this.#anki<Record<string, { new_count: number; learn_count: number; review_count: number }>>('getDeckStats', { decks: [this.#deck] })
     const d = Object.values(r)[0]
     return { new: d?.new_count ?? 0, learning: d?.learn_count ?? 0, review: d?.review_count ?? 0 }
@@ -228,6 +275,7 @@ export class Reviews {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
       // Statuses other than "done" mean one copy has to replace the other. AnkiConnect never does that by itself.
+      this.#syncLater()
       this.#syncError = /Sync status \d/.test(message)
         ? "Anki's copies no longer match and one has to replace the other. Nothing is lost yet: open Anki on the server's collection, sync, and choose which copy to keep."
         : `Anki couldn't sync: ${message}`

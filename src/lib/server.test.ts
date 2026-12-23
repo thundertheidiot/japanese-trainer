@@ -9,6 +9,7 @@ beforeEach(() => {
   resetHistory()
   outbox.dirty = {}
   outbox.events = []
+  outbox.resets = {}
 })
 
 it('queues every answer for the server, with what was typed wrong', () => {

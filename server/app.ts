@@ -160,7 +160,7 @@ export function createApp(opts: AppOptions): Server {
       case 'POST /api/sync': {
         const body = await readJson<SyncRequest>(req)
         if (!body.rows || !Array.isArray(body.events)) throw new HttpError(400, 'Expected rows and events')
-        return store.sync(body)
+        return store.sync({ ...body, resets: body.resets ?? {} })
       }
       case 'GET /api/profile': {
         const days = Number(url.searchParams.get('days') ?? 30)

@@ -203,8 +203,12 @@ in
         message = "services.japanese-trainer.ai needs both baseUrl and model.";
       }
       {
-        assertion = cfg.oidc.issuer == null || (cfg.oidc.clientSecretFile != null && cfg.publicUrl != null);
-        message = "services.japanese-trainer.oidc needs clientSecretFile, and publicUrl has to be set.";
+        assertion = cfg.oidc.issuer == null || (
+          cfg.oidc.clientSecretFile != null
+          && lib.hasPrefix "https://" (toString cfg.publicUrl)
+          && lib.hasPrefix "https://" cfg.oidc.issuer
+        );
+        message = "services.japanese-trainer.oidc needs clientSecretFile, and https:// addresses in issuer and publicUrl.";
       }
       {
         assertion = cfg.reviewDeck == null || cfg.oidc.issuer != null;

@@ -1,3 +1,4 @@
+import { afterAnswer } from '../../server/schedule'
 import type { ItemStat as SharedStat } from '../../server/types'
 import { outbox, queueEvent } from './outbox.svelte'
 import { persisted } from './persisted.svelte'
@@ -16,14 +17,10 @@ export type ItemStat = SharedStat
 
 export type ItemStatus = 'new' | 'due' | 'learning' | 'known'
 
-const DAY = 24 * 60 * 60 * 1000
-/** Days until the next review after reaching box N (index = box). */
-const INTERVAL_DAYS = [0, 1, 2, 4, 8, 16, 32, 64, 128]
-const MAX_BOX = INTERVAL_DAYS.length - 1
 /** Boxes at or above this (a week or more between reviews) count as known. */
 export const KNOWN_BOX = 4
 
-export const history = persisted<Record<string, ItemStat>>('japanese:history:v1', {})
+export const history = persisted<Record<string, ItemStat>>('japanese:history:v1', {}, true)
 
 /** Fold one finished run into the history. `choices` = attempts are picked meanings, not typed readings. */
 export function recordRun(result: QuizResult, now = Date.now(), mode = 'single', choices = false): void {
@@ -40,20 +37,7 @@ export function recordAnswer(
   correct: boolean,
   { now = Date.now(), mode, wrong = [] }: { now?: number; mode: string; wrong?: string[] },
 ): void {
-  const s = (history[item.id] ??= { box: 0, due: 0, seen: 0, misses: 0, last: 0 })
-  s.seen++
-  s.last = now
-  if (correct) {
-    // Reviewing early (not yet due) doesn't stretch the interval further.
-    if (s.due <= now) {
-      s.box = Math.min(s.box + 1, MAX_BOX)
-      s.due = now + INTERVAL_DAYS[s.box] * DAY
-    }
-  } else {
-    s.misses++
-    s.box = Math.max(0, s.box - 2)
-    s.due = now
-  }
+  history[item.id] = afterAnswer(history[item.id], correct, now)
   outbox.dirty[item.id] = now
   queueEvent({ at: now, itemId: item.id, prompt: item.prompt, reading: item.reading, meaning: item.meaning, mode, correct, wrong })
 }
@@ -70,6 +54,7 @@ export function resetHistory(ids?: Iterable<string>): void {
   for (const id of ids ?? Object.keys(history)) {
     if (!history[id]) continue
     delete history[id]
-    outbox.dirty[id] = now
+    delete outbox.dirty[id]
+    outbox.resets[id] = now
   }
 }

@@ -59,10 +59,10 @@ export async function ankiUrl(): Promise<string> {
   return server.online ? '/api/anki' : settings.anki.url
 }
 
-/** Fold the server's rows into `local`. Newer answers win; `pending` changes haven't been sent yet. */
+/** Take over the server's rows, which include everything sent; `pending` items have changed since. */
 export function mergeRows(local: typeof history, rows: Record<string, HistoryRow>, pending: Record<string, number>): void {
   for (const [id, row] of Object.entries(rows)) {
-    if (row.last <= Math.max(local[id]?.last ?? 0, pending[id] ?? 0)) continue
+    if (id in pending || row.last < (local[id]?.last ?? 0)) continue
     if (row.stat) local[id] = row.stat
     else delete local[id]
   }
@@ -95,16 +95,18 @@ async function exchange(): Promise<void> {
     outbox.seeded = true
   }
   const dirty = { ...$state.snapshot(outbox.dirty) }
+  const resets = { ...$state.snapshot(outbox.resets) }
   const events = $state.snapshot(outbox.events)
   const rows: SyncRequest['rows'] = {}
   for (const [id, last] of Object.entries(dirty)) rows[id] = { last, stat: $state.snapshot(history[id]) ?? null }
   try {
-    const res = await call<SyncResponse>('/api/sync', { rows, events } satisfies SyncRequest)
+    const res = await call<SyncResponse>('/api/sync', { resets, rows, events } satisfies SyncRequest)
     // Keep whatever was answered while the request was under way.
     for (const [id, at] of Object.entries(dirty)) if (outbox.dirty[id] === at) delete outbox.dirty[id]
+    for (const [id, at] of Object.entries(resets)) if (outbox.resets[id] === at) delete outbox.resets[id]
     const sent = new Set(events.map((e) => e.uid))
     outbox.events = outbox.events.filter((e) => !sent.has(e.uid))
-    mergeRows(history, res.rows, outbox.dirty)
+    mergeRows(history, res.rows, { ...outbox.dirty, ...outbox.resets })
     server.syncError = ''
   } catch (e) {
     server.syncError = e instanceof Error ? e.message : String(e)

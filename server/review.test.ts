@@ -10,20 +10,23 @@ let syncFails: string | null
 let syncs: number
 /** Actions whose reply gets lost after they took effect. */
 let lose: Set<string>
+/** Runs once, just before the named action: what a sync in between does. */
+let before: { action: string; run: () => void } | null
+let deck: string
 
 const anki = (async (action: string, p: Record<string, unknown> = {}) => {
   const run = () => {
     switch (action) {
-      case 'deckNames': return ['K']
+      case 'deckNames': return [deck]
       case 'sync':
         syncs++
         if (syncFails) throw new AnkiCallError(syncFails)
         return null
-      case 'guiDeckReview': return true
+      case 'guiDeckReview': return p.name === deck
       case 'guiDeckBrowser': return null
       case 'guiCurrentCard':
         if (!queue.length) throw new AnkiCallError('Gui review is not currently active.')
-        return { cardId: queue[0], fields: { Word: { value: `w${queue[0]} [sound:a.mp3]`, order: 0 } }, nextReviews: ['<\u20681\u2069m'] }
+        return { cardId: queue[0], deckName: deck, fields: { Word: { value: `w${queue[0]} [sound:a.mp3]`, order: 0 } }, nextReviews: ['<\u20681\u2069m'] }
       case 'guiShowAnswer': return (shown = true)
       case 'guiAnswerCard':
         if (!shown) return false
@@ -35,6 +38,11 @@ const anki = (async (action: string, p: Record<string, unknown> = {}) => {
       case 'getDeckStats': return { 1: { new_count: queue.length, learn_count: 0, review_count: 0 } }
     }
     throw new Error(action)
+  }
+  if (before?.action === action) {
+    const { run } = before
+    before = null
+    run()
   }
   const result = run()
   if (lose.delete(action)) throw new AnkiCallError('lost')
@@ -49,6 +57,8 @@ beforeEach(() => {
   syncFails = null
   syncs = 0
   lose = new Set()
+  before = null
+  deck = 'K'
   r = new Reviews(anki, 'K')
   return () => r.close()
 })
@@ -76,6 +86,69 @@ it("does not repeat an answer that Anki saved but didn't confirm", async () => {
   await expect(r.answer(s.session, s.turn, 3)).rejects.toThrow('lost')
   expect((await r.answer(s.session, s.turn, 3)).card?.cardId).toBe(2)
   expect(log).toHaveLength(1)
+})
+
+/** Another device answers the card on screen, and a sync brings that here. */
+const answeredElsewhere = () => {
+  shown = false
+  log.push({ id: log.length + 1, card: queue.shift()!, ease: 4 })
+}
+
+it.each(['getReviewsOfCards', 'guiShowAnswer', 'guiCurrentCard'])('never grades an unseen card when a sync lands before %s', async (action) => {
+  const s = await r.start()
+  before = { action, run: answeredElsewhere }
+  await expect(r.answer(s.session, s.turn, 1)).rejects.toThrow('not counted')
+  expect(log.map((l) => l.ease)).toEqual([4])
+})
+
+it('never grades an unseen card when a sync lands just before the answer', async () => {
+  const s = await r.start()
+  before = { action: 'guiAnswerCard', run: answeredElsewhere }
+  await expect(r.answer(s.session, s.turn, 1)).rejects.toThrow("didn't accept")
+  await expect(r.answer(s.session, s.turn, 1)).rejects.toThrow('another device')
+  expect(log.map((l) => l.ease)).toEqual([4])
+})
+
+it.each(['getReviewsOfCards', 'guiCurrentCard', 'getDeckStats'])('recovers when the reply to %s is lost after an answer', async (action) => {
+  const s = await r.start()
+  before = { action: 'guiAnswerCard', run: () => lose.add(action) }
+  await expect(r.answer(s.session, s.turn, 3)).rejects.toThrow('lost')
+  const next = await r.answer(s.session, s.turn, 3)
+  expect(next).toMatchObject({ turn: 2, card: { cardId: 2 } })
+  await r.undo(next.session, next.turn)
+  expect(log).toHaveLength(0)
+})
+
+it.each(['guiUndo', 'guiCurrentCard', 'getDeckStats'])('undoes one answer when the reply to %s is lost', async (action) => {
+  let s = await r.start()
+  for (let i = 0; i < 2; i++) s = await r.answer(s.session, s.turn, 4)
+  before = { action: 'guiUndo', run: () => lose.add(action) }
+  await expect(r.undo(s.session, s.turn)).rejects.toThrow('lost')
+  expect((await r.undo(s.session, s.turn)).card?.cardId).toBe(2)
+  expect(log).toHaveLength(1)
+})
+
+it('does not take a grade for a repeated undo, or another grade for a repeated answer', async () => {
+  const s = await r.start()
+  const two = await r.answer(s.session, s.turn, 4)
+  await expect(r.answer(s.session, s.turn, 1)).rejects.toThrow('behind')
+  await r.undo(two.session, two.turn)
+  await expect(r.answer(two.session, two.turn, 3)).rejects.toThrow('behind')
+  expect(log).toHaveLength(0)
+})
+
+it('does not review another deck when its own was renamed by the sync', async () => {
+  before = { action: 'sync', run: () => (deck = 'K-new') }
+  await expect(r.start()).rejects.toThrow('no deck called')
+})
+
+it('syncs when you walk away after an unconfirmed answer', async () => {
+  r = new Reviews(anki, 'K', 50)
+  const s = await r.start()
+  lose.add('guiAnswerCard')
+  await expect(r.answer(s.session, s.turn, 3)).rejects.toThrow('lost')
+  await new Promise((done) => setTimeout(done, 200))
+  expect(syncs).toBe(2)
 })
 
 it('refuses an answer when Anki shows another card', async () => {

@@ -106,4 +106,5 @@ it('lets the API token read the profile and nothing more', async () => {
 
 it('insists on https for the public address', () => {
   expect(() => new Oidc({ issuer, clientId: 'a', clientSecret: 'b', publicUrl: 'http://trainer.home' }, new Store(':memory:'))).toThrow('https')
+  expect(() => new Oidc({ issuer: 'http://idm.home/x', clientId: 'a', clientSecret: 'b', publicUrl: 'https://trainer.home' }, new Store(':memory:'))).toThrow('https')
 })

@@ -36,6 +36,8 @@
   let result = $state<CheckResult | null>(null)
   let log = $state<{ sentence: PracticeSentence; result: CheckResult }[]>([])
   let ready = $state(false)
+  /** Changes when a round starts or is left, so a late reply can't land in the next one. */
+  let round = 0
 
   const current = $derived(sentences[index])
   const japanese = $derived(current ? parseAnkiFurigana(current.ja) : null)
@@ -45,6 +47,8 @@
     ({ id: p.text, prompt: p.text, segments: furigana ? p.segments : undefined, answers: [], script: 'kanji' })
 
   async function start() {
+    round++
+    checking = false
     phase = 'loading'
     error = ''
     try {
@@ -70,22 +74,31 @@
     if (checking || result || !answer.trim()) return
     checking = true
     error = ''
+    const mine = round
+    const sentence = $state.snapshot(current)
+    const words = used
     try {
-      const r = await checkAnswer({
-        sentence: $state.snapshot(current), words: used, direction: s.direction, answer: answer.trim(), grammar: topic.trim() || undefined,
-      })
-      result = r
-      log.push({ sentence: current, result: r })
+      const r = await checkAnswer({ sentence, words, direction: s.direction, answer: answer.trim(), grammar: topic.trim() || undefined })
       if (settings.trackProgress) {
-        for (const w of used)
+        for (const w of words)
           recordAnswer({ id: w.id, prompt: w.text, reading: w.reading, meaning: w.meaning }, !r.missedIds.includes(w.id), { mode: 'sentences' })
         void syncHistory()
       }
+      if (mine !== round) return
+      result = r
+      log.push({ sentence, result: r })
       if (japanese) speak(japanese.text)
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e)
+      if (mine === round) error = e instanceof Error ? e.message : String(e)
+    } finally {
+      if (mine === round) checking = false
     }
+  }
+
+  function quit() {
+    round++
     checking = false
+    phase = 'setup'
   }
 
   function next() {
@@ -148,7 +161,7 @@
 {:else if phase === 'ask' && japanese}
   <div class="top">
     <span class="muted">{index + 1} / {sentences.length}</span>
-    <button class="link" onclick={() => (phase = 'setup')}>Quit</button>
+    <button class="link" onclick={quit}>Quit</button>
   </div>
   <div class="card">
     {#if s.direction === 'ja-en'}
