@@ -101,6 +101,26 @@ it.each(['getReviewsOfCards', 'guiShowAnswer', 'guiCurrentCard'])('never grades 
   expect(log.map((l) => l.ease)).toEqual([4])
 })
 
+it('does not count an old grade when the same card comes right back', async () => {
+  queue = [1]
+  const s = await r.start()
+  before = { action: 'guiShowAnswer', run: () => log.push({ id: 1, card: 1, ease: 1 }) }
+  await expect(r.answer(s.session, s.turn, 4)).rejects.toThrow('another device')
+  expect(log).toHaveLength(1)
+})
+
+it('confirms an undo whose reply was lost, even after an idle sync', async () => {
+  r = new Reviews(anki, 'K', 300)
+  let s = await r.start()
+  s = await r.answer(s.session, s.turn, 4)
+  lose.add('guiUndo')
+  await expect(r.undo(s.session, s.turn)).rejects.toThrow('lost')
+  await new Promise((done) => setTimeout(done, 1500))
+  expect(syncs).toBeGreaterThan(1)
+  expect((await r.undo(s.session, s.turn)).card?.cardId).toBe(1)
+  expect(log).toHaveLength(0)
+})
+
 it('never grades an unseen card when a sync lands just before the answer', async () => {
   const s = await r.start()
   before = { action: 'guiAnswerCard', run: answeredElsewhere }

@@ -28,6 +28,14 @@ export class Store {
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, expires INTEGER NOT NULL);
     `)
+    this.#addResetColumn()
+  }
+
+  /** When each item's progress was last reset; answers from before that never count again. */
+  #addResetColumn(): void {
+    if (this.#db.prepare("SELECT 1 FROM pragma_table_info('history') WHERE name = 'reset_at'").get()) return
+    this.#db.exec('ALTER TABLE history ADD COLUMN reset_at INTEGER NOT NULL DEFAULT 0')
+    this.#db.exec('UPDATE history SET reset_at = last WHERE stat IS NULL')
   }
 
   /**
@@ -35,34 +43,50 @@ export class Store {
    * schedule, so a device that hadn't caught up yet doesn't replace months of progress with one answer.
    */
   sync(req: SyncRequest): SyncResponse {
-    const get = this.#db.prepare('SELECT last, stat FROM history WHERE id = ?')
-    const set = this.#db.prepare('INSERT INTO history (id, last, stat) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET last = excluded.last, stat = excluded.stat')
+    const get = this.#db.prepare('SELECT last, stat, reset_at FROM history WHERE id = ?')
+    const set = this.#db.prepare(
+      `INSERT INTO history (id, last, stat, reset_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET last = excluded.last, stat = excluded.stat, reset_at = excluded.reset_at`,
+    )
     const putEvent = this.#db.prepare('INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    const load = (id: string): HistoryRow | null => {
+    const eventsAfter = this.#db.prepare('SELECT at, correct FROM events WHERE item_id = ? AND at > ? ORDER BY at')
+    const load = (id: string) => {
       const r = get.get(id)
-      return r ? { last: r.last as number, stat: r.stat ? (JSON.parse(r.stat as string) as ItemStat) : null } : null
+      return r ? { last: r.last as number, stat: r.stat ? (JSON.parse(r.stat as string) as ItemStat) : null, resetAt: r.reset_at as number } : null
     }
+    const save = (id: string, stat: ItemStat | null, resetAt: number) => set.run(id, stat?.last ?? resetAt, stat && JSON.stringify(stat), resetAt)
+
+    // Older versions of the app sent a reset as a row without progress.
+    const resets = { ...req.resets }
+    for (const [id, row] of Object.entries(req.rows)) if (!row.stat) resets[id] = Math.max(resets[id] ?? 0, row.last)
+
     this.#db.exec('BEGIN')
     try {
-      for (const [id, at] of Object.entries(req.resets)) if ((load(id)?.last ?? 0) < at) set.run(id, at, null)
+      for (const [id, at] of Object.entries(resets)) {
+        const mine = load(id)
+        if (mine && mine.resetAt >= at) continue
+        // The reset may arrive after answers given later on another device: keep just those.
+        let stat: ItemStat | null = null
+        for (const e of eventsAfter.all(id, at)) stat = afterAnswer(stat, !!e.correct, e.at as number)
+        save(id, stat, at)
+      }
       const answered = new Set(req.events.map((e) => e.itemId))
-      for (const [id, row] of Object.entries(req.rows)) {
+      /** Items whose sent progress was taken over, which already includes the answers sent along. */
+      const taken = new Set<string>()
+      for (const [id, { stat }] of Object.entries(req.rows)) {
+        if (!stat) continue
         const mine = load(id)
         // Progress from before there were events, or whose events were dropped.
-        const extra = !answered.has(id) && !!mine && row.last > mine.last && (row.stat?.seen ?? 0) >= (mine.stat?.seen ?? 0)
-        if (row.stat && (!mine || extra)) {
-          set.run(id, row.last, JSON.stringify(row.stat))
-          // Already includes the answers sent along.
-          if (!mine) answered.delete(id)
-        }
+        const extra = !!mine && !mine.resetAt && !answered.has(id) && stat.last > mine.last && stat.seen >= (mine.stat?.seen ?? 0)
+        if (mine && !extra) continue
+        save(id, stat, 0)
+        taken.add(id)
       }
       for (const e of [...req.events].sort((x, y) => x.at - y.at)) {
         const isNew = putEvent.run(e.uid, e.at, e.itemId, e.prompt, e.reading ?? null, e.meaning ?? null, e.mode, e.correct ? 1 : 0, JSON.stringify(e.wrong)).changes
-        if (!isNew || !answered.has(e.itemId)) continue
         const mine = load(e.itemId)
-        if (mine && !mine.stat && e.at <= mine.last) continue // answered before the reset
-        const stat = afterAnswer(mine?.stat, e.correct, e.at)
-        set.run(e.itemId, stat.last, JSON.stringify(stat))
+        if (!isNew || taken.has(e.itemId) || e.at <= (mine?.resetAt ?? 0)) continue
+        save(e.itemId, afterAnswer(mine?.stat, e.correct, e.at), mine?.resetAt ?? 0)
       }
       this.#db.exec('COMMIT')
     } catch (e) {

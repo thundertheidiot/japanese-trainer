@@ -8,7 +8,7 @@ export class ReviewConflict extends Error {}
 /** Something sent to Anki. It is never sent again; a retry only finds out what became of it. */
 type Action =
   | { kind: 'answer'; grade: number; applied: boolean }
-  | { kind: 'undo'; applied: boolean }
+  | { kind: 'undo'; cardId: number; log: number; applied: boolean }
 
 interface Shown {
   turn: number
@@ -110,7 +110,10 @@ export class Reviews {
         await this.#anki('guiShowAnswer')
         // A sync may have changed the card since it was shown to you. If one comes after this check, Anki
         // goes back to showing a question and refuses the answer.
-        if ((await this.#current())?.cardId !== cardId) this.#end('Anki has moved on to another card, so your answer was not counted.')
+        const gui = await this.#current()
+        if (gui?.cardId !== cardId || !this.#inDeck(gui)) this.#end('Anki has moved on to another card, so your answer was not counted.')
+        // The same card can also come right back after an answer elsewhere, with other intervals.
+        if ((await this.#lastReview(cardId)).id !== s.log) this.#end('This card was just answered on another device, so your answer was not counted.')
         const sent: Action = { kind: 'answer', grade, applied: false }
         s.pending = sent
         this.#syncLater()
@@ -139,14 +142,15 @@ export class Reviews {
         if (!last) throw new ReviewConflict('There is nothing to undo.')
         // Someone else's change on top would be undone instead of the answer.
         if ((await this.#lastReview(last.cardId)).id !== last.log) this.#end('This card has changed since, so the answer stays.')
-        s.pending = { kind: 'undo', applied: false }
+        s.pending = { kind: 'undo', ...last, applied: false }
         await this.#anki('guiUndo')
       }
-      if (!s.pending.applied) {
-        const last = s.undo.at(-1)!
-        if (!(await this.#until(async () => (await this.#lastReview(last.cardId)).id !== last.log))) this.#end("Anki can't undo that any more. It has probably synced since.")
-        s.pending.applied = true
-        s.undo.pop()
+      const { pending } = s
+      if (pending.kind === 'undo' && !pending.applied) {
+        if (!(await this.#until(async () => (await this.#lastReview(pending.cardId)).id !== pending.log))) this.#end("Anki can't undo that any more. It has probably synced since.")
+        pending.applied = true
+        // A sync meanwhile may have emptied the list already.
+        s.undo = s.undo.filter((u) => u.log !== pending.log)
       }
       if (!(await this.#current())) await this.#openDeck()
       return this.#advance(s)
@@ -210,10 +214,14 @@ export class Reviews {
     return this.#session
   }
 
+  #inDeck(gui: GuiCard): boolean {
+    return gui.deckName === this.#deck || gui.deckName.startsWith(`${this.#deck}::`)
+  }
+
   /** Reads the card on Anki's screen. */
   async #look(turn: number): Promise<Shown> {
     const gui = await this.#current()
-    if (gui && gui.deckName !== this.#deck && !gui.deckName.startsWith(`${this.#deck}::`)) this.#end(`Anki is showing another deck (${gui.deckName}).`)
+    if (gui && !this.#inDeck(gui)) this.#end(`Anki is showing another deck (${gui.deckName}).`)
     const card = gui && {
       cardId: gui.cardId,
       fields: Object.entries(gui.fields)

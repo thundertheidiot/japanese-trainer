@@ -1,8 +1,8 @@
 import type {
   CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, SyncRequest, SyncResponse,
 } from '../../server/types'
-import { history } from './history.svelte'
-import { outbox } from './outbox.svelte'
+import { history, updateHistory } from './history.svelte'
+import { outbox, updateOutbox } from './outbox.svelte'
 import { settings } from './settings.svelte'
 
 /** The trainer's own server (server/). The app also works without it, minus syncing and AI. */
@@ -90,10 +90,11 @@ export function syncHistory(): Promise<void> {
 async function exchange(): Promise<void> {
   await serverReady
   if (!server.online || server.loginNeeded) return
-  if (!outbox.seeded) {
-    for (const [id, s] of Object.entries(history)) outbox.dirty[id] ??= s.last
-    outbox.seeded = true
-  }
+  if (!outbox.seeded)
+    updateOutbox(() => {
+      for (const [id, s] of Object.entries(history)) outbox.dirty[id] ??= s.last
+      outbox.seeded = true
+    })
   const dirty = { ...$state.snapshot(outbox.dirty) }
   const resets = { ...$state.snapshot(outbox.resets) }
   const events = $state.snapshot(outbox.events)
@@ -101,12 +102,14 @@ async function exchange(): Promise<void> {
   for (const [id, last] of Object.entries(dirty)) rows[id] = { last, stat: $state.snapshot(history[id]) ?? null }
   try {
     const res = await call<SyncResponse>('/api/sync', { resets, rows, events } satisfies SyncRequest)
-    // Keep whatever was answered while the request was under way.
-    for (const [id, at] of Object.entries(dirty)) if (outbox.dirty[id] === at) delete outbox.dirty[id]
-    for (const [id, at] of Object.entries(resets)) if (outbox.resets[id] === at) delete outbox.resets[id]
-    const sent = new Set(events.map((e) => e.uid))
-    outbox.events = outbox.events.filter((e) => !sent.has(e.uid))
-    mergeRows(history, res.rows, { ...outbox.dirty, ...outbox.resets })
+    updateOutbox(() => {
+      // Keep whatever was answered while the request was under way.
+      for (const [id, at] of Object.entries(dirty)) if (outbox.dirty[id] === at) delete outbox.dirty[id]
+      for (const [id, at] of Object.entries(resets)) if (outbox.resets[id] === at) delete outbox.resets[id]
+      const sent = new Set(events.map((e) => e.uid))
+      outbox.events = outbox.events.filter((e) => !sent.has(e.uid))
+    })
+    updateHistory(() => mergeRows(history, res.rows, { ...outbox.dirty, ...outbox.resets }))
     server.syncError = ''
   } catch (e) {
     server.syncError = e instanceof Error ? e.message : String(e)
