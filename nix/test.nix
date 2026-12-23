@@ -1,5 +1,6 @@
 # A whole setup in a VM: Anki's own sync server holding a collection, the headless Anki that
-# downloads it, and the trainer in front. Run with `nix flake check -L`.
+# downloads it, and the trainer in front. Sync and AI go over HTTPS with a private CA, as the sandbox
+# must let through name lookups and the host's certificates. Run with `nix flake check -L`.
 { self, pkgs }:
 
 let
@@ -14,6 +15,22 @@ let
     col.close_for_full_sync()
     col.full_upload_or_download(auth=auth, server_usn=None, upload=True)
   '';
+  certs = pkgs.runCommand "test-certs" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+    mkdir $out && cd $out
+    openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -subj "/CN=Test CA" -keyout ca.key -out ca.pem
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=sync.test" -keyout key.pem -out csr.pem
+    echo "subjectAltName=DNS:sync.test,DNS:ai.test" > ext
+    openssl x509 -req -in csr.pem -CA ca.pem -CAkey ca.key -days 36500 -extfile ext -out cert.pem
+  '';
+  https = locations: {
+    onlySSL = true;
+    sslCertificate = "${certs}/cert.pem";
+    sslCertificateKey = "${certs}/key.pem";
+    inherit locations;
+  };
+  aiReply = builtins.toJSON {
+    choices = [ { message.content = builtins.toJSON { sentences = [ { ja = "学校[がっこう]です。"; en = "It is a school."; words = [ 1 ]; } ]; }; } ];
+  };
 in
 pkgs.testers.runNixOSTest {
   name = "japanese-trainer";
@@ -24,13 +41,29 @@ pkgs.testers.runNixOSTest {
       address = "127.0.0.1";
       users = [ { username = "me"; password = "secret"; } ];
     };
+    security.pki.certificateFiles = [ "${certs}/ca.pem" ];
+    networking.hosts."127.0.0.1" = [ "sync.test" "ai.test" ];
+    services.nginx = {
+      enable = true;
+      clientMaxBodySize = "100m";
+      virtualHosts."sync.test" = https { "/".proxyPass = "http://127.0.0.1:27701"; };
+      virtualHosts."ai.test" = https { "= /v1/chat/completions".alias = pkgs.writeText "reply.json" aiReply; };
+      # Lets the static reply above answer POST requests.
+      appendHttpConfig = "error_page 405 =200 $uri;";
+    };
     environment.etc."anki-password".text = "secret";
+    environment.etc."ai-key".text = "key";
     services.japanese-trainer = {
       enable = true;
       anki = {
         username = "me";
         passwordFile = "/etc/anki-password";
-        syncUrl = "http://127.0.0.1:27701/";
+        syncUrl = "https://sync.test/";
+      };
+      ai = {
+        baseUrl = "https://ai.test/v1";
+        model = "test";
+        apiKeyFile = "/etc/ai-key";
       };
     };
     # Started by the test once the sync server has a collection.
@@ -64,5 +97,23 @@ pkgs.testers.runNixOSTest {
     machine.succeed("systemctl restart japanese-trainer")
     machine.wait_for_open_port(8787)
     machine.succeed("curl -sf localhost:8787/api/profile | grep -q 'mixes up'")
+
+    # The AI is reachable from inside the sandbox.
+    words = json.dumps({"words": [{"id": "a", "text": "学校", "reading": "がっこう", "meaning": "school"}], "count": 1, "direction": "ja-en"})
+    out = machine.succeed(f"curl -s localhost:8787/api/ai/sentences -d '{words}'")
+    assert "It is a school." in out, out
+
+    for unit in ["japanese-trainer", "japanese-trainer-anki"]:
+        pid = machine.succeed(f"systemctl show -P MainPID {unit}").strip()
+        status = machine.succeed(f"cat /proc/{pid}/status")
+        assert "CapBnd:\t0000000000000000" in status and "NoNewPrivs:\t1" in status and "Seccomp:\t2" in status, status
+        # Its root holds nothing of the host's beyond what the module binds.
+        for path in ["etc/passwd", "etc/anki-password", "etc/shadow", "bin/sh", "run/current-system", "var/lib/private/anki-sync-server"]:
+            machine.fail(f"test -e /proc/{pid}/root/{path}")
+        print(machine.succeed(f"ls -A /proc/{pid}/root /proc/{pid}/root/etc"))
+        # 0 is locked down, 10 is wide open.
+        print(machine.succeed(f"systemd-analyze security --no-pager {unit}"))
+        machine.succeed(f"systemd-analyze security --no-pager --threshold=15 {unit}")
+    machine.fail("journalctl -b -u japanese-trainer -u japanese-trainer-anki | grep -iE 'sync failed|not permitted|denied'")
   '';
 }
