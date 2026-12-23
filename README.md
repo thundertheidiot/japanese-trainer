@@ -37,10 +37,8 @@ There is no login: keep it on a trusted network (LAN, VPN) or behind a proxy tha
 
 ### On a NixOS server
 
-The flake's module runs the trainer plus a headless Anki (`anki/bridge.py`) that syncs with your
-own Anki sync server, so neither your PC nor a desktop Anki has to be on. It uses Anki's own library,
-makes no changes to your cards, and never uploads a whole collection: if a full sync is needed, it
-downloads.
+The flake's module runs the trainer. It reads your cards from an official Anki with AnkiConnect on the same
+machine. That Anki can run without a display (`QT_QPA_PLATFORM=offscreen`), and syncs with AnkiWeb as usual.
 
 ```nix
 {
@@ -50,25 +48,22 @@ downloads.
     enable = true;
     address = "0.0.0.0";
     openFirewall = true;
-    anki = {
-      username = "me";
-      passwordFile = "/run/secrets/anki-sync";   # files on the server, not Nix paths
-      syncUrl = "http://127.0.0.1:27701/";
-    };
+    # anki.port = 8765;                          # AnkiConnect's port
     ai = {
       baseUrl = "https://openrouter.ai/api/v1";
       model = "...";
-      apiKeyFile = "/run/secrets/openrouter";
+      apiKeyFile = "/run/secrets/openrouter";    # a file on the server, not a Nix path
     };
   };
 }
 ```
 
-It can't use AnkiWeb: its [terms](https://ankiweb.net/account/terms) allow only the official apps. NixOS
-has `services.anki-sync-server`; point every Anki app you use at it
-([manual](https://docs.ankiweb.net/sync-server.html)).
+Without a desktop Anki, `anki.enable = true` runs `anki/bridge.py` instead: a small read-only client built on
+Anki's library. It needs `anki.username`, `anki.passwordFile` and `anki.syncUrl` for your own sync server
+(NixOS has `services.anki-sync-server`). It isn't for AnkiWeb, whose
+[terms](https://ankiweb.net/account/terms) don't allow third-party clients.
 
-Both services run as throwaway users without privileges, in a root file system holding only their own
+The services run as throwaway users without privileges, in a root file system holding only their own
 packages, state and what name lookups and HTTPS need. `nix flake check -L` runs the whole setup in a VM
 and fails if the sandbox breaks something or gets looser.
 
