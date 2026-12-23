@@ -27,5 +27,8 @@ buildNpmPackage {
     runHook postInstall
   '';
 
-  meta.mainProgram = "japanese-trainer";
+  meta = {
+    mainProgram = "japanese-trainer";
+    license = lib.licenses.agpl3Plus;
+  };
 }
