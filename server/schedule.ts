@@ -1,0 +1,25 @@
+import type { ItemStat } from './types.ts'
+
+const DAY = 24 * 60 * 60 * 1000
+/** Days until the next review after reaching box N (index = box). */
+const INTERVAL_DAYS = [0, 1, 2, 4, 8, 16, 32, 64, 128]
+const MAX_BOX = INTERVAL_DAYS.length - 1
+
+/** An item's schedule after an answer. Shared by the app and the server, so both come to the same result. */
+export function afterAnswer(before: ItemStat | null | undefined, correct: boolean, at: number): ItemStat {
+  const s = before ? { ...before } : { box: 0, due: 0, seen: 0, misses: 0, last: 0 }
+  s.seen++
+  if (!correct) s.misses++
+  // An answer from a device that was offline arrives after newer ones: count it, but leave the schedule.
+  if (at < s.last) return s
+  s.last = at
+  if (!correct) {
+    s.box = Math.max(0, s.box - 2)
+    s.due = at
+  } else if (s.due <= at) {
+    // Reviewing early (not yet due) doesn't stretch the interval further.
+    s.box = Math.min(s.box + 1, MAX_BOX)
+    s.due = at + INTERVAL_DAYS[s.box] * DAY
+  }
+  return s
+}

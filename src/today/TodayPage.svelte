@@ -3,7 +3,7 @@
   import { studyDay } from './today'
 
   export type Step = 'drill' | 'sentences' | 'grammar'
-  const progress = persisted<{ day: string; done: Step[] }>('japanese:today:v1', { day: '', done: [] })
+  const progress = persisted<{ day: string; done: Step[] }>('japanese:today:v1', { day: '', done: [] }, true)
 
   export function markDone(step: Step) {
     const day = studyDay()
@@ -21,7 +21,7 @@
 
   let { onreview, ondrill, onsentences }: { onreview: () => void; ondrill: (items: QuizItem[]) => void; onsentences: (grammar?: string) => void } = $props()
 
-  const day = studyDay()
+  let day = $state(studyDay())
   let loading = $state(true)
   let ankiError = $state('')
   let due = $state<number | null>(null)
@@ -39,6 +39,10 @@
   async function load() {
     loading = true
     ankiError = ''
+    if (day !== studyDay()) {
+      day = studyDay()
+      showAnswer = false
+    }
     await syncHistory()
     let url: string | null = await ankiUrl()
     try {
@@ -80,7 +84,7 @@
 
 <svelte:document onvisibilitychange={onvisible} />
 
-<p class="sub">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+<p class="sub">{new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
 
 {#if ankiError}
   <div class="error" role="alert"><p>{ankiError}</p><button class="btn small ghost" onclick={load}>Retry</button></div>

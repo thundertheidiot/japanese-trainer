@@ -1,8 +1,9 @@
 /**
  * Deeply reactive state mirrored to localStorage.
  * Storage failures (private mode, blocked site data) fall back to defaults silently.
+ * `shared`: take over what other tabs store, so the last tab to write doesn't drop their changes.
  */
-export function persisted<T extends object>(key: string, defaults: T): T {
+export function persisted<T extends object>(key: string, defaults: T, shared = false): T {
   let initial = defaults
   try {
     const raw = localStorage.getItem(key)
@@ -21,6 +22,14 @@ export function persisted<T extends object>(key: string, defaults: T): T {
       }
     })
   })
+  if (shared && typeof window !== 'undefined')
+    window.addEventListener('storage', (e) => {
+      if (e.key !== key || !e.newValue) return
+      const next = mergeDefaults(defaults, JSON.parse(e.newValue)) as Record<string, unknown>
+      const mine = state as Record<string, unknown>
+      for (const k of Object.keys(mine)) delete mine[k]
+      Object.assign(mine, next)
+    })
   return state
 }
 

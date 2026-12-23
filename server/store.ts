@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { afterAnswer } from './schedule.ts'
 import type { CheckRequest, CheckResult, HistoryRow, ItemStat, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -29,18 +30,40 @@ export class Store {
     `)
   }
 
-  /** Merge a device's changes (the latest answer per item wins) and return the full history. */
+  /**
+   * Merge a device's changes and return the full history. Answers are applied to the server's own
+   * schedule, so a device that hadn't caught up yet doesn't replace months of progress with one answer.
+   */
   sync(req: SyncRequest): SyncResponse {
-    const putRow = this.#db.prepare(
-      `INSERT INTO history (id, last, stat) VALUES (?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET last = excluded.last, stat = excluded.stat WHERE excluded.last > history.last`,
-    )
+    const get = this.#db.prepare('SELECT last, stat FROM history WHERE id = ?')
+    const set = this.#db.prepare('INSERT INTO history (id, last, stat) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET last = excluded.last, stat = excluded.stat')
     const putEvent = this.#db.prepare('INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    const load = (id: string): HistoryRow | null => {
+      const r = get.get(id)
+      return r ? { last: r.last as number, stat: r.stat ? (JSON.parse(r.stat as string) as ItemStat) : null } : null
+    }
     this.#db.exec('BEGIN')
     try {
-      for (const [id, row] of Object.entries(req.rows)) putRow.run(id, row.last, row.stat && JSON.stringify(row.stat))
-      for (const e of req.events)
-        putEvent.run(e.uid, e.at, e.itemId, e.prompt, e.reading ?? null, e.meaning ?? null, e.mode, e.correct ? 1 : 0, JSON.stringify(e.wrong))
+      for (const [id, at] of Object.entries(req.resets)) if ((load(id)?.last ?? 0) < at) set.run(id, at, null)
+      const answered = new Set(req.events.map((e) => e.itemId))
+      for (const [id, row] of Object.entries(req.rows)) {
+        const mine = load(id)
+        // Progress from before there were events, or whose events were dropped.
+        const extra = !answered.has(id) && !!mine && row.last > mine.last && (row.stat?.seen ?? 0) >= (mine.stat?.seen ?? 0)
+        if (row.stat && (!mine || extra)) {
+          set.run(id, row.last, JSON.stringify(row.stat))
+          // Already includes the answers sent along.
+          if (!mine) answered.delete(id)
+        }
+      }
+      for (const e of [...req.events].sort((x, y) => x.at - y.at)) {
+        const isNew = putEvent.run(e.uid, e.at, e.itemId, e.prompt, e.reading ?? null, e.meaning ?? null, e.mode, e.correct ? 1 : 0, JSON.stringify(e.wrong)).changes
+        if (!isNew || !answered.has(e.itemId)) continue
+        const mine = load(e.itemId)
+        if (mine && !mine.stat && e.at <= mine.last) continue // answered before the reset
+        const stat = afterAnswer(mine?.stat, e.correct, e.at)
+        set.run(e.itemId, stat.last, JSON.stringify(stat))
+      }
       this.#db.exec('COMMIT')
     } catch (e) {
       this.#db.exec('ROLLBACK')

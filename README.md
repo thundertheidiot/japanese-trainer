@@ -48,11 +48,14 @@ account is removed from the group meanwhile. Everyone who may log in shares one 
 
 `REVIEW_DECK` adds a Review button to Today for that deck (made for Kaishi 1.5k). It drives the review
 screen of a real Anki through AnkiConnect, so scheduling, limits and undo are Anki's own. That Anki must be
-one nobody else uses, such as a headless one.
+one nobody else uses, such as a headless one. A timer that syncs it is fine. Add-ons or scripts that change
+cards are not: undo takes back Anki's last change, whoever made it.
 
 - It syncs before and after a session, and 5 minutes after the last answer if you just walk away.
 - Sync your phone or PC before and after reviewing there. If the same card is answered in two places
   between syncs, only one of the two schedules survives.
+- When it isn't certain what happened to an answer, for example because a sync changed the card on screen, the
+  session stops and you start again from where Anki is.
 - If Anki needs you to choose between two copies, reviews stop until you have. Nothing is overwritten.
 - Leave Anki's timebox setting off: its message would block a headless Anki.
 
@@ -108,7 +111,7 @@ and fails if the sandbox breaks something or gets looser.
 
 ```
 server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
-                        ai.ts (prompts), types.ts (shared)
+                        schedule.ts (drill intervals), ai.ts (prompts), types.ts (shared)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
 src/

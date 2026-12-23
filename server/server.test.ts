@@ -15,24 +15,45 @@ const event = (uid: string, over: Partial<StudyEvent> = {}): StudyEvent => ({
 })
 
 describe('Store', () => {
-  it('keeps the latest answer per item, whichever device sends it last', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const sync = (s: Store, req: Partial<Parameters<Store['sync']>[0]>) => s.sync({ resets: {}, rows: {}, events: [], ...req }).rows
+
+  it('adds answers from a device that had not caught up to the progress it has', () => {
     const s = new Store(':memory:')
-    s.sync({ rows: { a: { last: 20, stat: stat(20, 3) } }, events: [] })
-    const { rows } = s.sync({ rows: { a: { last: 10, stat: stat(10) } }, events: [] })
-    expect(rows.a.stat?.box).toBe(3)
+    const old = { box: 5, due: 20 * DAY, seen: 7, misses: 1, last: DAY }
+    sync(s, { rows: { a: { last: DAY, stat: old } } })
+    const e = event('1', { itemId: 'a', at: 2 * DAY, correct: true })
+    const req = { rows: { a: { last: 2 * DAY, stat: stat(2 * DAY) } }, events: [e] }
+    expect(sync(s, req).a.stat).toEqual({ ...old, seen: 8, last: 2 * DAY })
+    // Sent again because the reply got lost.
+    expect(sync(s, req).a.stat?.seen).toBe(8)
   })
 
-  it('remembers resets, so an older copy does not bring progress back', () => {
+  it('takes over what a device learned before there was a server, answers included', () => {
     const s = new Store(':memory:')
-    s.sync({ rows: { a: { last: 30, stat: null } }, events: [] })
-    expect(s.sync({ rows: { a: { last: 20, stat: stat(20) } }, events: [] }).rows.a).toEqual({ last: 30, stat: null })
+    const e = event('1', { itemId: 'a', at: 5 })
+    expect(sync(s, { rows: { a: { last: 5, stat: { ...stat(5, 3), seen: 9 } } }, events: [e] }).a.stat).toMatchObject({ box: 3, seen: 9 })
+  })
+
+  it('combines answers given on two offline devices', () => {
+    const s = new Store(':memory:')
+    sync(s, { events: [event('late', { itemId: 'a', at: 20, correct: true })] })
+    expect(sync(s, { events: [event('early', { itemId: 'a', at: 10, correct: false })] }).a.stat).toMatchObject({ seen: 2, misses: 1, box: 1, last: 20 })
+  })
+
+  it('remembers resets, and starts over with what came after', () => {
+    const s = new Store(':memory:')
+    sync(s, { rows: { a: { last: 20, stat: stat(20, 6) } } })
+    expect(sync(s, { resets: { a: 30 }, events: [event('1', { itemId: 'a', at: 25 })] }).a).toEqual({ last: 30, stat: null })
+    expect(sync(s, { rows: { a: { last: 20, stat: stat(20, 6) } } }).a.stat).toBeNull()
+    expect(sync(s, { resets: { a: 40 }, events: [event('2', { itemId: 'a', at: 45, correct: true })] }).a.stat).toMatchObject({ seen: 1, box: 1 })
   })
 
   it('sums up weak items once per event, with the wrong answers given', () => {
     const s = new Store(':memory:')
     const events = [event('1'), event('2', { wrong: ['tsu', 'so'] }), event('3', { itemId: 'ok', correct: true, wrong: [] }), event('4', { at: 0 })]
-    s.sync({ rows: {}, events })
-    s.sync({ rows: {}, events })
+    s.sync({ resets: {}, rows: {}, events })
+    s.sync({ resets: {}, rows: {}, events })
     const p = s.profile()
     expect(p.drills).toEqual({ answered: 3, correctFirstTry: 1 })
     expect(p.weak).toHaveLength(1)
