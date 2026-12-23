@@ -25,6 +25,7 @@ export class Store {
         direction TEXT NOT NULL, grammar TEXT, answer TEXT NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, expires INTEGER NOT NULL);
     `)
   }
 
@@ -59,6 +60,20 @@ export class Store {
 
   addNote(author: string, text: string, now = Date.now()): void {
     this.#db.prepare('INSERT INTO notes (at, author, text) VALUES (?, ?, ?)').run(now, author, text)
+  }
+
+  /** Login sessions, by the hash of their cookie: a stolen database can't be used to log in. */
+  addSession(hash: string, user: string, expires: number, now = Date.now()): void {
+    this.#db.prepare('DELETE FROM sessions WHERE expires <= ?').run(now)
+    this.#db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(hash, user, expires)
+  }
+
+  sessionUser(hash: string, now = Date.now()): string | null {
+    return (this.#db.prepare('SELECT user FROM sessions WHERE hash = ? AND expires > ?').get(hash, now)?.user as string) ?? null
+  }
+
+  dropSession(hash: string): void {
+    this.#db.prepare('DELETE FROM sessions WHERE hash = ?').run(hash)
   }
 
   /** The learner at a glance: what an AI needs to pick up where the last session left off. */

@@ -74,6 +74,8 @@ export interface Settings {
   trackProgress: boolean
   /** Read words aloud (browser text-to-speech) after answering. */
   speak: boolean
+  /** Play a card's recordings when its answer is shown. */
+  reviewAudio: boolean
   /** Per-mode option values, keyed by mode id then option key. */
   modeOptions: Record<string, Record<string, boolean>>
 }
@@ -115,6 +117,7 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
   showScriptLabel: false,
   trackProgress: true,
   speak: true,
+  reviewAudio: true,
   modeOptions: {},
 })
 

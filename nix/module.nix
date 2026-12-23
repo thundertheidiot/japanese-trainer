@@ -99,6 +99,46 @@ in
       description = "Port to listen on.";
     };
     openFirewall = mkEnableOption "opening the port in the firewall";
+    publicUrl = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "https://japanese.example.com";
+      description = "Address people open the trainer at through your reverse proxy. Needed for login.";
+    };
+
+    oidc = {
+      issuer = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "https://idm.example.com/oauth2/openid/japanese-trainer";
+        description = "OpenID Connect issuer to log in with, e.g. Kanidm; null turns login off.";
+      };
+      clientId = mkOption {
+        type = types.str;
+        default = "japanese-trainer";
+        description = "Client name at the login server.";
+      };
+      clientSecretFile = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "/run/secrets/trainer-oidc";
+        description = "File on the server holding the client secret.";
+      };
+    };
+
+    apiTokenFile = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "/run/secrets/trainer-token";
+      description = "File holding a token that lets other programs read the learner profile and leave notes when login is on.";
+    };
+
+    reviewDeck = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "Kaishi 1.5k";
+      description = "Anki deck to review in the trainer; null turns reviews off. Uses the review screen of the Anki on this machine, so nobody else should be using that window.";
+    };
 
     anki = {
       enable = mkEnableOption "the built-in headless Anki, which needs your own Anki sync server. When off, the trainer uses the AnkiConnect already running on this machine";
@@ -163,10 +203,25 @@ in
         message = "services.japanese-trainer.ai needs both baseUrl and model.";
       }
       {
+        assertion = cfg.oidc.issuer == null || (cfg.oidc.clientSecretFile != null && cfg.publicUrl != null);
+        message = "services.japanese-trainer.oidc needs clientSecretFile, and publicUrl has to be set.";
+      }
+      {
+        assertion = cfg.reviewDeck == null || cfg.oidc.issuer != null;
+        message = "services.japanese-trainer.reviewDeck needs login (oidc): reviews change your Anki collection.";
+      }
+      {
+        assertion = cfg.reviewDeck == null || !cfg.anki.enable;
+        message = "services.japanese-trainer.reviewDeck needs a real Anki with AnkiConnect; the built-in headless one (anki.enable) is read-only.";
+      }
+      {
         assertion = cfg.port >= 1024;
         message = "services.japanese-trainer.port must be 1024 or higher: the service has no privileges. Use a reverse proxy for 80 or 443.";
       }
     ];
+
+    warnings = lib.optional (cfg.oidc.issuer != null && cfg.openFirewall)
+      "services.japanese-trainer: login only works through publicUrl; openFirewall also exposes the plain http port behind it.";
 
     networking.firewall.allowedTCPPorts = mkIf cfg.openFirewall [ cfg.port ];
 
@@ -187,11 +242,22 @@ in
         AI_BASE_URL = cfg.ai.baseUrl;
         AI_MODEL = cfg.ai.model;
       }
-      // lib.optionalAttrs (cfg.ai.apiKeyFile != null) { AI_API_KEY_FILE = "%d/ai-key"; };
+      // lib.optionalAttrs (cfg.ai.apiKeyFile != null) { AI_API_KEY_FILE = "%d/ai-key"; }
+      // lib.optionalAttrs (cfg.publicUrl != null) { PUBLIC_URL = cfg.publicUrl; }
+      // lib.optionalAttrs (cfg.oidc.issuer != null) {
+        OIDC_ISSUER = cfg.oidc.issuer;
+        OIDC_CLIENT_ID = cfg.oidc.clientId;
+        OIDC_CLIENT_SECRET_FILE = "%d/oidc-secret";
+      }
+      // lib.optionalAttrs (cfg.apiTokenFile != null) { API_TOKEN_FILE = "%d/api-token"; }
+      // lib.optionalAttrs (cfg.reviewDeck != null) { REVIEW_DECK = cfg.reviewDeck; };
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
         StateDirectory = "japanese-trainer";
-        LoadCredential = lib.optional (cfg.ai.apiKeyFile != null) "ai-key:${cfg.ai.apiKeyFile}";
+        LoadCredential =
+          lib.optional (cfg.ai.apiKeyFile != null) "ai-key:${cfg.ai.apiKeyFile}"
+          ++ lib.optional (cfg.oidc.issuer != null) "oidc-secret:${cfg.oidc.clientSecretFile}"
+          ++ lib.optional (cfg.apiTokenFile != null) "api-token:${cfg.apiTokenFile}";
         # No MemoryDenyWriteExecute here: Node compiles JavaScript to machine code as it runs.
       };
     } ];

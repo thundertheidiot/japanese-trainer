@@ -1,0 +1,179 @@
+import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify, type JsonWebKey } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Store } from './store.ts'
+
+export interface OidcOptions {
+  /** For Kanidm: https://idm.example.com/oauth2/openid/<client id> */
+  issuer: string
+  clientId: string
+  clientSecret: string
+  /** Address people open the trainer at. */
+  publicUrl: string
+}
+
+interface Discovery {
+  issuer: string
+  authorization_endpoint: string
+  token_endpoint: string
+  jwks_uri: string
+}
+interface Pending {
+  state: string
+  nonce: string
+  verifier: string
+  expires: number
+}
+
+/** Shown to the person logging in. */
+export class LoginError extends Error {}
+
+const SESSION_MS = 14 * 24 * 60 * 60_000
+const LOGIN_MS = 10 * 60_000
+const MAX_PENDING = 200
+/** Allowed difference between our clock and the login server's. */
+const SKEW_S = 60
+
+const random = () => randomBytes(32).toString('base64url')
+const sha256 = (s: string) => createHash('sha256').update(s).digest()
+export const sameSecret = (a: string, b: string) => timingSafeEqual(sha256(a), sha256(b))
+
+/** Login with an OpenID Connect server: authorization code flow with PKCE. Who may log in is up to that server. */
+export class Oidc {
+  #opts: OidcOptions
+  #store: Store
+  #secure: boolean
+  #pending = new Map<string, Pending>()
+  #discovery: Promise<Discovery> | null = null
+
+  constructor(opts: OidcOptions, store: Store) {
+    const url = new URL(opts.publicUrl)
+    this.#secure = url.protocol === 'https:'
+    if (!this.#secure && url.hostname !== 'localhost') throw new Error('PUBLIC_URL must use https when login is on')
+    this.#opts = { ...opts, issuer: opts.issuer.replace(/\/+$/, '') }
+    this.#store = store
+  }
+
+  /** Name of the logged-in user, or null. */
+  user(req: IncomingMessage): string | null {
+    const token = this.#cookie(req, 'session')
+    return token ? this.#store.sessionUser(sha256(token).toString('hex')) : null
+  }
+
+  async login(res: ServerResponse): Promise<void> {
+    const d = await this.#discover()
+    const now = Date.now()
+    for (const [k, p] of this.#pending) if (p.expires < now || this.#pending.size >= MAX_PENDING) this.#pending.delete(k)
+    const key = random()
+    const p: Pending = { state: random(), nonce: random(), verifier: random(), expires: now + LOGIN_MS }
+    this.#pending.set(key, p)
+    const to = new URL(d.authorization_endpoint)
+    for (const [k, v] of Object.entries({
+      response_type: 'code', client_id: this.#opts.clientId, redirect_uri: this.#callback, scope: 'openid profile',
+      state: p.state, nonce: p.nonce, code_challenge: sha256(p.verifier).toString('base64url'), code_challenge_method: 'S256',
+    }))
+      to.searchParams.set(k, v)
+    this.#redirect(res, to.href, [this.#setCookie('login', key, LOGIN_MS)])
+  }
+
+  async callback(req: IncomingMessage, res: ServerResponse, params: URLSearchParams): Promise<void> {
+    const key = this.#cookie(req, 'login') ?? ''
+    const p = this.#pending.get(key)
+    this.#pending.delete(key)
+    if (!p || p.expires < Date.now() || !sameSecret(params.get('state') ?? '', p.state)) throw new LoginError('That login expired. Try again.')
+    const code = params.get('code')
+    if (!code) throw new LoginError(params.get('error') === 'access_denied' ? "Your account isn't allowed to use the trainer." : 'The login was not completed.')
+
+    const d = await this.#discover()
+    const basic = [this.#opts.clientId, this.#opts.clientSecret].map(encodeURIComponent).join(':')
+    const reply = await getJson<{ id_token?: string }>(d.token_endpoint, {
+      method: 'POST',
+      headers: { authorization: `Basic ${Buffer.from(basic).toString('base64')}` },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: this.#callback, code_verifier: p.verifier }),
+    })
+    const claims = await this.#verify(reply.id_token ?? '', d, p.nonce)
+    const token = random()
+    this.#store.addSession(sha256(token).toString('hex'), String(claims.name ?? claims.preferred_username ?? claims.sub), Date.now() + SESSION_MS)
+    this.#redirect(res, '/', [this.#setCookie('session', token, SESSION_MS), this.#setCookie('login', '', 0)])
+  }
+
+  logout(req: IncomingMessage, res: ServerResponse): void {
+    const token = this.#cookie(req, 'session')
+    if (token) this.#store.dropSession(sha256(token).toString('hex'))
+    res.setHeader('set-cookie', this.#setCookie('session', '', 0))
+  }
+
+  get #callback() {
+    return new URL('/auth/callback', this.#opts.publicUrl).href
+  }
+
+  #discover(): Promise<Discovery> {
+    this.#discovery ??= getJson<Discovery>(`${this.#opts.issuer}/.well-known/openid-configuration`).then((d) => {
+      if (d.issuer.replace(/\/+$/, '') !== this.#opts.issuer) throw new LoginError('The login server calls itself something else than configured.')
+      return d
+    })
+    // Try again next time rather than remembering a failure.
+    this.#discovery.catch(() => (this.#discovery = null))
+    return this.#discovery
+  }
+
+  async #verify(token: string, d: Discovery, nonce: string): Promise<Record<string, unknown>> {
+    const bad = new LoginError("The login server's reply could not be verified.")
+    const [head, body, sig, ...rest] = token.split('.')
+    if (!head || !body || !sig || rest.length) throw bad
+    let claims: Record<string, unknown>
+    let header: { alg?: string; kid?: string }
+    try {
+      header = JSON.parse(Buffer.from(head, 'base64url').toString())
+      claims = JSON.parse(Buffer.from(body, 'base64url').toString())
+    } catch {
+      throw bad
+    }
+    const kty = { ES256: 'EC', RS256: 'RSA' }[header.alg ?? '']
+    // Fetched on every login, so key changes need no handling.
+    const { keys } = await getJson<{ keys: (JsonWebKey & { kid?: string })[] }>(d.jwks_uri)
+    const jwk = keys.find((k) => k.kty === kty && (!header.kid || k.kid === header.kid))
+    if (!kty || !jwk) throw bad
+    const key = createPublicKey({ key: jwk, format: 'jwk' })
+    if (!verify('sha256', Buffer.from(`${head}.${body}`), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url'))) throw bad
+    const now = Date.now() / 1000
+    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
+    if (claims.iss !== d.issuer || !aud.includes(this.#opts.clientId) || claims.nonce !== nonce || !(Number(claims.exp) > now - SKEW_S)) throw bad
+    if ((aud.length > 1 || claims.azp !== undefined) && claims.azp !== this.#opts.clientId) throw bad
+    if (typeof claims.sub !== 'string' || !claims.sub) throw bad
+    return claims
+  }
+
+  /** __Host- cookies can only be set by this very host, over https. */
+  #name(name: string) {
+    return `${this.#secure ? '__Host-' : ''}trainer-${name}`
+  }
+
+  #setCookie(name: string, value: string, ms: number) {
+    // Lax rather than Strict: the login cookie has to come along when the login server sends you back.
+    return `${this.#name(name)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(ms / 1000)}${this.#secure ? '; Secure' : ''}`
+  }
+
+  #cookie(req: IncomingMessage, name: string): string | undefined {
+    const start = `${this.#name(name)}=`
+    return req.headers.cookie?.split(/;\s*/).find((c) => c.startsWith(start))?.slice(start.length)
+  }
+
+  #redirect(res: ServerResponse, to: string, cookies: string[]) {
+    res.writeHead(303, { location: to, 'set-cookie': cookies, 'cache-control': 'no-store' }).end()
+  }
+}
+
+async function getJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(15_000) })
+  } catch (e) {
+    console.error(`login: ${url}:`, e)
+    throw new LoginError("The trainer can't reach the login server.")
+  }
+  if (!res.ok) {
+    console.error(`login: ${url} answered ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    throw new LoginError('The login server refused the request.')
+  }
+  return (await res.json()) as T
+}

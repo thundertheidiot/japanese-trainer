@@ -1,27 +1,53 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ankiClient } from './anki.ts'
 import { createApp } from './app.ts'
+import { Oidc } from './auth.ts'
+import { Reviews } from './review.ts'
 import { Store } from './store.ts'
 
 /**
- * Configuration (all optional):
+ * Configuration (all optional). Secrets can also be given as NAME_FILE, a file holding them.
  *   HOST, PORT          where to listen (127.0.0.1:8787)
+ *   PUBLIC_URL          address people open the trainer at, when it's behind a proxy
  *   DATA_DIR            where the learner profile lives (./data)
  *   STATIC_DIR          the built web app (./dist)
  *   ANKI_URL            AnkiConnect or the headless bridge (http://127.0.0.1:8765)
- *   AI_BASE_URL, AI_MODEL, AI_API_KEY or AI_API_KEY_FILE   any OpenAI-compatible API
+ *   AI_BASE_URL, AI_MODEL, AI_API_KEY              any OpenAI-compatible API
+ *   OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET   login; also needs PUBLIC_URL
+ *   API_TOKEN           lets other programs read the profile and leave notes when login is on
+ *   REVIEW_DECK         Anki deck to review here. Needs an AnkiConnect whose Anki nobody else uses.
  */
 const env = process.env
 const root = join(import.meta.dirname, '..')
 const host = env.HOST || '127.0.0.1'
 const port = Number(env.PORT || 8787)
 
-const apiKey = env.AI_API_KEY_FILE ? readFileSync(env.AI_API_KEY_FILE, 'utf8').trim() : env.AI_API_KEY
-const ai = env.AI_BASE_URL && env.AI_MODEL ? { baseUrl: env.AI_BASE_URL, model: env.AI_MODEL, apiKey } : null
+const secret = (name: string) => (env[`${name}_FILE`] ? readFileSync(env[`${name}_FILE`]!, 'utf8').trim() : env[name]) || undefined
+
+function oidcOptions() {
+  if (!env.OIDC_ISSUER) return null
+  const clientSecret = secret('OIDC_CLIENT_SECRET')
+  if (!env.OIDC_CLIENT_ID || !clientSecret || !env.PUBLIC_URL) throw new Error('OIDC_ISSUER also needs OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and PUBLIC_URL')
+  return { issuer: env.OIDC_ISSUER, clientId: env.OIDC_CLIENT_ID, clientSecret, publicUrl: env.PUBLIC_URL }
+}
+
+const store = new Store(join(env.DATA_DIR || join(root, 'data'), 'trainer.db'))
+const ankiUrl = env.ANKI_URL || 'http://127.0.0.1:8765'
+const ai = env.AI_BASE_URL && env.AI_MODEL ? { baseUrl: env.AI_BASE_URL, model: env.AI_MODEL, apiKey: secret('AI_API_KEY') } : null
+const oidc = oidcOptions()
+// Reviews change the collection, so they are never offered to a whole network without a login.
+if (env.REVIEW_DECK && !oidc && (env.PUBLIC_URL || !['127.0.0.1', '::1', 'localhost'].includes(host))) throw new Error('REVIEW_DECK needs login (OIDC_ISSUER) unless the trainer is only used on this machine')
 
 createApp({
-  store: new Store(join(env.DATA_DIR || join(root, 'data'), 'trainer.db')),
+  store,
   staticDir: env.STATIC_DIR || join(root, 'dist'),
-  ankiUrl: env.ANKI_URL || 'http://127.0.0.1:8765',
+  ankiUrl,
   ai,
-}).listen(port, host, () => console.log(`Japanese trainer on http://${host}:${port} (AI: ${ai?.model ?? 'off'})`))
+  auth: oidc && new Oidc(oidc, store),
+  apiToken: secret('API_TOKEN'),
+  reviews: env.REVIEW_DECK ? new Reviews(ankiClient(ankiUrl), env.REVIEW_DECK) : null,
+  publicUrl: env.PUBLIC_URL,
+}).listen(port, host, () =>
+  console.log(`Japanese trainer on http://${host}:${port} (AI: ${ai?.model ?? 'off'}, login: ${oidc ? 'on' : 'off'}, reviews: ${env.REVIEW_DECK || 'off'})`),
+)

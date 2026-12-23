@@ -4,7 +4,7 @@ Japanese study drills: hiragana / katakana recognition, plus vocabulary and sent
 (reading, meaning matching, speed typing) with JLPT levels, spaced-repetition scheduling and
 text-to-speech. Svelte 5 + TypeScript + Vite.
 
-It opens on **Today**: what's due in Anki, a drill of the words you failed, a few AI-written sentences
+It opens on **Today**: your Anki reviews, which you can do right here, a drill of the words you failed, a few AI-written sentences
 using your recent words, and one grammar card. Everything you answer goes into one learner profile on
 the server, shared by all your devices and readable by any AI you study with.
 
@@ -27,9 +27,38 @@ Sentences tab, point it at any OpenAI-compatible API:
 AI_BASE_URL=https://openrouter.ai/api/v1 AI_MODEL=... AI_API_KEY_FILE=~/key npm run server
 ```
 
-There is no login: keep it on a trusted network (LAN, VPN) or behind a proxy that has one.
+### Login
+
+With `OIDC_*` set, everything needs a login with your OpenID Connect server. Without it, whoever can reach
+the port can use the trainer, so keep it on a trusted network. For Kanidm:
+
+```sh
+kanidm group create trainer_users
+kanidm group add-members trainer_users you
+kanidm system oauth2 create japanese-trainer "Japanese trainer" https://japanese.example.com
+kanidm system oauth2 add-redirect-url japanese-trainer https://japanese.example.com/auth/callback
+kanidm system oauth2 update-scope-map japanese-trainer trainer_users openid profile
+kanidm system oauth2 show-basic-secret japanese-trainer    # goes in the client secret file
+```
+
+The issuer is `https://<your kanidm>/oauth2/openid/japanese-trainer`. A login lasts 14 days, also if the
+account is removed from the group meanwhile. Everyone who may log in shares one learner profile.
+
+### Reviews
+
+`REVIEW_DECK` adds a Review button to Today for that deck (made for Kaishi 1.5k). It drives the review
+screen of a real Anki through AnkiConnect, so scheduling, limits and undo are Anki's own. That Anki must be
+one nobody else uses, such as a headless one.
+
+- It syncs before and after a session, and 5 minutes after the last answer if you just walk away.
+- Sync your phone or PC before and after reviewing there. If the same card is answered in two places
+  between syncs, only one of the two schedules survives.
+- If Anki needs you to choose between two copies, reviews stop until you have. Nothing is overwritten.
+- Leave Anki's timebox setting off: its message would block a headless Anki.
 
 ### For other AIs
+
+With login on, set `API_TOKEN` and send it as `Authorization: Bearer …`. It works for these two only.
 
 - `GET /api/profile?days=30`: weakest items with the wrong answers given, recent sentence mistakes, notes
 - `POST /api/notes` `{"author": "...", "text": "..."}`: leave a note about the learner; later sessions
@@ -46,14 +75,22 @@ machine. That Anki can run without a display (`QT_QPA_PLATFORM=offscreen`), and 
   # in the host's modules: inputs.japanese-trainer.nixosModules.default, and
   services.japanese-trainer = {
     enable = true;
-    address = "0.0.0.0";
-    openFirewall = true;
+    publicUrl = "https://japanese.example.com";
+    oidc = {
+      issuer = "https://idm.example.com/oauth2/openid/japanese-trainer";
+      clientSecretFile = "/run/secrets/trainer-oidc";   # files on the server, not Nix paths
+    };
+    reviewDeck = "Kaishi 1.5k";
     # anki.port = 8765;                          # AnkiConnect's port
     ai = {
       baseUrl = "https://openrouter.ai/api/v1";
       model = "...";
-      apiKeyFile = "/run/secrets/openrouter";    # a file on the server, not a Nix path
+      apiKeyFile = "/run/secrets/openrouter";
     };
+  };
+  services.nginx.virtualHosts."japanese.example.com" = {
+    forceSSL = true;    # plus your certificate
+    locations."/".proxyPass = "http://127.0.0.1:8787";
   };
 }
 ```
@@ -70,11 +107,13 @@ and fails if the sandbox breaks something or gets looser.
 ## Layout
 
 ```
-server/                 HTTP server: app.ts (routes), store.ts (SQLite profile), ai.ts (prompts), types.ts (shared)
+server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
+                        ai.ts (prompts), types.ts (shared)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
 src/
   today/                Today page and how its drill and grammar card are picked
+  review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
   data/                 Quiz data, no UI code
     kana/               Kana chart: types, row builders, hiragana, katakana (+ extended)

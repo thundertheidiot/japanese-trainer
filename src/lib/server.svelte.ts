@@ -1,12 +1,30 @@
 import type {
-  CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ServerConfig, SyncRequest, SyncResponse,
+  CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, SyncRequest, SyncResponse,
 } from '../../server/types'
 import { history } from './history.svelte'
 import { outbox } from './outbox.svelte'
 import { settings } from './settings.svelte'
 
 /** The trainer's own server (server/). The app also works without it, minus syncing and AI. */
-export const server = $state({ online: false, ai: null as string | null, syncError: '' })
+export const server = $state({
+  online: false,
+  ai: null as string | null,
+  reviewDeck: null as string | null,
+  syncError: '',
+  /** Whether the server has a login, who is logged in, and whether it's waiting for you to. */
+  hasLogin: false,
+  user: null as string | null,
+  loginNeeded: false,
+})
+
+/** An error reply from the server. */
+export class ServerError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: Response
@@ -16,7 +34,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
     throw new Error("Can't reach the trainer's server.")
   }
   const data = await res.json().catch(() => null)
-  if (!res.ok || !data) throw new Error(data?.error ?? `The trainer's server answered ${res.status}.`)
+  if (res.status === 401) server.loginNeeded = true
+  if (!res.ok || !data) throw new ServerError(res.status, data?.error ?? `The trainer's server answered ${res.status}.`)
   return data as T
 }
 
@@ -26,6 +45,10 @@ export const serverReady: Promise<void> = call<ServerConfig>('/api/config').then
     if (c.app !== 'japanese-trainer') return
     server.online = true
     server.ai = c.ai
+    server.reviewDeck = c.reviewDeck
+    server.hasLogin = !!c.login
+    server.user = c.login?.user ?? null
+    server.loginNeeded = server.hasLogin && !server.user
   },
   () => {},
 )
@@ -66,7 +89,7 @@ export function syncHistory(): Promise<void> {
 
 async function exchange(): Promise<void> {
   await serverReady
-  if (!server.online) return
+  if (!server.online || server.loginNeeded) return
   if (!outbox.seeded) {
     for (const [id, s] of Object.entries(history)) outbox.dirty[id] ??= s.last
     outbox.seeded = true
@@ -91,3 +114,16 @@ async function exchange(): Promise<void> {
 export const generateSentences = (req: GenerateRequest) =>
   call<{ sentences: PracticeSentence[] }>('/api/ai/sentences', req).then((r) => r.sentences)
 export const checkAnswer = (req: CheckRequest) => call<CheckResult>('/api/ai/check', req)
+
+export const review = {
+  status: () => call<ReviewStatus>('/api/review'),
+  start: () => call<ReviewState>('/api/review/start', {}),
+  answer: (s: ReviewState, grade: number) => call<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade }),
+  undo: (s: ReviewState) => call<ReviewState>('/api/review/undo', { session: s.session, turn: s.turn }),
+  finish: (s: ReviewState) => call<ReviewStatus>('/api/review/finish', { session: s.session }),
+}
+
+export async function logout(): Promise<void> {
+  await call('/auth/logout', {})
+  location.reload()
+}
