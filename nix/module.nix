@@ -101,7 +101,7 @@ in
     openFirewall = mkEnableOption "opening the port in the firewall";
 
     anki = {
-      enable = mkEnableOption "the headless Anki that syncs your collection" // { default = true; };
+      enable = mkEnableOption "the built-in headless Anki, which needs your own Anki sync server. When off, the trainer uses the AnkiConnect already running on this machine";
       package = mkOption {
         type = types.package;
         default = packages.anki-bridge;
@@ -131,7 +131,7 @@ in
       port = mkOption {
         type = types.port;
         default = 8765;
-        description = "Local port of the headless Anki; never opened to the network.";
+        description = "Local port of AnkiConnect, or of the built-in headless Anki.";
       };
     };
 

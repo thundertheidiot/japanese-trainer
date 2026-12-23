@@ -56,6 +56,7 @@ pkgs.testers.runNixOSTest {
     services.japanese-trainer = {
       enable = true;
       anki = {
+        enable = true;
         username = "me";
         passwordFile = "/etc/anki-password";
         syncUrl = "https://sync.test/";
