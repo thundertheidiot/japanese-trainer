@@ -77,7 +77,6 @@
 <style>
   .results { text-align: center; margin-bottom: 20px; }
   .pct { font-size: 3rem; font-weight: 700; line-height: 1.1; }
-  .muted { color: var(--muted); }
   h3 { margin: 20px 0 8px; }
   .missed { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .m { min-width: 84px; max-width: 220px; padding: 8px 10px !important; }

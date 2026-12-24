@@ -75,8 +75,7 @@
 {/if}
 
 <style>
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-  .muted { color: var(--muted); }
+  .card { background: var(--card); border-radius: 20px; padding: 16px; }
   .small { font-size: 0.85rem; }
   p { margin: 0 0 8px; }
   .ja { font-size: 1.4rem; line-height: 1.8; }
