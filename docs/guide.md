@@ -173,7 +173,8 @@ server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts
                         schedule.ts (drill intervals), ai.ts (prompts),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers for the Mix-ups tab),
-                        audio.ts (recordings for Listen), types.ts (shared)
+                        audio.ts (recordings for Listen), types.ts (shared),
+                        grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
 src/
@@ -280,6 +281,22 @@ heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter 
   Options declared there appear on the setup screen and reach the mode via `options`.
 - **Add a source** (kanji meanings, numbers, …): make a setup component taking `SourceSetupProps` that
   calls `onstart(items)` with `QuizItem`s, and register it in `sources/registry.ts`.
+
+## Grammar
+
+`server/grammar.ts` teaches grammar one point at a time, for the server and the web app alike. Import only that file.
+
+- `grammar-points.ts`: the syllabus in teaching order. Particles have one point per job (に has four). A point is
+  introduced once its `needs` have been answered right, and not while three points are still shaky.
+- `grammar-find.ts`: finds points in kuromoji tokens of plain text (no furigana markup). It would rather miss a use than name the wrong
+  one. `grammar-words.ts` has the word lists it needs, such as which nouns are places (図書館で) or tools (バスで);
+  add words there if uses go unnoticed.
+- `grammar-questions.ts`: makes questions from a line and its English. Every wrong option has to be wrong for that
+  English, so it skips a line when `grammar-english.ts` can't tell. `grammar-forms.ts` conjugates.
+
+To add a point, put it in `GRAMMAR`, add a rule to `RULES`, a way to ask it to `BLANKS`, and sentences with and
+without it to `CASES` in `grammar.test.ts`, which runs the real tokenizer. Its progress is kept as `grammar:<id>`, so
+don't rename ids.
 
 ## Regenerating the dictionary
 
