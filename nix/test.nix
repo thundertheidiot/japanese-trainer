@@ -37,7 +37,11 @@ let
     jwks_uri = "https://idm.test/jwks";
   });
   aiReply = builtins.toJSON {
-    choices = [ { message.content = builtins.toJSON { sentences = [ { ja = "学校[がっこう]です。"; en = "It is a school."; words = [ 1 ]; } ]; }; } ];
+    choices = [ { message.content = builtins.toJSON {
+      sentences = [ { ja = "学校[がっこう]です。"; en = "It is a school."; words = [ 1 ]; } ];
+      title = "At school";
+      lines = [ { speaker = ""; ja = "学校[がっこう]です。"; en = "It is a school."; } ];
+    }; } ];
   };
 in
 pkgs.testers.runNixOSTest {
@@ -136,6 +140,12 @@ pkgs.testers.runNixOSTest {
     words = json.dumps({"words": [{"id": "a", "text": "学校", "reading": "がっこう", "meaning": "school"}], "count": 1, "direction": "ja-en"})
     out = machine.succeed(f"curl -s localhost:8787/api/ai/sentences -d '{words}'")
     assert "It is a school." in out, out
+
+    # The tokenizer that checks stories fits in the sandbox and its memory limit.
+    story = json.loads(machine.succeed(f"curl -sf localhost:8787/api/story -d '{words}'"))
+    machine.wait_until_succeeds("curl -sf localhost:8787/api/story | grep -q '\"writing\":false'", timeout=120)
+    out = machine.succeed(f"curl -s 'localhost:8787/api/story/episode?day={story['today']}'")
+    assert json.loads(out)["lines"][0]["pieces"][0]["kind"] == "known", out
 
     locked.wait_for_unit("japanese-trainer.service")
     locked.wait_for_open_port(8787)

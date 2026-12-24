@@ -16,11 +16,15 @@ buildNpmPackage {
   npmConfigHook = importNpmLock.npmConfigHook;
   nativeBuildInputs = [ makeWrapper ];
 
-  # The server has no runtime dependencies; Node runs its TypeScript as is.
+  # Node runs the server's TypeScript as is. Its only dependency is the kuromoji tokenizer, so what
+  # building the web app takes stays out.
   installPhase = ''
     runHook preInstall
+    npm prune --omit=dev --no-save
+    rm -r node_modules/kuromoji/test
+    find node_modules -type d -empty -delete
     mkdir -p $out/share/japanese-trainer $out/bin
-    cp -r dist server package.json $out/share/japanese-trainer/
+    cp -r dist server package.json node_modules $out/share/japanese-trainer/
     rm $out/share/japanese-trainer/server/*.test.ts
     makeWrapper ${lib.getExe nodejs_24} $out/bin/japanese-trainer \
       --add-flags $out/share/japanese-trainer/server/index.ts

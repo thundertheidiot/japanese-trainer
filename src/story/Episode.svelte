@@ -1,0 +1,92 @@
+<script lang="ts">
+  import { grammarItemId } from '../../server/grammar'
+  import type { StoryEpisode } from '../../server/types'
+  import { history, recordAnswer } from '../lib/history.svelte'
+  import { syncHistory } from '../lib/server.svelte'
+  import { settings } from '../lib/settings.svelte'
+  import { pointOf } from './explain'
+  import Line from './Line.svelte'
+  import PointCard from './PointCard.svelte'
+  import Quiz from './Quiz.svelte'
+
+  /** `fresh`: today's, so its new grammar comes first. */
+  let { episode, fresh, onfinish }: { episode: StoryEpisode; fresh: boolean; onfinish: () => void } = $props()
+
+  const g = $derived(episode.grammar)
+  const introduced = $derived(g.introduced ? pointOf(g.introduced) : undefined)
+  const missing = $derived(g.missing ? pointOf(g.missing) : undefined)
+  const focus = $derived([g.introduced, ...g.practised].filter((id) => id !== null))
+  const over = $derived(episode.lines.filter((l) => l.newWords > 1).length)
+  const hasNew = $derived(episode.lines.some((l) => l.newWords))
+
+  // svelte-ignore state_referenced_locally
+  let phase = $state<'intro' | 'read' | 'quiz' | 'done'>(fresh && introduced && !history[grammarItemId(introduced.id)] ? 'intro' : 'read')
+
+  function known() {
+    recordAnswer({ id: grammarItemId(introduced!.id), prompt: introduced!.name, meaning: introduced!.short }, true, { mode: 'known' })
+    void syncHistory()
+    go('read')
+  }
+
+  function go(next: typeof phase) {
+    phase = next
+    window.scrollTo({ top: 0 })
+    if (next === 'done') onfinish()
+  }
+</script>
+
+<h2><span class="muted">Episode {episode.number}</span> {episode.title}</h2>
+
+{#if phase === 'intro' && introduced}
+  <div class="card">
+    <p class="label">New grammar today</p>
+    <h3><span class="jp">{introduced.name}</span> <span class="muted">{introduced.short}</span></h3>
+    <PointCard point={introduced} />
+    <div class="actions">
+      <button class="btn" onclick={() => go('read')}>Read the story</button>
+      {#if settings.trackProgress}<button class="btn ghost" onclick={known}>I know this already</button>{/if}
+    </div>
+  </div>
+{:else if phase === 'read'}
+  <div class="bar">
+    <label class="muted"><input type="checkbox" bind:checked={settings.story.furigana} /> Furigana</label>
+    <span class="muted">Tap a word to see what it does.{#if hasNew}{' '}<span class="dotted">Dotted</span> words are new.{/if}</span>
+  </div>
+  {#if missing}<p class="muted">Today's new grammar was to be <span class="jp">{missing.name}</span>, but the story ended up without it. It gets another chance next time.</p>{/if}
+  {#if over}<p class="muted">{over === 1 ? 'One line has' : `${over} lines have`} more than one new word.</p>{/if}
+  <ol class="card">
+    {#each episode.lines as line, i (i)}<Line {line} words={episode.words} />{/each}
+  </ol>
+  <details>
+    <summary>Who's who</summary>
+    <ul>{#each episode.cast as p (p.name)}<li><span class="jp">{p.name}</span>{#if p.about}: {p.about}{/if}</li>{/each}</ul>
+  </details>
+  <div class="actions">
+    {#if focus.length}
+      <button class="btn" onclick={() => go('quiz')}>Grammar questions</button>
+    {:else}
+      <button class="btn" onclick={() => go('done')}>Finish</button>
+    {/if}
+  </div>
+{:else if phase === 'quiz'}
+  <Quiz {episode} {focus} ondone={() => go('done')} />
+{:else if phase === 'done'}
+  <p role="status">{fresh ? 'Done for today. The story goes on tomorrow.' : 'Done.'}</p>
+  <button class="btn ghost" onclick={() => go('read')}>Read it again</button>
+{/if}
+
+<style>
+  h2 { font-size: 1.25rem; margin: 0 0 12px; }
+  h3 { font-size: 1.2rem; margin: 0 0 8px; }
+  h2 .muted, h3 .muted { font-weight: 400; font-size: 1rem; }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 4px; }
+  ol { list-style: none; margin: 0 0 14px; padding: 4px 16px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; font-size: 0.9rem; }
+  .dotted { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 4px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  details { color: var(--muted); }
+  summary { cursor: pointer; padding: 6px 0; }
+  ul { margin: 0; padding-left: 20px; }
+</style>
