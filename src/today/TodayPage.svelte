@@ -111,7 +111,7 @@
   const reviewText = $derived.by(() => {
     if (due === null) return loading ? 'Checking…' : 'Unavailable while Anki is'
     if (allReviewed) return `All caught up, ${reviewed} reviewed today`
-    const what = deck ? `${server.reviewDeck}: ${deck.counts.new} new, ${deck.counts.learning} learning, ${deck.counts.review} due` : `${due} due. Do these in the Anki app, then sync it`
+    const what = deck ? `${server.reviewDeck}: ${deck.counts.new} new, ${deck.counts.learning} learning, ${deck.counts.review} due` : `${due} due. Review them in Anki: this server has no review deck set up`
     return `${what}. ${reviewed} reviewed today`
   })
 
@@ -152,7 +152,7 @@
 <ul class="beds">
   <Bed
     title="Reviews" text={reviewText} items={cards} done={allReviewed} quests={questsFor('review')}
-    action={server.reviewDeck ? 'Review' : loading ? 'Checking…' : 'Check again'} disabled={server.reviewDeck ? !deck : loading}
+    action={server.reviewDeck ? 'Review' : loading ? 'Checking…' : 'Refresh'} disabled={!server.reviewDeck && loading} minor={!server.reviewDeck}
     onclick={() => (server.reviewDeck ? onreview() : void load())}
   />
   <Bed
