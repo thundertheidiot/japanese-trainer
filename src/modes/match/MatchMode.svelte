@@ -170,11 +170,11 @@
     <span class="ok-t">✓ {tracker.firstTryCorrect}</span>
     <span class="bad-t">✗ {tracker.misses}</span>
   </div>
-  <p class="hint">Click, or use <kbd>1</kbd>–<kbd>5</kbd> for words and <kbd>A</kbd>–<kbd>J</kbd> for meanings. Esc to quit.</p>
+  <p class="hint keys">Click, or use <kbd>1</kbd>–<kbd>5</kbd> for words and <kbd>A</kbd>–<kbd>J</kbd> for meanings. Esc to quit.</p>
 </div>
 
 <style>
-  .wrap { max-width: 860px; margin: 0 auto; }
+  .wrap { width: 100%; max-width: 860px; margin: 0 auto; }
   .top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 0.9rem; }
   .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 10px 0 20px; }
   .progress > div { height: 100%; background: var(--accent); transition: width 0.15s; }
@@ -186,28 +186,31 @@
   .card {
     position: relative; min-height: 64px; width: 100%;
     display: flex; align-items: center; justify-content: center; text-align: center;
-    padding: 8px 26px; border-radius: 12px; border: 2px solid var(--line);
+    padding: 8px 30px; border-radius: 16px; border: 0;
     background: var(--card); color: var(--fg); font: inherit; cursor: pointer;
     overflow-wrap: anywhere;
-    transition: border-color 0.12s, background-color 0.12s, transform 0.12s;
+    transition: background-color 0.12s;
   }
-  .card:hover { border-color: var(--muted); }
-  .word { border-left: 4px solid var(--script-color); font-weight: 700; line-height: 1.6; }
+  .card:hover { background: var(--chip); }
+  /* Japanese stands in soil, English on paper. */
+  .word { background: var(--soil); font-weight: 500; line-height: 1.6; }
+  .word:hover { background: var(--soil-dark); }
   .meaning { font-size: 0.98rem; line-height: 1.3; }
-  .card.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
-  .card.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--card)); cursor: default; }
-  .card.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--card)); animation: shake 0.3s; }
-  .card.empty { background: none; border-style: dashed; opacity: 0.4; cursor: default; }
+  .card.sel { background: var(--accent); color: var(--accent-fg); }
+  .card.sel :global(rt), .card.sel kbd { color: inherit; }
+  .card.ok { background: color-mix(in srgb, var(--ok) 38%, var(--card)); cursor: default; }
+  .card.bad { background: color-mix(in srgb, var(--bad) 38%, var(--card)); animation: shake 0.3s; }
+  .card.empty { opacity: 0.35; cursor: default; }
   @keyframes shake {
     25% { transform: translateX(-4px); }
     75% { transform: translateX(4px); }
   }
 
-  .card kbd { position: absolute; top: 6px; left: 8px; }
+  .card kbd { position: absolute; top: 0; bottom: 0; left: 12px; display: grid; place-items: center; }
+  .word kbd, .word :global(rt) { color: var(--fg); }
   .word .tag { position: absolute; top: 4px; right: 6px; font-size: 0.7rem; font-weight: 400; }
   kbd {
-    font: inherit; font-size: 0.68rem; font-weight: 400; color: var(--muted); text-transform: uppercase;
-    border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; line-height: 1.4;
+    font: inherit; font-size: 0.85rem; color: var(--muted); text-transform: uppercase;
   }
 
   .score { display: flex; justify-content: center; gap: 18px; margin-top: 14px; font-weight: 600; }

@@ -143,7 +143,7 @@
   </p>
 {:else if phase === 'setup'}
   <p class="muted">New sentences made from your own Anki words. Translate them and get corrected; words you miss come back in later drills.</p>
-  <div class="panel">
+  <div class="options">
     <label><span class="label">Words from</span>
       <select bind:value={s.window}>{#each WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}</select>
     </label>
@@ -167,7 +167,7 @@
   </div>
   <div class="card">
     {#if s.direction === 'ja-en'}
-      <p class="sentence"><Prompt item={asItem(japanese, s.furigana || !!result)} /></p>
+      <p class="sentence" class:vertical={settings.vertical}><Prompt item={asItem(japanese, s.furigana || !!result)} /></p>
       <label class="muted small"><input type="checkbox" bind:checked={s.furigana} /> Furigana</label>
     {:else}
       <p class="sentence en">{current.en}</p>
@@ -213,23 +213,20 @@
 {/if}
 
 <style>
-  .muted { color: var(--muted); }
   .small { font-size: 0.85rem; }
   .error { color: var(--bad); font-weight: 600; }
-  .panel, .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
-  .panel { display: flex; flex-wrap: wrap; gap: 14px 20px; }
-  .panel label { display: flex; flex-direction: column; gap: 6px; }
+  .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
   .wide { flex: 1 1 14em; }
-  .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   select, input:not([type='checkbox']), textarea {
-    font: inherit; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--fg);
+    font: inherit; width: 100%; padding: 8px 10px; border-radius: 12px; border: 0; background: var(--chip); color: var(--fg);
   }
   textarea { font-size: 1.1rem; margin-top: 14px; resize: vertical; }
   .top { display: flex; justify-content: space-between; margin-bottom: 8px; }
   .sentence { font-size: 1.7rem; line-height: 2; margin: 0 0 6px; }
+  .sentence.vertical { max-height: 46dvh; max-width: 100%; margin-left: auto; margin-right: auto; overflow-x: auto; }
   .sentence.en { font-size: 1.3rem; line-height: 1.4; }
   .answer { font-size: 1.3rem; line-height: 2; }
-  .result { margin-top: 12px; padding-left: 12px; border-left: 4px solid var(--verdict); }
+  .result { margin-top: 12px; padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--verdict) 14%, var(--card)); }
   .result strong { color: var(--verdict); }
   .result p { margin: 4px 0; }
   .result ul { list-style: none; margin: 8px 0 0; padding: 0; color: var(--muted); font-size: 0.9rem; }

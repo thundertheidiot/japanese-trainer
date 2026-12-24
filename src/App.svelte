@@ -4,7 +4,7 @@
   import StoryPage from './story/StoryPage.svelte'
   import Login from './components/Login.svelte'
   import Results from './components/Results.svelte'
-  import ThemeToggle from './components/ThemeToggle.svelte'
+  import SettingsMenu from './components/SettingsMenu.svelte'
   import { hush } from './lib/speech.svelte'
   import { credits, loadVoice } from './voice/voice.svelte'
   import VoicePicker from './voice/VoicePicker.svelte'
@@ -44,7 +44,16 @@
 
   // Always open on the day's plan.
   settings.sourceId = 'today'
-  const TABS = [{ id: 'today', name: 'Today' }, { id: 'sentences', name: 'Sentences' }, { id: 'listen', name: 'Listen' }, { id: 'story', name: 'Story' }, { id: 'mixups', name: 'Mix-ups' }, ...SOURCES]
+  /** What the Practice tab holds. */
+  const PRACTICE = [...SOURCES, { id: 'sentences', name: 'Sentences' }, { id: 'listen', name: 'Listening' }, { id: 'mixups', name: 'Mix-ups' }]
+  const practicing = $derived(PRACTICE.some((s) => s.id === settings.sourceId))
+
+  $effect(() => {
+    const root = document.documentElement
+    if (settings.theme === 'system') delete root.dataset.theme
+    else root.dataset.theme = settings.theme
+    root.dataset.font = settings.font
+  })
 
   const source = $derived(getSource(settings.sourceId))
   const Setup = $derived(source.setup)
@@ -60,6 +69,7 @@
     sentences = null
     autostart = false
     settings.sourceId = id
+    if (practicing) settings.practice = id
   }
 
   function open(id: 'listen' | 'story') {
@@ -68,7 +78,7 @@
     settings.sourceId = id
   }
 
-  function practise(grammar?: string) {
+  function practice(grammar?: string) {
     step = grammar ? 'grammar' : 'sentences'
     sentences = { grammar }
     settings.sourceId = 'sentences'
@@ -148,27 +158,26 @@
     <ProgressPage onclose={toSetup} onwater={water} />
   {:else if phase === 'setup'}
     <header>
-      <h1>Japanese Practice</h1>
-      <div class="right">
-        <nav class="tabs" aria-label="Content">
-          {#each TABS as s (s.id)}
-            <button class:on={s.id === settings.sourceId} aria-current={s.id === settings.sourceId} onclick={() => openTab(s.id)}>
-              {s.name}
-            </button>
-          {/each}
-        </nav>
-        {#if server.voice}<button class="voices" onclick={() => (pickingVoice = true)}>Voices</button>{/if}
-        <ThemeToggle />
-      </div>
+      <nav aria-label="Main">
+        <button aria-current={settings.sourceId === 'today'} onclick={() => openTab('today')}>Garden</button>
+        <button aria-current={practicing} onclick={() => openTab(PRACTICE.some((s) => s.id === settings.practice) ? settings.practice : 'kana')}>Practice</button>
+        <button aria-current={settings.sourceId === 'story'} onclick={() => openTab('story')}>Read</button>
+      </nav>
+      <SettingsMenu onvoices={() => (pickingVoice = true)} />
     </header>
+    {#if practicing}
+      <nav class="practice bleed" aria-label="Practice">
+        {#each PRACTICE as s (s.id)}<button aria-current={s.id === settings.sourceId} onclick={() => openTab(s.id)}>{s.name}</button>{/each}
+      </nav>
+    {/if}
     {#if settings.sourceId === 'today'}
-      <TodayPage onreview={() => (phase = 'review')} ondrill={(items, skill) => { step = skill === 'meaning' ? 'drill' : 'readings'; start(items, skill === 'meaning' ? 'meaning' : null) }} onsentences={practise} onopen={open} ontab={openTab} onprogress={() => { phase = 'progress'; window.scrollTo({ top: 0 }) }} />
+      <TodayPage onreview={() => (phase = 'review')} ondrill={(items, skill) => { step = skill === 'meaning' ? 'drill' : 'readings'; start(items, skill === 'meaning' ? 'meaning' : null) }} onsentences={practice} onopen={open} ontab={openTab} onprogress={() => { phase = 'progress'; window.scrollTo({ top: 0 }) }} />
     {:else if settings.sourceId === 'sentences'}
       {#key sentences}
-        <SentencesPage grammar={sentences?.grammar} autostart={!!sentences} onfinish={finishStep} />
+        <div class="narrow"><SentencesPage grammar={sentences?.grammar} autostart={!!sentences} onfinish={finishStep} /></div>
       {/key}
     {:else if settings.sourceId === 'listen'}
-      <ListenPage {autostart} onfinish={finishStep} />
+      <div class="narrow"><ListenPage {autostart} onfinish={finishStep} /></div>
     {:else if settings.sourceId === 'story'}
       <!-- May come late, when another step is under way already. -->
       <StoryPage {autostart} onfinish={() => markDone('story')} />
@@ -177,7 +186,7 @@
     {:else}
       <Setup onstart={(items) => start(items)} />
     {/if}
-    {#if credits().length}<footer>{credits().join(', ')}</footer>{/if}
+    {#if credits().length && settings.sourceId !== 'today'}<footer>{credits().join(', ')}</footer>{/if}
   {:else}
     {#if phase === 'results' && result}
       <Results
@@ -200,25 +209,18 @@
 {#if pickingVoice}<VoicePicker onclose={() => (pickingVoice = false)} />{/if}
 
 <style>
-  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 64px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-  h1 { font-size: 1.6rem; margin: 0; }
-  .right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; max-width: 100%; }
-  .tabs { display: flex; min-width: 0; max-width: 100%; overflow-x: auto; background: var(--chip); border-radius: 10px; padding: 3px; }
-  .tabs button {
-    font: inherit; font-weight: 600; border: 0; background: none; color: var(--muted); white-space: nowrap;
-    padding: 7px 14px; border-radius: 8px; cursor: pointer;
-  }
-  .tabs button.on { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
-  .voices { font: inherit; font-size: 0.9rem; font-weight: 600; color: var(--muted); background: var(--chip); border: 0; border-radius: 10px; padding: 10px 12px; cursor: pointer; }
-  .voices:hover { color: var(--fg); }
-  footer { margin-top: 32px; text-align: center; font-size: 0.8rem; color: var(--muted); font-family: var(--font-ui), var(--font-jp); }
-  @media (max-width: 560px) {
-    main { padding: 14px 12px 48px; }
-    header { gap: 8px; }
-    h1 { flex: 1; font-size: 1.15rem; }
-    .right { display: contents; }
-    .tabs { order: 1; width: 100%; }
-    .tabs button { flex: 1 0 auto; padding: 9px 10px; font-size: 0.9rem; }
-  }
+  main { min-height: 100dvh; display: flex; flex-direction: column; padding-top: 8px; }
+  /* Buttons on their own aren't as wide as the page. */
+  main > :global(.btn), main > :global(.link) { align-self: flex-start; }
+  header { display: flex; align-items: center; gap: 24px; margin-bottom: 8px; }
+  nav { display: flex; gap: clamp(16px, 4vw, 28px); min-width: 0; }
+  nav button { flex: none; min-height: 44px; padding: 0; font: inherit; font-size: 1.05rem; color: var(--muted); background: none; border: 0; white-space: nowrap; cursor: pointer; }
+  nav button:hover { color: var(--fg); }
+  nav button[aria-current='true'] { color: var(--fg); font-weight: 700; }
+  .practice { gap: 20px; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
+  .practice button { font-size: 1rem; border-bottom: 3px solid transparent; }
+  .practice button[aria-current='true'] { border-color: var(--accent); }
+  /* All six in sight, rather than some of them off to the side. */
+  @media (max-width: 560px) { .practice { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 12px; } .practice button { justify-self: start; } }
+  footer { padding: 28px 0 16px; text-align: center; font-size: 0.8rem; color: var(--muted); }
 </style>

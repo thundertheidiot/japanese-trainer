@@ -69,7 +69,7 @@
 
   <div class="actions">
     {#if missed.length}<button class="btn" onclick={onretry}>Retry missed ({missed.length})</button>{/if}
-    <button class="btn ghost" onclick={onagain}>Same set again <kbd>Enter</kbd></button>
+    <button class="btn ghost" onclick={onagain}>Same set again <kbd class="keys">Enter</kbd></button>
     <button class="btn ghost" onclick={onback}>Change set</button>
   </div>
 </section>
@@ -77,18 +77,15 @@
 <style>
   .results { text-align: center; margin-bottom: 20px; }
   .pct { font-size: 3rem; font-weight: 700; line-height: 1.1; }
-  .muted { color: var(--muted); }
   h3 { margin: 20px 0 8px; }
   .missed { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-  .m { min-width: 84px; max-width: 220px; padding: 8px 10px !important; }
-  .m { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--script-color); border-radius: 10px; padding: 8px 4px; }
+  .m { min-width: 84px; max-width: 220px; padding: 10px 14px; background: var(--card); border-radius: 16px; }
   .k { font-size: 2rem; }
   .r { color: var(--muted); font-size: 0.85rem; }
   .you { margin-top: 4px; }
   .picked { color: var(--bad); font-size: 0.8rem; }
   kbd {
-    font: inherit; font-size: 0.7rem; font-weight: 400; color: var(--muted);
-    border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; margin-left: 6px;
+    font: inherit; font-size: 0.8rem; font-weight: 400; color: var(--muted); margin-left: 6px;
   }
   .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
 </style>

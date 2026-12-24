@@ -123,16 +123,17 @@
   }
 </script>
 
-<div class="bar">
-  <button class="link" onclick={onquit}>← {finished ? 'Back' : 'Quit'}</button>
-  <span class="count">{settled} / {cells.length}</span>
-  <span class="ok">✓ {tracker.firstTryCorrect}</span>
-  <span class="bad">✗ {tracker.misses}</span>
-  <span class="spacer"></span>
-  {#if !finished}
+<!-- Once finished, the results above have the score and what to do next. -->
+{#if !finished}
+  <div class="bar">
+    <button class="link" onclick={onquit}>← Quit</button>
+    <span class="count">{settled} / {cells.length}</span>
+    <span class="ok">✓ {tracker.firstTryCorrect}</span>
+    <span class="bad">✗ {tracker.misses}</span>
+    <span class="spacer"></span>
     <button class="btn small" onclick={finish}>Finish</button>
-  {/if}
-</div>
+  </div>
+{/if}
 
 <div class="grid" class:wide>
   {#each cells as cell, i (cell.item.id)}
@@ -161,7 +162,7 @@
     </label>
   {/each}
 </div>
-<p class="hint">Enter, Space or Tab moves on (in sentences Space types a space until the sentence is complete). Backspace in an empty box goes back.{run.repeatMissed ? ' Missed ones come back around until you get them.' : ''}</p>
+{#if !finished}<p class="hint keys">Enter, Space or Tab moves on (in sentences Space types a space until the sentence is complete). Backspace in an empty box goes back.{run.repeatMissed ? ' Missed ones come back around until you get them.' : ''}</p>{/if}
 
 <style>
   .bar {
@@ -177,17 +178,15 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
   .cell {
     position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
-    background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 6px 6px;
-    border-top: 3px solid var(--script-color);
+    --soil-now: var(--soil); background: var(--card); border-radius: 16px; padding: 8px 0 0; overflow: hidden;
   }
   .tag { position: absolute; top: 3px; left: 4px; transform: scale(0.8); transform-origin: left top; }
-  .kana { font-size: 2.2rem; line-height: 1.2; white-space: nowrap; }
+  .kana { padding: 0 6px; font-size: 2.2rem; line-height: 1.2; white-space: nowrap; }
   .grid.wide { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-flow: dense; }
   /* Only span when the viewport has room for that many 190px columns. */
   @media (min-width: 440px) { .cell[data-span] { grid-column: span 2; } }
   @media (min-width: 640px) { .cell[data-span='3'] { grid-column: span 3; } }
   .grid.wide .kana { font-size: 1.35rem; line-height: 1.7; white-space: normal; text-align: center; word-break: keep-all; }
-  .grid.wide input { margin-top: auto; }
   .note { font-size: 0.8rem; text-align: center; }
   .meaning {
     min-height: 2.5em;
@@ -195,18 +194,17 @@
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
   input {
-    width: 100%; text-align: center; font-size: 1rem; padding: 4px; border-radius: 6px;
-    border: 1px solid var(--line); background: var(--bg); color: var(--fg); outline: none;
+    /* The soil the kana stands in is where you type. */
+    order: 1; margin-top: auto; width: 100%; min-height: 40px; text-align: center; font: inherit; padding: 4px;
+    border: 0; background: var(--soil-now); color: var(--fg); outline: none;
   }
-  input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+  input:focus { box-shadow: inset 0 0 0 3px var(--accent); border-radius: 0 0 16px 16px; }
   .expected { min-height: 1.1em; font-size: 0.75rem; font-weight: 600; color: var(--bad); }
-  .correct { background: color-mix(in srgb, var(--ok) 12%, var(--card)); }
-  .correct input { color: var(--ok); border-color: var(--ok); }
-  .wrong { background: color-mix(in srgb, var(--bad) 12%, var(--card)); }
-  .wrong input { color: var(--bad); border-color: var(--bad); text-decoration: line-through; }
-  .retry input { border-color: var(--bad); }
-  .corrected { background: color-mix(in srgb, var(--warn) 14%, var(--card)); }
-  .corrected input { color: var(--warn); border-color: var(--warn); }
+  .correct { --soil-now: color-mix(in srgb, var(--ok) 38%, var(--card)); }
+  .wrong { --soil-now: color-mix(in srgb, var(--bad) 38%, var(--card)); }
+  .wrong input { text-decoration: line-through; }
+  .retry { --soil-now: color-mix(in srgb, var(--bad) 22%, var(--card)); }
+  .corrected { --soil-now: color-mix(in srgb, var(--warn) 38%, var(--card)); }
   .skipped { opacity: 0.75; }
   .skipped .expected { color: var(--muted); }
   .hint { color: var(--muted); font-size: 0.85rem; text-align: center; margin-top: 16px; }

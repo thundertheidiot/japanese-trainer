@@ -32,8 +32,7 @@
 
 <style>
   h2 { font-size: 1.05rem; margin: 28px 0 8px; }
-  .muted { color: var(--muted); }
-  ul { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  ul { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 20px; }
   li + li { border-top: 1px solid var(--line); }
   summary { cursor: pointer; padding: 11px 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
   .name { font-weight: 600; }

@@ -2,11 +2,18 @@
  * Colours: madoromi (~/Documents/src/madoromi).
  * Light = aki-hiru 秋昼, dark = haru-yoru 春夜. Names in comments are madoromi keys.
  */
+/* Zen Maru Gothic without its Japanese, which would otherwise win over the Japanese font you picked. */
+@font-face { font-family: 'Rounded Latin'; font-weight: 400; font-display: swap; src: url('./assets/fonts/zen-maru-gothic-latin-400.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Rounded Latin'; font-weight: 500; font-display: swap; src: url('./assets/fonts/zen-maru-gothic-latin-500.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Rounded Latin'; font-weight: 700; font-display: swap; src: url('./assets/fonts/zen-maru-gothic-latin-700.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
 :root {
   --bg: #f0e6dd;        /* hyoshi */
   --card: #f8f0e9;      /* kami */
-  --fg: #5d4c3c;        /* sumi */
-  --muted: #7d6b5a;     /* usuzumi0 (kasure2 is too faint for text on light paper) */
+  --fg: #4f4032;        /* sumi, darker so it reads on soil too */
+  --muted: #6d5c4c;     /* usuzumi0, darker for small text */
+  --soil: #cdb29b;
+  --soil-dark: #b99b82;
   --line: #dfcebf;      /* nijimi0 */
   --chip: #e6dcd3;      /* chitsu */
   --accent: #581ca7;    /* fuji */
@@ -15,11 +22,12 @@
   --katakana: #a1488d;  /* botan */
   --kanji: #008b57;     /* tokiwa */
   --mixed: #ff5635;     /* kaki */
-  --ok: #7e8418;        /* wakaba */
+  --ok: #666b10;        /* wakaba, darker for text */
   --bad: #a43b3b;       /* beni */
   --warn: #e3940b;      /* yamabuki */
-  --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-jp: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  --japanese: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic';
+  --font-ui: 'Rounded Latin', var(--japanese), system-ui, sans-serif;
+  --font-jp: var(--japanese), sans-serif;
   color-scheme: light;
 }
 
@@ -29,7 +37,9 @@
     --bg: #1c151f;        /* hyoshi */
     --card: #241c26;      /* kami */
     --fg: #e1d1e7;        /* sumi */
-    --muted: #9f93a4;     /* kasure2 */
+    --muted: #a99dae;     /* kasure2, lighter for small text */
+  --soil: #3d2f3c;
+  --soil-dark: #4d3c4a;
     --line: #392e3c;      /* nijimi0 */
     --chip: #2f2532;      /* between kami and nijimi0 */
     --accent: #ddb3ff;    /* fuji */
@@ -50,7 +60,9 @@
   --bg: #1c151f;        /* hyoshi */
   --card: #241c26;      /* kami */
   --fg: #e1d1e7;        /* sumi */
-  --muted: #9f93a4;     /* kasure2 */
+  --muted: #a99dae;     /* kasure2, lighter for small text */
+  --soil: #3d2f3c;
+  --soil-dark: #4d3c4a;
   --line: #392e3c;      /* nijimi0 */
   --chip: #2f2532;      /* between kami and nijimi0 */
   --accent: #ddb3ff;    /* fuji */
@@ -64,6 +76,11 @@
   --warn: #ffc849;      /* yamabuki */
   color-scheme: dark;
 }
+
+/* The Japanese font, picked under Settings. Browsers fetch them when they're used. */
+:root[data-font='textbook'] { --japanese: 'Klee One', 'Noto Sans JP'; }
+:root[data-font='print'] { --japanese: 'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Sans JP'; }
+:root[data-font='rounded'] { --japanese: 'Zen Maru Gothic', 'Noto Sans JP'; }
 
 /* Any element tagged with a script picks up that script's colour. */
 [data-script='hiragana'] { --script-color: var(--hiragana); }
@@ -80,24 +97,33 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
-  font: 16px/1.4 var(--font-ui);
+  font: 500 16px/1.5 var(--font-ui);
 }
 
+/* The page's side margin. `.bleed` reaches through it to the edges of the window. */
+main { --pad: max(clamp(14px, 4vw, 48px), calc((100vw - 1120px) / 2)); padding-inline: var(--pad); }
+.bleed { margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .jp { font-family: var(--font-jp); }
+.muted { color: var(--muted); }
+.sub { color: var(--muted); margin: 0 0 16px; max-width: 65ch; }
 
 .btn {
   background: var(--accent);
   color: var(--accent-fg);
   border: 0;
-  border-radius: 10px;
-  padding: 12px 22px;
+  border-radius: 16px;
+  padding: 12px 24px;
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
-.btn.small { padding: 7px 14px; }
-.btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
-.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn:hover:not(:disabled) { filter: brightness(1.1); }
+.btn.small { padding: 8px 16px; border-radius: 13px; }
+.btn.ghost { background: var(--chip); color: var(--fg); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .link {
   background: none;
@@ -105,6 +131,46 @@ body {
   color: var(--accent);
   cursor: pointer;
   font: inherit;
-  font-size: 0.85rem;
-  padding: 2px 4px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  padding: 4px;
 }
+.link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Choices: a set of filters, options or modes. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px;
+  border: 0; border-radius: 13px; background: var(--chip); color: var(--fg); font: inherit; cursor: pointer; user-select: none;
+}
+.chip:hover { background: var(--line); }
+/* Filters can all be on at once, so they only get an outline; the one mode that's chosen is filled. */
+.chip.on, .chip[aria-pressed='true'] { background: var(--card); box-shadow: inset 0 0 0 2px var(--accent); }
+.chip:has(input[type='radio']:checked) { background: var(--accent); color: var(--accent-fg); }
+.chip.disabled { opacity: 0.45; cursor: not-allowed; }
+.chip input { position: absolute; opacity: 0; pointer-events: none; }
+.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Labelled settings side by side. */
+.options { display: flex; flex-wrap: wrap; gap: 14px 24px; margin-bottom: 18px; }
+.options > div, .options > label { display: flex; flex-direction: column; gap: 5px; min-width: 0; max-width: 100%; }
+.label { font-size: 0.88rem; color: var(--muted); }
+select, .text-input {
+  font: inherit; min-height: 40px; max-width: 100%; padding: 6px 10px; border-radius: 12px; border: 0; background: var(--chip); color: var(--fg);
+}
+select:disabled { opacity: 0.5; }
+
+/* A question or a short form: wide lines and far-off buttons don't help either. */
+.narrow { width: 100%; max-width: 720px; margin-inline: auto; }
+
+/* About keys that phones don't have. */
+@media (max-width: 560px), (pointer: coarse) { .keys { display: none; } }
+
+/* Japanese in columns, read from top to bottom and right to left. */
+.vertical { writing-mode: vertical-rl; }
+.vertical button { writing-mode: inherit; }
+
+.error-box { padding: 12px 16px; margin-bottom: 16px; border-radius: 16px; background: color-mix(in srgb, var(--bad) 14%, var(--card)); }
+.error-box p { margin: 0 0 8px; }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }

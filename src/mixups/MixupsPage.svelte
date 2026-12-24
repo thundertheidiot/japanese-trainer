@@ -86,7 +86,7 @@
 </script>
 
 {#if duel}
-  <Duel a={duel.a} b={duel.b} onanswer={(e) => (answers = [...answers, { uid: '', ...e }])} onclose={close} />
+  <div class="narrow"><Duel a={duel.a} b={duel.b} onanswer={(e) => (answers = [...answers, { uid: '', ...e }])} onclose={close} /></div>
 {:else}
   {#if serverError}
     <p class="error" role="alert">{serverError} <button class="link" onclick={load}>Retry</button></p>
@@ -135,11 +135,10 @@
 {/if}
 
 <style>
-  .muted { color: var(--muted); }
   .small { font-size: 0.85rem; }
   .error { color: var(--bad); font-weight: 600; }
   .news { color: var(--ok); font-weight: 600; outline: none; }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .panel { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
   .panel p { margin: 0 0 6px; }
   .panel.map { padding: 6px; }
   .panel .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 8px; font-size: 0.85rem; }
@@ -151,9 +150,10 @@
   li { display: grid; }
   .pair {
     display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; width: 100%; padding: 10px 14px; text-align: left;
-    background: var(--card); color: var(--fg); border: 1px dashed var(--muted); border-radius: 12px; font: inherit; cursor: pointer;
+    background: var(--card); color: var(--fg); border: 1px dashed var(--muted); border-radius: 16px; font: inherit; cursor: pointer;
   }
-  .pair.real { border: 1px solid var(--line); border-left: 4px solid var(--bad); }
+  /* Guesses are only outlined. */
+  .pair.real { border: 1px solid transparent; }
   .pair:hover { border-color: var(--accent); }
   .words { display: grid; gap: 2px; overflow-wrap: anywhere; }
   .words .jp { font-size: 1.2rem; font-weight: 700; margin-right: 4px; }

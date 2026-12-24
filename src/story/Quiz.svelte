@@ -75,8 +75,7 @@
 {/if}
 
 <style>
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-  .muted { color: var(--muted); }
+  .card { background: var(--card); border-radius: 20px; padding: 16px; }
   .small { font-size: 0.85rem; }
   p { margin: 0 0 8px; }
   .ja { font-size: 1.4rem; line-height: 1.8; }
@@ -90,7 +89,7 @@
   .option:disabled { cursor: default; }
   .option.right { border-color: var(--ok); }
   .option.wrong { border-color: var(--bad); }
-  .result { padding-left: 12px; border-left: 4px solid var(--bad); margin-bottom: 14px; }
+  .result { padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--bad) 14%, var(--card)); margin-bottom: 14px; }
   .result strong { color: var(--bad); }
   .result.ok { border-color: var(--ok); }
   .result.ok strong { color: var(--ok); }

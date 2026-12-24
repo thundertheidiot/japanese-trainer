@@ -263,7 +263,7 @@
 
 {#if phase === 'setup'}
   <p class="muted">Hear the recordings on your Anki cards without seeing the text.</p>
-  <div class="panel">
+  <div class="options">
     <label><span class="label">Cards</span>
       <select bind:value={s.window}>{#each WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}</select>
     </label>
@@ -355,15 +355,11 @@
 {/if}
 
 <style>
-  .muted { color: var(--muted); }
   .small { font-size: 0.85rem; }
   .error { color: var(--bad); font-weight: 600; }
-  .panel, .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
-  .panel { display: flex; flex-wrap: wrap; gap: 14px 20px; }
-  .panel label { display: flex; flex-direction: column; gap: 6px; }
-  .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
   select, textarea {
-    font-size: inherit; line-height: inherit; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--fg);
+    font-size: inherit; line-height: inherit; width: 100%; padding: 8px 10px; border-radius: 12px; border: 0; background: var(--chip); color: var(--fg);
   }
   select, textarea:not(.jp) { font-family: inherit; }
   textarea { font-size: 1.1rem; margin-top: 16px; resize: vertical; }
@@ -372,7 +368,7 @@
   .play { flex: 1 1 8em; min-height: 76px; font-size: 1.2rem; }
   .play.playing { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 2px; }
   .warn { margin: 12px 0 0; }
-  .result { margin-top: 14px; padding-left: 12px; border-left: 4px solid var(--verdict, var(--line)); }
+  .result { margin-top: 14px; padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--verdict, var(--line)) 14%, var(--card)); }
   .result strong { color: var(--verdict, var(--fg)); }
   .result p { margin: 4px 0; }
   .result .said { font-size: 1.5rem; line-height: 2; }

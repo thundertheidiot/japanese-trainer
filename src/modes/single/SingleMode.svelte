@@ -4,6 +4,8 @@
   import LastWord from '../../components/LastWord.svelte'
   import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
+  import Scene from '../../garden/Scene.svelte'
+  import { stageById } from '../../garden/plants'
   import WordHint from '../../components/WordHint.svelte'
   import { answerLabel, isCorrect, normalize, spaceIsText } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
@@ -33,8 +35,6 @@
 
   /** Longest text the box has to fit: what was typed, or the expected answer. */
   const answerLen = $derived(current ? Math.max(input.length, current.answers[0].length) : 0)
-  /** Widen the card for long words/phrases so the prompt and answer stay readable. */
-  const long = $derived(!!current && ([...current.prompt].length > 8 || answerLen > 16))
 
   async function advance() {
     input = ''
@@ -80,7 +80,7 @@
   }
 </script>
 
-<div class="wrap" class:long>
+<div class="wrap">
   <div class="top">
     <button class="link" onclick={onquit}>← Quit</button>
     <span>{done} / {total}</span>
@@ -88,6 +88,7 @@
   <div class="progress"><div style:width="{(done / total) * 100}%"></div></div>
 
   {#if current}
+    <Scene stage={stageById(current.id)} name={current.prompt} thirsty={missed}>
     <div class="card" class:bad={missed} data-script={current.script}>
       <div class="tagline">
         {#if showScriptLabel}<ScriptTag script={current.script} />{/if}
@@ -106,41 +107,44 @@
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
+        enterkeyhint="go"
       />
-      <div class="feedback">{missed ? answerLabel(current) : ''}</div>
+      <div role="status">{#if missed}<p class="feedback">Correct: <strong>{answerLabel(current)}</strong></p>{/if}</div>
       {#if missed && normalize(input)}<div class="diff"><AnswerDiff item={current} typed={input} /></div>{/if}
       {#if missed && current.meaning}<div class="meaning">{current.meaning}</div>{/if}
+      <!-- Pressing it leaves the focus where it is, so a phone keeps its keyboard open. -->
+      <button class="btn small act" class:ghost={!missed && !input.trim()} onmousedown={(e) => e.preventDefault()} onclick={submit}>{missed ? 'Next' : input.trim() ? 'Check' : "I don't know"}</button>
     </div>
     {#if hasMeanings && !missed}<LastWord item={last} empty="The meaning shows up after your answer." />{/if}
+      {#snippet ground()}
+        <div class="score">
+          <span class="ok">✓ {tracker.firstTryCorrect}</span>
+          <span class="bad">✗ {tracker.misses}</span>
+        </div>
+        <p class="hint keys">Enter or Space to submit (in sentences Space types a space until the sentence is complete). After a miss, press it again to continue.</p>
+      {/snippet}
+    </Scene>
   {/if}
-
-  <div class="score">
-    <span class="ok">✓ {tracker.firstTryCorrect}</span>
-    <span class="bad">✗ {tracker.misses}</span>
-  </div>
-  <p class="hint">Enter or Space to submit (in sentences Space types a space until the sentence is complete). After a miss, press it again to continue.</p>
 </div>
 
 <style>
-  .wrap { max-width: 520px; margin: 0 auto; text-align: center; transition: max-width 0.15s; }
-  .wrap.long { max-width: 960px; }
+  .wrap { flex: 1; display: flex; flex-direction: column; text-align: center; }
   .top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 0.9rem; }
-  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 10px 0 24px; }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 10px 0 12px; }
   .progress > div { height: 100%; background: var(--accent); transition: width 0.15s; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 16px 24px; }
   .tagline { min-height: 1.2rem; }
-  .kana { line-height: 1.5; font-weight: 700; overflow-wrap: anywhere; }
+  .kana { line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
   .meaning { color: var(--muted); margin-top: 8px; }
   .answer {
-    max-width: 100%; margin-top: 18px; font-size: 1.6rem; text-align: center;
-    padding: 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--bg); color: var(--fg); outline: none;
+    max-width: 100%; margin-top: 18px; font-family: inherit; font-size: 1.6rem; text-align: center;
+    padding: 10px; border: 0; border-bottom: 3px solid var(--line); border-radius: 0; background: none; color: var(--fg); outline: none;
   }
   .answer:focus { border-color: var(--accent); }
   .card.bad .answer { border-color: var(--bad); color: var(--bad); }
-  .feedback { min-height: 1.6em; margin-top: 10px; font-weight: 600; color: var(--bad); }
+  .feedback { margin: 10px 0 0; }
+  .feedback strong { font-size: 1.5rem; }
+  .act { min-height: 44px; margin-top: 14px; }
   .diff { margin-top: 8px; }
-  .score { display: flex; justify-content: center; gap: 18px; margin-top: 14px; font-weight: 600; }
-  .ok { color: var(--ok); }
-  .bad { color: var(--bad); }
-  .hint { color: var(--muted); font-size: 0.85rem; margin-top: 16px; }
+  .score { display: flex; justify-content: center; gap: 22px; font-weight: 700; font-size: 1.1rem; }
+  .hint { font-size: 0.85rem; margin: 6px auto 0; max-width: 60ch; }
 </style>

@@ -33,7 +33,8 @@
   let row: HTMLElement
 
   function onkeydown(e: KeyboardEvent) {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+    const [on, back] = settings.vertical && settings.story.view === 'page' ? ['ArrowDown', 'ArrowUp'] : ['ArrowRight', 'ArrowLeft']
+    const step = e.key === on ? 1 : e.key === back ? -1 : 0
     if (e.key === 'Escape') onpick(null)
     if (!step) return
     e.preventDefault()
@@ -59,6 +60,7 @@
 <style>
   button { display: inline; font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 2px 1px; margin: 0; cursor: pointer; }
   button:hover, button[aria-expanded='true'] { background: var(--chip); }
-  .new { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 5px; }
+  /* On the left of a column, as furigana is on its right. */
+  .new { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 5px; text-underline-position: left; }
   .keep { white-space: nowrap; }
 </style>
