@@ -293,10 +293,12 @@ heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter 
   one. `grammar-words.ts` has the word lists it needs, such as which nouns are places (図書館で) or tools (バスで);
   add words there if uses go unnoticed.
 - `grammar-questions.ts`: makes questions from a line and its English. Every wrong option has to be wrong for that
-  English, so it skips a line when `grammar-english.ts` can't tell. `grammar-forms.ts` conjugates.
+  English, so it skips a line when `grammar-english.ts` can't tell. `grammar-forms.ts` conjugates. A point left without
+  a question gets a 'use' question ("what does this piece do?"), on a story line or else its syllabus example, so
+  every point can be learned. `grammar-labels.ts` picks the wrong labels.
 
-To add a point, put it in `GRAMMAR`, add a rule to `RULES`, a way to ask it to `BLANKS`, and sentences with and
-without it to `CASES` in `grammar.test.ts`, which runs the real tokenizer. Its progress is kept as `grammar:<id>`, so
+To add a point, put it in `GRAMMAR`, add a rule to `RULES`, a way to ask it to `BLANKS`, its id to a list in `SORTS`
+(and to `ALIKE`, beside points it could be confused with), and sentences with and without it to `CASES` in `grammar.test.ts`, which runs the real tokenizer. Its progress is kept as `grammar:<id>`, so
 don't rename ids.
 
 ## Regenerating the dictionary
