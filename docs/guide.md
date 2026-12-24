@@ -221,7 +221,7 @@ src/
   sources/              What to quiz on; each source has a setup screen that emits QuizItems
     registry.ts         SOURCES (shown under Practice)
     kana/               Kana chart rows
-    vocab/              Words/phrases: filters (kana, JLPT, frequency, length), smart picking
+    vocab/              Words/phrases: filters (kana, JLPT, frequency, length, known kanji), smart picking
     anki/               Words + example sentences from your Anki cards via AnkiConnect
   modes/                How to quiz; a mode can limit itself to some sources (`sources`)
     registry.ts         MODES
@@ -271,6 +271,13 @@ origin (e.g. `http://localhost:5173`). Pick a deck and which cards (studied, rec
 the fields holding the word, reading/furigana, meaning and example sentence are guessed from their
 names per note type and can be changed under **Fields**. Words with neither furigana nor a reading
 field get their reading from the built-in dictionary.
+
+### Kanji I know
+
+**Kanji I know** at the top of the Vocabulary tab draws random words and sentences from the built-in data that use only kana and
+the kanji on your studied Anki cards, without furigana (`src/sources/vocab/known.ts`). Any card that isn't new counts as studied,
+and only its word does, not its example sentence. Words that are on a card themselves are left out unless you switch that off.
+It has filters of its own, so the ones for All words stay as they are.
 
 ### XP, streaks and the garden
 

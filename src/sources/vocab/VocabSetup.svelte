@@ -7,19 +7,22 @@
   import { history, resetHistory } from '../../lib/history.svelte'
   import { toggleKeys } from '../../lib/quiz/selection'
   import type { QuizItem } from '../../lib/quiz/types'
-  import { syncHistory } from '../../lib/server.svelte'
+  import { ankiUrl, syncHistory } from '../../lib/server.svelte'
   import { currentModeId, settings } from '../../lib/settings.svelte'
   import { getMode } from '../../modes/registry'
   import type { SourceSetupProps } from '../types'
+  import { findWords } from '../anki/words'
   import Filters from '../Filters.svelte'
   import Round from '../Round.svelte'
   import { filterVocab } from './filter'
   import { sharedSpellings, toQuizItem } from './items'
+  import { filterKnown, knownFrom, type Known } from './known'
   import { loadSentences, loadVocab } from './load'
 
   let { onstart }: SourceSetupProps = $props()
 
-  const v = settings.vocab
+  const knownOnly = $derived(settings.vocabFrom === 'known')
+  const v = $derived(knownOnly ? settings.knownKanji : settings.vocab)
   const mode = $derived(getMode(currentModeId(), 'vocab'))
   let words = $state<VocabEntry[] | null>(null)
   let sentences = $state<VocabEntry[] | null>(null)
@@ -29,7 +32,25 @@
   $effect(() => {
     if (v.kinds.sentence && !sentences) loadSentences().then((s) => (sentences = s), (err) => (loadError = String(err)))
   })
-  const entries = $derived(words && (!v.kinds.sentence || sentences) ? [...words, ...(sentences ?? [])] : null)
+
+  /** Kanji and words on the studied cards; only looked up when they're needed. */
+  let known = $state.raw<Known | null>(null)
+  let ankiError = $state('')
+  async function loadKnown() {
+    ankiError = ''
+    try {
+      known = knownFrom(await findWords(await ankiUrl(), '-is:new'))
+    } catch (e) {
+      ankiError = String(e instanceof Error ? e.message : e)
+    }
+  }
+  $effect(() => {
+    if (knownOnly && !known) void loadKnown()
+  })
+
+  const all = $derived(words && (!v.kinds.sentence || sentences) ? [...words, ...(sentences ?? [])] : null)
+
+  const entries = $derived(!knownOnly ? all : all && known ? filterKnown(all, known, settings.knownKanji.skipCards) : null)
 
   const selection = $derived(new Set(v.selection))
   const matching = $derived(entries ? filterVocab(entries, v).filter((e) => e.kind !== 'sentence' || !mode.noSentences) : [])
@@ -58,7 +79,7 @@
     if (!entries || resetting) return
     // What was confirmed, whatever the filters say by the time the server has answered.
     const ids = matching.map((e) => e.id)
-    const scope = matching.length < entries.length ? `the ${matching.length.toLocaleString()} matching words` : 'all words'
+    const scope = knownOnly || matching.length < entries.length ? `the ${matching.length.toLocaleString()} matching words` : 'all words'
     if (!confirm(`Forget your progress on ${scope}, in every skill? This can't be undone.`)) return
     // Other devices may have added progress on more words.
     resetting = true
@@ -70,12 +91,25 @@
 
   function start(picked: VocabEntry[]) {
     const shared = sharedSpellings(words ?? [])
-    const items = picked.map((e) => toQuizItem(e, { showFurigana: v.showFurigana, shared })).filter((i): i is QuizItem => !!i)
+    const items = picked.map((e) => toQuizItem(e, { showFurigana: !knownOnly && v.showFurigana, shared })).filter((i): i is QuizItem => !!i)
     onstart(items)
   }
 </script>
 
 <ModePicker />
+
+<div class="from">
+  <div class="chips" role="radiogroup" aria-label="Words to draw from">
+    <label class="chip"><input type="radio" name="from" value="all" bind:group={settings.vocabFrom} />All words</label>
+    <label class="chip"><input type="radio" name="from" value="known" bind:group={settings.vocabFrom} />Kanji I know</label>
+  </div>
+  {#if knownOnly}
+    <p class="muted">
+      Words and sentences written in kana and the kanji on your studied Anki cards, without furigana.
+      {#if known}{known.kanji.size.toLocaleString()} kanji so far.{/if}
+    </p>
+  {/if}
+</div>
 
 <Filters>
 <div class="options">
@@ -89,6 +123,16 @@
       {/each}
     </div>
   </div>
+  {#if knownOnly}
+  <div>
+    <span class="label">Anki</span>
+    <div class="chips">
+      <label class="chip" class:on={settings.knownKanji.skipCards} title="Only words you have no studied card for">
+        <input type="checkbox" bind:checked={settings.knownKanji.skipCards} />Skip words on my cards
+      </label>
+    </div>
+  </div>
+  {:else}
   <div>
     <span class="label">Kanji</span>
     <div class="chips">
@@ -98,6 +142,7 @@
       </label>
     </div>
   </div>
+  {/if}
   <div>
     <span class="label">Extras</span>
     <div class="chips">
@@ -161,7 +206,13 @@
 </Filters>
 
 {#if loadError}<p class="error-box" role="alert">Couldn't load the dictionary: {loadError}</p>
-{:else if !entries}<p class="muted" role="status">Loading the dictionary…</p>
+{:else if knownOnly && ankiError}
+  <div class="error-box" role="alert">
+    <p>Couldn't look up your cards: {ankiError}</p>
+    <button class="btn small" onclick={loadKnown}>Retry</button>
+  </div>
+{:else if !all}<p class="muted" role="status">Loading the dictionary…</p>
+{:else if !entries}<p class="muted" role="status">Looking up your cards…</p>
 {:else if !matching.length}<p class="muted">Nothing matches yet. {v.kanaFilter ? 'Select more kana rows or loosen' : 'Loosen'} the filters.</p>{/if}
 {#if mode.noSentences && v.kinds.sentence}<p class="muted">{mode.name} leaves sentences out.</p>{/if}
 {#if !settings.trackProgress}<p class="muted">Progress tracking is off: words are drawn at random and your history stays as it is.</p>{/if}
@@ -178,6 +229,8 @@
 </p>
 
 <style>
+  .from { margin-bottom: 18px; }
+  .from p { margin: 8px 0 0; }
   h3 { margin: 6px 0 10px; font-size: 1.1rem; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
   @media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
