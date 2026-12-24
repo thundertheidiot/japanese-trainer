@@ -35,9 +35,9 @@ export const cleanTone = (t: Partial<VoiceTone>): VoiceTone => ({
   speed: inRange('speed', t.speed), pitch: inRange('pitch', t.pitch), intonation: inRange('intonation', t.intonation), pause: inRange('pause', t.pause),
 })
 
-/** Settings with anything unusable replaced by the default; `exists` tells which styles the engine has. */
-export function cleanVoices(raw: Partial<VoiceSettings> | null, exists: (style: number) => boolean): VoiceSettings {
-  const style = (v: unknown, other: number) => (typeof v === 'number' && exists(v) ? v : other)
+/** Settings with anything unusable replaced by the default; `exists` tells which styles the engine has, `any` is one of them. */
+export function cleanVoices(raw: Partial<VoiceSettings> | null, exists: (style: number) => boolean, any = DEFAULT_VOICES.main): VoiceSettings {
+  const style = (v: unknown, other: number) => (typeof v === 'number' && exists(v) ? v : exists(other) ? other : any)
   const cast = Object.entries(raw?.cast && typeof raw.cast === 'object' ? raw.cast : {}).filter(([name, v]) => name.length <= 20 && typeof v === 'number' && exists(v))
   return {
     main: style(raw?.main, DEFAULT_VOICES.main), narrator: style(raw?.narrator, DEFAULT_VOICES.narrator),

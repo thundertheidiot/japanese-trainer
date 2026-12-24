@@ -26,6 +26,8 @@
     /** What counts for the schedule. */
     right: boolean
     feedback?: string
+    /** Written down as heard, not translated. */
+    dictated: boolean
     /** Graded without an AI, which may be too strict. */
     local?: boolean
   }
@@ -59,7 +61,7 @@
   const shown = $derived(judging || !!outcome)
   const itemOf = (c: Clip) => toQuizItem(c.entry, { showFurigana: true })!
   /** What was typed is romaji in one, English in the other. */
-  const modeId = () => (asked.answer === 'heard' ? 'dictation' : 'listen')
+  const modeId = (o?: Outcome) => (o?.dictated ?? asked.answer === 'heard' ? 'dictation' : 'listen')
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
   async function start() {
@@ -135,7 +137,7 @@
   function record(o: Outcome) {
     if (!settings.trackProgress) return
     const { text, reading, meaning } = o.clip.entry
-    recordAnswer({ id: listenId(o.clip), prompt: text, reading, meaning }, o.right, { mode: modeId(), wrong: !o.right && o.typed ? [o.typed] : [] })
+    recordAnswer({ id: listenId(o.clip), prompt: text, reading, meaning }, o.right, { mode: modeId(o), wrong: !o.right && o.typed ? [o.typed] : [] })
   }
 
   /** Counts the answer. Waits until you move on, because you may say you were right after all. */
@@ -163,7 +165,7 @@
       })
       // "Almost" is good enough if the card's own word was understood.
       const right = r.verdict === 'correct' || (r.verdict === 'close' && !r.missedIds.length)
-      const o = { clip: current, typed, verdict: r.verdict, right, feedback: r.feedback }
+      const o = { clip: current, typed, verdict: r.verdict, right, feedback: r.feedback, dictated: false }
       if (mine === round) outcome = o
       else {
         record(o)
@@ -179,11 +181,11 @@
   }
 
   function grade(typed: string, right: boolean) {
-    outcome = { clip, typed, verdict: right ? 'correct' : 'wrong', right, local: true }
+    outcome = { clip, typed, verdict: right ? 'correct' : 'wrong', right, local: true, dictated: asked.answer === 'heard' }
   }
 
   function judge(right: boolean) {
-    outcome = { clip, typed: answer.trim(), verdict: right ? 'correct' : 'wrong', right }
+    outcome = { clip, typed: answer.trim(), verdict: right ? 'correct' : 'wrong', right, dictated: asked.answer === 'heard' }
     next()
   }
 

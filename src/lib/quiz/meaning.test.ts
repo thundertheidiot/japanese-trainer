@@ -46,6 +46,11 @@ describe('dictionary glosses', () => {
     expect(gradeMeaning(all, 'north, east, south and west')).toBe('right')
     expect(gradeMeaning(all, 'all directions')).toBe('right')
   })
+  it('leaves out remarks that were cut off, and half an "and/or"', () => {
+    expect(gradeMeaning('twelve signs (the rat, the ox, the tiger…', 'the tiger')).toBe('wrong')
+    expect(gradeMeaning('pancake with meat and/or fish', 'or fish')).toBe('wrong')
+    expect(gradeMeaning('he/she', 'she')).toBe('right')
+  })
   it('keeps every kind of not', () => {
     for (const [m, a] of [['(cannot) possibly; (not) by any means', 'possibly'], ['(not) anything; (nothing) at all', 'at all']]) expect(gradeMeaning(m, a)).toBe('wrong')
     expect(gradeMeaning('(cannot) possibly', 'cannot possibly')).toBe('right')

@@ -206,7 +206,7 @@ describe('what was heard', () => {
 })
 
 it('has no duels between two ways to say the same', () => {
-  for (const [x, y] of [['to hear', 'hear'], ['city', 'a city'], ['not very', '(not) very']]) {
+  for (const [x, y] of [['to hear', 'hear'], ['city', 'a city'], ['not very', '(not) very'], ['to take the train', 'take a train'], ['cannot possibly', '(cannot) possibly']]) {
     const [a, b] = make(['町', 'まち', x], ['市', 'し', y])
     expect(playable(a, b), `${x} / ${y}`).toBe(false)
   }

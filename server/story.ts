@@ -8,7 +8,7 @@ import type { StoryEpisode, StoryLine, StoryPerson, StoryRequest, StoryState, St
 
 const MAX_WORDS = 2000
 const MAX_UPCOMING = 10
-const MAX_LINES = 16
+const MAX_LINES = 26
 const MAX_CAST = 8
 const MAX_REWRITES = 2
 /** Episodes whose summaries the AI gets to see. */
@@ -113,7 +113,7 @@ ${cast.map((p) => `- ${p.name}: ${p.about}`).join('\n')}
 ${last ? `\nEarlier episodes, oldest first:\n${past.toReversed().map((e) => `${e.number}. ${e.title}: ${e.summary}`).join('\n')}\n\nHow the last one ended:\n${last.lines.slice(-3).map((l) => `${l.speaker || '(narrator)'}: ${l.ja}`).join('\n')}\n` : ''}
 ${rules}
 
-Write 8 to 12 lines, a mix of narration and dialogue. You may bring in one new person if the story needs one. Names are always in katakana.
+Write 16 to 22 lines. They are shown as one block of text, so they have to read as one: narration that carries the story, with dialogue in between. You may bring in one new person if the story needs one. Names are always in katakana.
 
 Reply as {"title": "short English title", "lines": [{"speaker": "name from the cast, or empty for the narrator", "ja": "...", "en": "literal English translation that keeps the tense and the grammar, as one sentence"}], "summary": "two or three English sentences on what happened and what is still open, for whoever writes the next episode", "cast": [{"name": "only someone new", "about": "a few English words"}]}`,
   )

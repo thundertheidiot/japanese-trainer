@@ -5,6 +5,7 @@
   import Login from './components/Login.svelte'
   import Results from './components/Results.svelte'
   import ThemeToggle from './components/ThemeToggle.svelte'
+  import { hush } from './lib/speech.svelte'
   import { credits, loadVoice } from './voice/voice.svelte'
   import VoicePicker from './voice/VoicePicker.svelte'
   import { recordRun } from './lib/history.svelte'
@@ -46,6 +47,7 @@
   const options = $derived(resolveOptions(mode, settings.modeOptions[mode.id]))
 
   function openTab(id: string) {
+    hush()
     step = null
     sentences = null
     autostart = false
@@ -98,6 +100,7 @@
   }
 
   function toSetup() {
+    hush()
     step = null
     phase = 'setup'
   }
@@ -111,6 +114,9 @@
   })
   void syncHistory()
 </script>
+
+<!-- Voices may have been changed on another device meanwhile. -->
+<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && void loadVoice(true)} />
 
 <main>
   {#if !ready}
@@ -143,7 +149,8 @@
     {:else if settings.sourceId === 'listen'}
       <ListenPage {autostart} onfinish={finishStep} />
     {:else if settings.sourceId === 'story'}
-      <StoryPage {autostart} onfinish={finishStep} />
+      <!-- May come late, when another step is under way already. -->
+      <StoryPage {autostart} onfinish={() => markDone('story')} />
     {:else if settings.sourceId === 'mixups'}
       <MixupsPage />
     {:else}

@@ -223,7 +223,9 @@ export function splitLine(ja: string, tokens: RawToken[], studied: Lexicon, upco
       const start = run.slice(0, -1).map((t) => t.text).join('')
       for (const base of [start + run.at(-1)!.base, start + run.at(-1)!.text]) {
         // A short kana run is more likely two words: と+し isn't 年.
-        const cards = KANA.test(base) && base.length < 4 ? [] : lexicon.find(base)
+        // 一日 with furigana is いちにち or ついたち, whichever card there is.
+        const spelled = given.find((r) => r.from === starts[i] && r.to === starts[to])?.reading
+        const cards = KANA.test(base) && base.length < 4 ? [] : lexicon.find(base, hiragana(spelled ?? ''), !!spelled)
         if (cards.length) return { kind: 'known', base, reading: cards[0].reading, cards: cards.map((c) => c.id), from: i, to }
       }
     }

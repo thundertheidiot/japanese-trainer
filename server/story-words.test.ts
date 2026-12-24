@@ -119,3 +119,11 @@ it('goes by the reading when two words are written alike', async () => {
   expect(kind('この方[かた]は先生[せんせい]です。', [hou], [])).toEqual(['new'])
   expect(kind('この方[かた]は先生[せんせい]です。', [hou, kata], [])).toEqual(['known', kata.id])
 })
+
+it('goes by the reading for words of several pieces, too', async () => {
+  const [line, word] = await tokenize(['一日です。', '一日'])
+  const [day, first] = [card('一日', 'いちにち'), card('一日', 'ついたち')]
+  const cards = (ja: string) => splitLine(ja, line, new Lexicon([day], [word]), new Lexicon([first], [word]), new Set())[0]
+  expect(cards('一日[ついたち]です。')).toMatchObject({ kind: 'new', cards: [first.id] })
+  expect(cards('一日[いちにち]です。')).toMatchObject({ kind: 'known', cards: [day.id] })
+})

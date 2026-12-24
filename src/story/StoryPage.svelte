@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import type { StoryEpisode, StoryState } from '../../server/types'
+  import { studyDay } from '../../server/schedule'
+  import { loadVoice } from '../voice/voice.svelte'
   import { server, serverReady, story, syncHistory } from '../lib/server.svelte'
   import Episode from './Episode.svelte'
   import GrammarList from './GrammarList.svelte'
@@ -52,6 +54,8 @@
     if (gone) return
     if (info?.error) throw new Error(info.error)
     if (hasToday) shown = await story.episode(info!.today)
+    // Somebody new may have joined, and wants a voice.
+    void loadVoice(true)
   }
 
   const load = (write: boolean): Promise<void> =>
@@ -84,9 +88,10 @@
     try {
       info = await story.state()
     } catch {
-      // Offline: go by what was known on opening.
+      // Offline: go by this device's clock.
+      return void (day === studyDay() && onfinish?.())
     }
-    if (day === info?.today) onfinish?.()
+    if (day === info.today) onfinish?.()
   }
 
   /** Left open overnight, there may be a new day to write for. */
