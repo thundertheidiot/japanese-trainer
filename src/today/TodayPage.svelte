@@ -1,20 +1,3 @@
-<script lang="ts" module>
-  import { persisted } from '../lib/persisted.svelte'
-  import type { SessionStep } from './session'
-  import { studyDay } from './today'
-
-  export type Step = SessionStep | 'production' | 'story'
-  const progress = persisted<{ day: string; done: Step[] }>('japanese:today:v1', { day: '', done: [] })
-
-  export const doneToday = (step: Step): boolean => progress.day === studyDay() && progress.done.includes(step)
-
-  export function markDone(step: Step) {
-    const day = studyDay()
-    if (progress.day !== day) Object.assign(progress, { day, done: [] })
-    if (!progress.done.includes(step)) progress.done.push(step)
-  }
-</script>
-
 <script lang="ts">
   import { countCards, requestPermission, syncAnki, type SyncStatus } from '../lib/anki'
   import { chooseGrammar, grammarItemId } from '../../server/grammar'
@@ -31,11 +14,13 @@
   import { history, statusOf } from '../lib/history.svelte'
   import PointCard from '../story/PointCard.svelte'
   import { ankiUrl, review, server, syncHistory } from '../lib/server.svelte'
+  import { begunToday, doneToday, syncDone, type Step } from './done.svelte'
+  import type { Pair } from '../mixups/pairs'
   import { minutesFor, planSession, stepName, type Planned } from './session'
-  import { buildDrill, type Drill } from './today'
+  import { buildDrill, findDuel, studyDay, type Drill } from './today'
 
   let { onreview, ondrill, onsentences, onopen, ontab, onprogress, onsession }: {
-    onsession: (plan: Planned[], drill: Drill) => void
+    onsession: (plan: Planned[], drill: Drill, pair: Pair | null) => void
     ontab: (id: string) => void; onprogress: () => void
     onreview: () => void; ondrill: (items: QuizItem[], what: 'drill' | 'readings' | 'production') => void; onsentences: (grammar?: string) => void; onopen: (tab: 'listen' | 'story') => void
   } = $props()
@@ -54,6 +39,8 @@
   let ankiThere = $state(false)
   /** Recordings there are to listen to, picked like the Listening tab does. */
   let clips = $state(0)
+  /** Two words you mix up. */
+  let pair = $state.raw<Pair | null>(null)
   /** Words on the cards due in Anki, or once those are done, on today's. */
   let cards = $state.raw<Planted[]>([])
 
@@ -69,7 +56,7 @@
 
   /** New cards count too when the deck can be done here; `is:due` leaves them out. */
   const allReviewed = $derived(due === 0 && (!deck || deck.counts.new + deck.counts.learning + deck.counts.review === 0))
-  const isDone = (s: Step) => progress.day === day && progress.done.includes(s)
+  const isDone = (s: Step) => doneToday(s, day)
 
   async function load() {
     loading = true
@@ -77,6 +64,7 @@
     day = studyDay()
     await syncHistory()
     void refreshProgress()
+    const done = syncDone()
     let url: string | null = await ankiUrl()
     try {
       await requestPermission(url)
@@ -95,10 +83,11 @@
     clips = url ? await countClips(url).catch(() => 0) : 0
     if (url) void showCards(url)
     try {
-      drill = await buildDrill(url)
+      ;[drill, pair] = await Promise.all([buildDrill(url), findDuel().catch(() => null)])
     } catch (e) {
       ankiError ||= e instanceof Error ? e.message : String(e)
     }
+    await done
     loading = false
   }
   load()
@@ -139,12 +128,12 @@
   })
   const plan = $derived(planSession({
     review: deck ? deck.counts.new + deck.counts.learning + deck.counts.review : 0,
-    drill: drill?.meaning.length ?? 0, readings: drill?.reading.length ?? 0,
+    drill: drill?.meaning.length ?? 0, duel: pair ? 1 : 0, readings: drill?.reading.length ?? 0, production: drill?.production.length ?? 0,
     listen: clips,
     // As many as you like are written.
     sentences: ankiThere && server.ai ? Infinity : 0,
   }, isDone))
-  const begun = $derived(progress.day === day && progress.done.some((s) => s !== 'story'))
+  const begun = $derived(begunToday(day))
 
   /** Points of the story's grammar that are due. */
   const grammar = $derived(chooseGrammar(history).practise.filter((g) => statusOf(grammarItemId(g.id)) === 'due'))
@@ -185,7 +174,7 @@
         {:else}Done for today. Everything below is there if you want more.{/if}
       </p>
     </div>
-    {#if loading || plan.length}<button class="btn" disabled={loading || !drill} onclick={() => onsession(plan, drill!)}>{begun ? 'Continue today' : 'Start today'}</button>{/if}
+    {#if loading || plan.length}<button class="btn" disabled={loading || !drill} onclick={() => onsession(plan, drill!, pair)}>{begun ? 'Continue today' : 'Start today'}</button>{/if}
   </section>
 {/if}
 
@@ -209,7 +198,7 @@
   {/if}
   {#if drill?.production.length}
     <Bed
-      title="From English" text="{drill.production.length} to come up with again" done={isDone('production')} items={planted(drill.production, isDone('production'))}
+      title="From English" text={drill.again ? `${drill.again} due` : 'New ones, whose meaning you know'} done={isDone('production')} items={planted(drill.production, isDone('production'))}
       action={isDone('production') ? 'Again' : 'Recall the Japanese'} onclick={() => ondrill(drill!.production, 'production')}
     />
   {/if}

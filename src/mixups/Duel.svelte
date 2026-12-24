@@ -12,14 +12,16 @@
   import SentenceText from './SentenceText.svelte'
   import { isKana, type Word } from './words'
 
-  let { a, b, back = 'Back to the map', onanswer, onclose }: {
+  let { a, b, back = 'Back to the map', onanswer, onclose, onfinish }: {
     a: Word
     b: Word
     /** Where closing it leads. */
     back?: string
     /** Called with each answer that was recorded. */
-    onanswer: (e: Omit<StudyEvent, 'uid'>) => void
+    onanswer?: (e: Omit<StudyEvent, 'uid'>) => void
     onclose: () => void
+    /** Called after the last question, when something else leads on from here. */
+    onfinish?: () => void
   } = $props()
 
   /** Long enough to see that it was right. */
@@ -53,7 +55,7 @@
       const id = skillId(target.id, kana ? 'reading' : 'meaning')
       const answer = { at: Date.now(), mode: 'duel', wrong: correct ? [] : [optionText(kind, w)], against: other.id }
       recordAnswer({ ...target, id }, correct, { ...answer, now: answer.at })
-      onanswer({ ...answer, itemId: id, prompt: target.prompt, reading: target.reading, meaning: target.meaning, correct })
+      onanswer?.({ ...answer, itemId: id, prompt: target.prompt, reading: target.reading, meaning: target.meaning, correct })
     }
     speakItem(target)
     if (correct) timer = setTimeout(next, PAUSE)
@@ -63,7 +65,9 @@
     clearTimeout(timer)
     picked = null
     index++
-    if (index < questions.length || !settings.trackProgress) return
+    if (index < questions.length) return
+    onfinish?.()
+    if (!settings.trackProgress) return
     const now = Date.now()
     queueRound({ at: now, mode: 'duel', source: 'mixups', items: questions.length, correct: score, seconds: Math.round((now - startedAt) / 100) / 10 })
     void syncHistory()
@@ -108,11 +112,11 @@
 {/snippet}
 
 {#if done}
-  <h2 tabindex="-1" use:focus>{score} of {questions.length} right</h2>
+  <h2 tabindex="-1" {@attach (el) => { if (!onfinish) focus(el) }}>{score} of {questions.length} right</h2>
   <div class="both">{@render card(a)}{@render card(b)}</div>
   <div class="actions">
-    <button class="btn" onclick={again}>Again</button>
-    <button class="btn ghost" onclick={close}>{back}</button>
+    <button class="btn" class:ghost={!!onfinish} onclick={again}>Again</button>
+    {#if !onfinish}<button class="btn ghost" onclick={close}>{back}</button>{/if}
   </div>
 {:else}
   <div class="top">

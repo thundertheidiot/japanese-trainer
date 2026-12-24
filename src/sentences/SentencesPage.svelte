@@ -13,8 +13,8 @@
   import { parseAnkiFurigana } from '../sources/anki/notes'
   import { findWords, WINDOWS } from '../sources/anki/words'
 
-  /** `autostart` skips the setup screen (used from Today); `grammar` presets the grammar point, and `count` goes before the number set there. */
-  let { grammar = '', autostart = false, count = 0, onfinish }: { grammar?: string; autostart?: boolean; count?: number; onfinish?: () => void } = $props()
+  /** `autostart` skips the setup screen (used from Today); `grammar` presets the grammar point, and `count` goes before the number set there. With `both`, every other one is translated into Japanese. */
+  let { grammar = '', autostart = false, count = 0, both = false, onfinish }: { grammar?: string; autostart?: boolean; count?: number; both?: boolean; onfinish?: () => void } = $props()
 
   /** Enough for variety without swamping the prompt. */
   const MAX_WORDS = 40
@@ -36,6 +36,7 @@
   let round = 0
 
   const current = $derived(sentences[index])
+  const direction = $derived<Direction>(both ? (index % 2 ? 'en-ja' : 'ja-en') : s.direction)
   const japanese = $derived(current ? parseAnkiFurigana(current.ja) : null)
   const used = $derived(words.filter((w) => current?.wordIds.includes(w.id)))
 
@@ -74,12 +75,12 @@
     const sentence = $state.snapshot(current)
     const words = used
     // What was asked, even if the choice changes in another tab meanwhile.
-    const { direction } = s
+    const asked = direction
     try {
-      const r = await checkAnswer({ sentence, words, direction, answer: answer.trim(), grammar: topic.trim() || undefined })
+      const r = await checkAnswer({ sentence, words, direction: asked, answer: answer.trim(), grammar: topic.trim() || undefined })
       if (settings.trackProgress) {
         for (const w of words)
-          recordAnswer({ id: skillId(w.id, direction === 'ja-en' ? 'meaning' : 'production'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !r.missedIds.includes(w.id), { mode: 'sentences' })
+          recordAnswer({ id: skillId(w.id, asked === 'ja-en' ? 'meaning' : 'production'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !r.missedIds.includes(w.id), { mode: 'sentences' })
         void syncHistory()
       }
       if (mine !== round) return
@@ -150,9 +151,9 @@
     <label><span class="label">Words from</span>
       <select bind:value={s.window}>{#each WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}</select>
     </label>
-    <label><span class="label">Direction</span>
+    {#if !both}<label><span class="label">Direction</span>
       <select bind:value={s.direction}>{#each DIRECTIONS as d (d.id)}<option value={d.id}>{d.label}</option>{/each}</select>
-    </label>
+    </label>{/if}
     {#if !count}<label><span class="label">Sentences</span>
       <select bind:value={s.count}>{#each [3, 5, 10] as n (n)}<option value={n}>{n}</option>{/each}</select>
     </label>{/if}
@@ -169,7 +170,7 @@
     <button class="link" onclick={quit}>Quit</button>
   </div>
   <div class="card">
-    {#if s.direction === 'ja-en'}
+    {#if direction === 'ja-en'}
       <p class="sentence" class:vertical={settings.vertical}><Prompt item={asItem(japanese, s.furigana || !!result)} /></p>
       <label class="muted small"><input type="checkbox" bind:checked={s.furigana} /> Furigana</label>
     {:else}
@@ -177,12 +178,12 @@
     {/if}
     {#key index}
       <textarea rows="2" bind:value={answer} {onkeydown} readonly={!!result} use:focus
-        aria-label="Your translation" placeholder={s.direction === 'ja-en' ? 'In English…' : 'In Japanese (rōmaji is fine)…'}></textarea>
+        aria-label="Your translation" placeholder={direction === 'ja-en' ? 'In English…' : 'In Japanese (rōmaji is fine)…'}></textarea>
     {/key}
     {#if result}
       <div class="result" data-verdict={result.verdict} role="status">
         <strong>{VERDICT[result.verdict]}</strong>
-        {#if s.direction === 'ja-en'}<p>{current.en}</p>{:else}<p class="answer"><Prompt item={asItem(japanese, true)} /></p>{/if}
+        {#if direction === 'ja-en'}<p>{current.en}</p>{:else}<p class="answer"><Prompt item={asItem(japanese, true)} /></p>{/if}
         {#if result.feedback}<p>{result.feedback}</p>{/if}
         <ul>
           {#each used as w (w.id)}

@@ -382,6 +382,12 @@ export interface ProgressState {
   garden: Plant[]
 }
 
+/** Steps of the day finished on a study day, by any device. */
+export interface DayDone {
+  day: string
+  done: string[]
+}
+
 /** A word or kana in a pair the learner made, with enough to show it when its card or the dictionary isn't there. */
 export interface PairWord {
   id: string

@@ -7,7 +7,7 @@ Japanese study drills: hiragana / katakana recognition, plus vocabulary and sent
 text-to-speech. Svelte 5 + TypeScript + Vite.
 
 It has three pages. **Garden** is the day's work: your Anki reviews, which you can do right here, a drill of the meanings of words you failed,
-listening, the story, a few AI-written sentences using your recent words, and the story's grammar that is due. **Start today** goes through reviews, trouble words, recordings and sentences in one go. **Practice** has everything you choose
+listening, the story, a few AI-written sentences using your recent words, and the story's grammar that is due. **Start today** goes through reviews, trouble words, a duel, recordings, sentences and more in one go. **Practice** has everything you choose
 yourself: kana, vocabulary, your Anki cards, sentences, listening and mix-ups. **Read** is the daily story. Everything you answer goes into one learner profile on
 the server, shared by all your devices and readable by any AI you study with.
 
@@ -270,7 +270,7 @@ server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         albedo.ts (client for albedo's daemon), tutor.ts (chats about episodes),
                         mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers and your own pairs for the Mix-ups tab), pairs.ts (changes to those, shared),
-                        audio.ts (recordings for Listen), voice.ts + voice-cast.ts (VOICEVOX), progress.ts (XP, garden),
+                        today.ts (what was finished today), audio.ts (recordings for Listen), voice.ts + voice-cast.ts (VOICEVOX), progress.ts (XP, garden),
                         types.ts (shared),
                         grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
 offline/                Service worker that keeps the app on the device, and the Vite plugin that builds it
@@ -355,8 +355,8 @@ with a suffix (`anki:1#meaning`, `anki:1#listening`, `anki:1#production`; `skill
   `src/modes/type/slips.ts`.
 - **Trouble words** on the Garden page asks for the meaning of words you failed in Anki, plus meanings you missed here. Up to five words
   that keep failing come first, every day: cards failed on three days or five times in the last 30 days, until you've had three days with them without a
-  miss (`stuckCards` in `server/learner.ts`; it needs the server, which has Anki's log). What you misread here, and Japanese you couldn't come up with, get
-  drills of their own below that.
+  miss (`stuckCards` in `server/learner.ts`; it needs the server, which has Anki's log). What you misread here, and words to recall
+  from English, get drills of their own below that.
 
 ### Mistakes
 
@@ -372,9 +372,13 @@ answered instead, your other words with the same kanji, and sentences: the card'
 
 ### Today's session
 
-**Start today** in the Garden leads through up to 20 reviews, 10 trouble words, 5 readings, 3 recordings and 2 sentences, about a quarter of an hour. The numbers are in
-`src/today/session.ts`. It leaves out what isn't there or was done today, and any step can be skipped. After the reviews the drills are picked again, with what you just failed. If you stop, **Continue today** goes on with the steps that are left.
-Reviews beyond the 20 stay due in Anki.
+**Start today** in the Garden leads through up to 15 reviews, 10 trouble words, a duel, 5 readings, 5 words from English, 3 recordings and 2 sentences, one of them into Japanese: about a quarter of an hour. The numbers are in
+`src/today/session.ts`. It leaves out what isn't there or was done today, and any step can be skipped. After the reviews the drills are picked again, with what you just failed, and after the trouble words so is the duel. If you stop, **Continue today** goes on with the steps that are left.
+Reviews beyond the 15 stay due in Anki.
+
+- **The duel** is between the two words you mixed up most in the last 30 days and haven't made up for, or else a pair you added and never played.
+- **Words from English** are the ones due, then up to five new ones: words whose meaning you got right here, or that Anki waits a week or more with.
+- What you finished is kept on the server for the day (`today-done` in the settings table), so another device goes on where you stopped.
 
 ## Anki
 

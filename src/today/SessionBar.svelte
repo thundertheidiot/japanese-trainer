@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { stepName, type Planned } from './session'
+  import { REPLANS, stepName, type Planned } from './session'
 
   /** Above each step of the day's session: how far along it is, and the way on. */
   let { plan, at, done, waiting, onnext, onend }: {
@@ -11,8 +11,8 @@
     onnext: () => void; onend: () => void
   } = $props()
 
-  /** What follows the reviews is only picked after them. */
-  const onward = $derived(plan[at].step === 'review' ? 'Continue' : plan[at + 1] ? `Next: ${stepName(plan[at + 1])}` : 'Finish')
+  /** What follows some steps is only picked after them. */
+  const onward = $derived(REPLANS.includes(plan[at].step) ? 'Continue' : plan[at + 1] ? `Next: ${stepName(plan[at + 1])}` : 'Finish')
   const focus = (el: HTMLElement) => el.focus({ preventScroll: true })
 </script>
 

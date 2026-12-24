@@ -1,4 +1,4 @@
-import { splitSkill, type Skill } from '../../server/schedule'
+import { skillId, splitSkill, type Skill } from '../../server/schedule'
 import type { VocabEntry } from '../data/vocab/types'
 import { history } from '../lib/history.svelte'
 import { hasMeaning } from '../lib/quiz/meaning'
@@ -8,7 +8,10 @@ import { shuffle } from '../lib/quiz/shuffle'
 import { kanaToRomaji } from '../lib/japanese/romaji'
 import { server, stuckCards } from '../lib/server.svelte'
 import { wrongAnswers } from '../mixups/answers.svelte'
-import { typedJapanese } from '../mixups/pairs'
+import { own, syncOwn } from '../mixups/own.svelte'
+import { openPair, ownPairs, tally, typedJapanese, type Pair } from '../mixups/pairs'
+import { known, knowWords } from '../mixups/studied.svelte'
+import { WordIndex } from '../mixups/words'
 import { SCRIPTS } from '../data/kana'
 import { rowKey } from '../lib/quiz/selection'
 import { findWords } from '../sources/anki/words'
@@ -16,6 +19,7 @@ import { buildKanaPool } from '../sources/kana/pool'
 import { sharedSpellings, toQuizItem } from '../sources/vocab/items'
 import { loadVocab } from '../sources/vocab/load'
 
+const DAY = 24 * 60 * 60 * 1000
 export const DRILL_SIZE = 15
 export { studyDay } from '../../server/schedule'
 
@@ -29,13 +33,61 @@ export function troubleIds(stats: typeof history, now = Date.now(), skill: Skill
     .map((x) => x.id)
 }
 
+/** Ids (without the skill) due for a skill, whether missed before or not, most overdue first. */
+export function dueIds(stats: typeof history, skill: Skill, now = Date.now()): string[] {
+  return Object.entries(stats)
+    .map(([key, s]) => ({ s, ...splitSkill(key) }))
+    .filter((x) => x.skill === skill && x.s.due <= now)
+    .sort((a, b) => a.s.due - b.s.due)
+    .map((x) => x.id)
+}
+
+/** Without any due, this many words are asked from English for the first time. */
+const NEW_TO_RECALL = 5
+/** Anki shows both how a word is read and what it means, so a week between reviews says you know it. */
+const KNOWN_IN_ANKI = 'prop:ivl>=7 -is:suspended'
+
+/** Words never asked from English before, whose meaning you got right here, best known first, or else have known in Anki for a while. */
+async function newToRecall(url: string | null, max: number, skip: Set<string>): Promise<VocabEntry[]> {
+  if (max <= 0) return []
+  const fresh = (id: string) => !skip.has(id) && !history[skillId(id, 'production')]
+  const ids = Object.entries(history)
+    .map(([key, s]) => ({ s, ...splitSkill(key) }))
+    // A miss takes the first steps back to 0.
+    .filter((x) => x.skill === 'meaning' && x.s.box > 0 && fresh(x.id))
+    .sort((a, b) => b.s.box - a.s.box || a.s.misses - b.s.misses || b.s.last - a.s.last)
+    .map((x) => x.id)
+    .slice(0, 4 * max)
+  const entries = await entriesById(ids, url)
+  const usable = (e: VocabEntry | undefined): e is VocabEntry => !!e && e.kind === 'word' && hasMeaning(e.meaning)
+  const out = ids.map((id) => entries.get(id)).filter(usable).slice(0, max)
+  if (out.length >= max || !url) return out
+  const have = new Set(out.map((e) => e.id))
+  const more = (await findWords(url, KNOWN_IN_ANKI).catch(() => [])).filter((e) => usable(e) && fresh(e.id) && !have.has(e.id))
+  return [...out, ...shuffle(more)].slice(0, max)
+}
+
+/** Older mix-ups are left to the Mix-ups tab: going through months of answers takes a while. */
+const DUEL_DAYS = 30
+
+/** Two words worth telling apart today, if there are any. */
+export async function findDuel(): Promise<Pair | null> {
+  const [{ answers }] = await Promise.all([wrongAnswers(), knowWords(), syncOwn().catch(() => {})])
+  const recent = answers.filter((e) => e.at > Date.now() - DUEL_DAYS * DAY)
+  const index = new WordIndex(known.words, recent, own.pairs.flatMap((p) => [p.a, p.b]))
+  const tallies = tally(recent, index)
+  return openPair(tallies, ownPairs(own.pairs, index, tallies))
+}
+
 export interface Drill {
   /** Words whose meaning to recall. */
   meaning: QuizItem[]
   /** Kana and words to read: failing a card in Anki is mostly forgetting what it means, if it has a meaning. */
   reading: QuizItem[]
-  /** Words to come up with from the English, missed before and due again. */
+  /** Words to come up with from the English: due ones, missed ones first, then new ones whose meaning you know. */
   production: QuizItem[]
+  /** How many of them are due. */
+  again: number
   /** Where the words in `meaning` come from, for the page to say so. */
   stuck: number
   failed: number
@@ -68,8 +120,9 @@ export async function buildDrill(url: string | null): Promise<Drill> {
   const unread = all.filter((e) => !hasMeaning(e.meaning))
   const have = new Set(all.map((e) => e.id))
   const missed = (skill: Skill) => troubleIds(history, Date.now(), skill)
+  const due = [...missed('production'), ...dueIds(history, 'production')]
   // The meaning of a failed card is asked for anyway. Its reading, or the word itself, may be another problem.
-  const ids = { meaning: missed('meaning').filter((id) => !have.has(id)), reading: missed('reading'), production: missed('production') }
+  const ids = { meaning: missed('meaning').filter((id) => !have.has(id)), reading: missed('reading'), production: [...new Set(due)] }
   const [forMeaning, forReading, forProduction] = await Promise.all([ids.meaning, ids.reading, ids.production].map((some) => entriesById(some, url)))
 
   const trouble = ids.meaning.map((id) => forMeaning.get(id)).filter((e) => !!e && hasMeaning(e.meaning)).slice(0, DRILL_SIZE - failed.length) as VocabEntry[]
@@ -79,13 +132,16 @@ export async function buildDrill(url: string | null): Promise<Drill> {
   const kana = new Map(buildKanaPool(ALL_KANA).map((k) => [k.id, k]))
   const without = new Set(unread.map((e) => e.id))
   const reading = [...unread, ...ids.reading.filter((id) => !without.has(id)).map((id) => kana.get(id) ?? forReading.get(id)).filter((e) => !!e)].slice(0, DRILL_SIZE)
-  const production = ids.production.map((id) => forProduction.get(id)).filter((e) => !!e && hasMeaning(e.meaning)).slice(0, DRILL_SIZE) as VocabEntry[]
+  const again = ids.production.map((id) => forProduction.get(id)).filter((e) => !!e && hasMeaning(e.meaning)).slice(0, DRILL_SIZE) as VocabEntry[]
+  // A word whose meaning is still being drilled comes later.
+  const skip = new Set([...meaning, ...again].map((e) => e.id))
+  const production = [...again, ...(await newToRecall(url, NEW_TO_RECALL - again.length, skip))]
 
   const shared = await sharedAmong([...meaning, ...reading.filter((e) => 'text' in e), ...production], url)
   const item = (e: VocabEntry | QuizItem) => ('text' in e ? toQuizItem(e, { showFurigana: false, shared }) : e)
   const items = (some: (VocabEntry | QuizItem)[]) => some.map(item).filter((i) => !!i)
   const stuck = failed.filter((e) => kept.has(e.id)).length
-  return { meaning: items(meaning), reading: items(reading), production: items(production), stuck, failed: failed.length - stuck, trouble: trouble.length }
+  return { meaning: items(meaning), reading: items(reading), production: items(production), again: again.length, stuck, failed: failed.length - stuck, trouble: trouble.length }
 }
 
 const LENGTH_SIZE = 10
