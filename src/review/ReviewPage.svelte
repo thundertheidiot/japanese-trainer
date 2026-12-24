@@ -137,7 +137,7 @@
     }
     if (await run(answer)) answered++
     pour = false
-    if (enough && !closed && !gone) void finish()
+    if (!gone && enough && !closed) void finish()
   }
 
   async function undo() {

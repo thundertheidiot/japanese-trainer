@@ -23,6 +23,10 @@ npm test         # unit tests
 `nix develop` gives you a shell with Node and npm. GitHub runs the tests, the type check and the build on every push (`.github/workflows/check.yml`);
 `nix flake check` is only run by hand.
 
+`src/App.test.ts` opens the whole app in happy-dom and goes through the day's session as you would, by the names of buttons. Only what is outside the app is
+fake: `src/testing/fake.ts` answers every request, and can hold a reply back until the test lets it go. A test fails when the app asks for something the fake
+doesn't know, so a new route needs a line in its `replies`. A new step of the session needs one in `PLAY` in `src/testing/app.ts`, which says how to get it done.
+
 ## Server
 
 `server/` is plain Node (24+). Its one dependency is the kuromoji tokenizer, which checks stories. The
@@ -322,6 +326,7 @@ src/
     match/              Match words to English meanings on a rolling board (vocab and anki)
     type/               Speed typing: a stream of words typed as romaji, with WPM and accuracy
   components/           Shared UI: settings menu, kana rows, mode picker, start bar, prompt (with furigana), results
+  testing/              For tests of the whole app: what is outside of it (fake.ts), and using the page (app.ts)
   App.svelte            Pages + setup → quiz → results flow
   app.css               Colours and the shared buttons, chips and selects
 ```
