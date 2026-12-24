@@ -89,7 +89,7 @@
   .option:disabled { cursor: default; }
   .option.right { border-color: var(--ok); }
   .option.wrong { border-color: var(--bad); }
-  .result { padding-left: 12px; border-left: 4px solid var(--bad); margin-bottom: 14px; }
+  .result { padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--bad) 14%, var(--card)); margin-bottom: 14px; }
   .result strong { color: var(--bad); }
   .result.ok { border-color: var(--ok); }
   .result.ok strong { color: var(--ok); }

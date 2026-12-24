@@ -221,5 +221,7 @@
   .more .btn { flex: none; min-height: 44px; background: var(--card); }
   h2 { font-size: 1.15rem; margin: 0; }
   .more p { margin: 0; }
+  /* Green on soil is too faint. */
+  .more { --ok: var(--fg); }
   .ok { margin-left: 6px; font-size: 0.9rem; }
 </style>

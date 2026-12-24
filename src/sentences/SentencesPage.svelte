@@ -226,7 +226,7 @@
   .sentence.vertical { max-height: 46dvh; max-width: 100%; margin-left: auto; margin-right: auto; overflow-x: auto; }
   .sentence.en { font-size: 1.3rem; line-height: 1.4; }
   .answer { font-size: 1.3rem; line-height: 2; }
-  .result { margin-top: 12px; padding-left: 12px; border-left: 4px solid var(--verdict); }
+  .result { margin-top: 12px; padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--verdict) 14%, var(--card)); }
   .result strong { color: var(--verdict); }
   .result p { margin: 4px 0; }
   .result ul { list-style: none; margin: 8px 0 0; padding: 0; color: var(--muted); font-size: 0.9rem; }

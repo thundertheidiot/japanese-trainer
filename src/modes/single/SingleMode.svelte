@@ -133,7 +133,7 @@
   .kana { line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
   .meaning { color: var(--muted); margin-top: 8px; }
   .answer {
-    max-width: 100%; margin-top: 18px; font-size: 1.6rem; text-align: center;
+    max-width: 100%; margin-top: 18px; font-family: inherit; font-size: 1.6rem; text-align: center;
     padding: 10px; border: 0; border-bottom: 3px solid var(--line); border-radius: 0; background: none; color: var(--fg); outline: none;
   }
   .answer:focus { border-color: var(--accent); }

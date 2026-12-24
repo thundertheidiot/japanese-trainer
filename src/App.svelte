@@ -209,6 +209,8 @@
 
 <style>
   main { min-height: 100dvh; display: flex; flex-direction: column; padding-top: 8px; }
+  /* Buttons on their own aren't as wide as the page. */
+  main > :global(.btn), main > :global(.link) { align-self: flex-start; }
   header { display: flex; align-items: center; gap: 24px; margin-bottom: 8px; }
   nav { display: flex; gap: clamp(16px, 4vw, 28px); min-width: 0; }
   nav button { flex: none; min-height: 44px; padding: 0; font: inherit; font-size: 1.05rem; color: var(--muted); background: none; border: 0; white-space: nowrap; cursor: pointer; }
