@@ -1,7 +1,7 @@
 import { AiError, AiForgotten, ask, type AiOptions } from './ai.ts'
 import { studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
-import type { CheckRequest, CheckResult, GenerateRequest, PracticeSentence, StudyWord } from './types.ts'
+import type { CheckRequest, CheckResult, GenerateRequest, PracticeConversation, PracticeSentence, StudyWord } from './types.ts'
 
 /** Everything that is the same for every request, so it's cached for the whole conversation. */
 const INSTRUCTIONS = `You are a patient Japanese tutor for a beginner (around JLPT N5/N4). In this conversation you write practice sentences and check the learner's answers. Reply to every message with a single JSON object and nothing else.
@@ -30,7 +30,34 @@ interface Conversation {
   day: string
   model: string
   turns: number
+  /** When the last request was sent: the cache runs from there. */
+  at: number
+  tokens: number
+  cached: number
 }
+
+/**
+ * How long the cache lasts after each request. Only known for albedo's Claude subscription profile, where it
+ * asks for an hour; the others don't promise a time.
+ */
+const cacheLife = (model: string) => (model.startsWith('claude/') ? 60 * 60 * 1000 : null)
+
+/** The conversation the next request goes on with, if there is one. */
+function current(store: Store, model: string, now: number): Conversation | null {
+  const c = store.setting<Conversation>(CONVERSATION)
+  return c && c.day === studyDay(now) && c.model === model && c.turns < MAX_TURNS ? c : null
+}
+
+export function conversation(store: Store, model: string, now = Date.now()): PracticeConversation | null {
+  const c = current(store, model, now)
+  if (!c) return null
+  const age = Math.max(0, now - (c.at ?? 0))
+  const life = cacheLife(model)
+  return { turns: c.turns, tokens: c.tokens ?? 0, cached: c.cached ?? 0, age, cacheLeft: life && Math.max(0, life - age) }
+}
+
+/** The next request starts a new conversation. */
+export const forget = (store: Store): void => store.setSetting(CONVERSATION, null)
 
 const listWords = (words: StudyWord[]) => words.map((w, i) => `${i + 1}. ${w.text} (${w.reading}): ${w.meaning}`).join('\n')
 
@@ -53,9 +80,7 @@ function background(store: Store): string {
 
 /** One conversation a day for writing sentences and checking answers, so the AI knows how the earlier ones went. */
 async function say(ai: AiOptions, store: Store, input: string, now = Date.now()): Promise<Record<string, unknown>> {
-  const day = studyDay(now)
-  const c = store.setting<Conversation>(CONVERSATION)
-  const open = c && c.day === day && c.model === ai.model && c.turns < MAX_TURNS ? c : null
+  const open = current(store, ai.model, now)
   const start = () => ask(ai, INSTRUCTIONS, background(store) + input)
   let turns = (open?.turns ?? 0) + 1
   const reply = await (open
@@ -65,7 +90,11 @@ async function say(ai: AiOptions, store: Store, input: string, now = Date.now())
         return start()
       })
     : start())
-  store.setSetting(CONVERSATION, { id: reply.id, day, model: ai.model, turns } satisfies Conversation)
+  // Told to start fresh while the AI was busy: then this one isn't gone on with.
+  if (!open || store.setting(CONVERSATION))
+    store.setSetting(CONVERSATION, {
+      id: reply.id, day: studyDay(now), model: ai.model, turns, at: now, tokens: reply.tokens, cached: reply.cached,
+    } satisfies Conversation)
   return reply.json
 }
 

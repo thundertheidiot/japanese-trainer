@@ -3,11 +3,12 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseReply } from './ai.ts'
 import { createApp } from './app.ts'
+import { conversation } from './practice.ts'
 import { Store, type Profile } from './store.ts'
-import type { ItemStat, PracticeSentence, StudyEvent } from './types.ts'
+import type { ItemStat, PracticeConversation, PracticeSentence, StudyEvent } from './types.ts'
 
 const stat = (last: number, box = 1): ItemStat => ({ box, due: last, seen: 1, misses: 0, last })
 const event = (uid: string, over: Partial<StudyEvent> = {}): StudyEvent => ({
@@ -89,6 +90,7 @@ describe('HTTP', () => {
   let aiRequests: { model: string; instructions: string; input: string; previous_response_id?: string }[] = []
   /** Ids the AI service has forgotten. */
   let forgotten: string[] = []
+  let aiBusy: Promise<void> | null = null
   const ankiCalls: string[] = []
   const listen = async (s: Server) => {
     servers.push(s)
@@ -113,7 +115,8 @@ describe('HTTP', () => {
         aiRequests.push(r)
         aiPrompt = r.input
         if (forgotten.includes(r.previous_response_id)) return void res.writeHead(400).end('{"error": {"code": "previous_response_not_found"}}')
-        res.end(JSON.stringify({ id: `r${aiRequests.length}`, output: [{ type: 'message', content: [{ type: 'output_text', text: aiReply }] }] }))
+        await aiBusy
+        res.end(JSON.stringify({ id: `r${aiRequests.length}`, usage: { input_tokens: 900, output_tokens: 100, input_tokens_details: { cached_tokens: 800 } }, output: [{ type: 'message', content: [{ type: 'output_text', text: aiReply }] }] }))
       }),
     )
     const ankiUrl = await listen(
@@ -131,6 +134,7 @@ describe('HTTP', () => {
     ankiCalls.length = 0
     aiRequests = []
     forgotten = []
+    aiBusy = null
   })
 
   it('serves the app, but nothing outside it', async () => {
@@ -180,6 +184,38 @@ describe('HTTP', () => {
     expect((await post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })).status).toBe(200)
     expect(aiRequests.at(-1)!.previous_response_id).toBeUndefined()
     expect(aiPrompt).toContain('It is a student.')
+  })
+
+  it('says how long the conversation is cached, and starts a fresh one', async () => {
+    const words = [{ id: 'anki:1', text: '学校', reading: 'がっこう', meaning: 'school' }]
+    aiReply = '{"sentences": [{"ja": "学校です。", "en": "It is a school.", "words": [1]}]}'
+    const write = () => post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })
+    const get = async () => ((await (await fetch(base + '/api/ai/conversation')).json()) as { conversation: PracticeConversation | null }).conversation
+    const fresh = () => post('/api/ai/conversation/fresh', {})
+    expect(await get()).toBeNull()
+    await write()
+    expect(await get()).toMatchObject({ turns: 1, tokens: 1000, cached: 800, cacheLeft: null })
+    await post('/api/ai/models', { sentences: 'claude/x' })
+    expect(await get()).toBeNull()
+    await write()
+    await write()
+    expect((await get())!.cacheLeft).toBeGreaterThan(59 * 60_000)
+    expect(conversation(store, 'claude/x', Date.now() + 30 * 60_000)?.cacheLeft ?? 0).toBeLessThanOrEqual(30 * 60_000)
+
+    await fresh()
+    expect(await get()).toBeNull()
+    await write()
+    expect(aiRequests.map((r) => r.previous_response_id)).toEqual([undefined, undefined, 'r2', undefined])
+
+    // A reply that was still on its way doesn't bring the old one back.
+    let done = () => {}
+    aiBusy = new Promise((r) => (done = r))
+    const late = write()
+    await vi.waitFor(() => expect(aiRequests).toHaveLength(5))
+    await fresh()
+    done()
+    expect((await late).status).toBe(200)
+    expect(await get()).toBeNull()
   })
 
   it('lets each task have its own model', async () => {

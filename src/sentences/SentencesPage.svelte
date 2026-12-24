@@ -3,6 +3,7 @@
   import type { CheckResult, Direction, PracticeSentence, StudyWord } from '../../server/types'
   import { skillId } from '../../server/schedule'
   import Prompt from '../components/Prompt.svelte'
+  import Conversation from './Conversation.svelte'
   import { recordAnswer } from '../lib/history.svelte'
   import { shuffle } from '../lib/quiz/shuffle'
   import type { QuizItem } from '../lib/quiz/types'
@@ -211,6 +212,7 @@
     <button class="btn ghost" onclick={() => (phase = 'setup')}>Change options</button>
   </div>
 {/if}
+{#if ready && server.ai && phase !== 'loading'}<Conversation after={result} />{/if}
 
 <style>
   .small { font-size: 0.85rem; }
