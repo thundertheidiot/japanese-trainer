@@ -176,7 +176,7 @@
   .card { background: var(--card); border-radius: 20px; padding: 20px; }
   .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 4px; }
   ol { list-style: none; margin: 0 0 14px; padding: 4px 16px; }
-  .bar { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; font-size: 0.9rem; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-bottom: 10px; font-size: 0.9rem; }
   /* The page follows the reading, so Stop has to come along. */
   .bar.playing { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 8px 0; }
   .dotted { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 4px; }
@@ -184,8 +184,18 @@
   .ask { position: fixed; z-index: 4; left: 50%; translate: -50%; bottom: max(20px, env(safe-area-inset-bottom)); box-shadow: 0 4px 20px rgb(0 0 0 / 0.24); }
   .tutor { position: fixed; z-index: 3; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; background: var(--card); }
   @media (min-width: 1000px) {
-    .beside { --tutor: 340px; --beside: calc(var(--pad) + var(--tutor) + 12px); padding-right: calc(var(--tutor) + 28px); }
-    .tutor { right: var(--pad); top: 72px; bottom: 16px; width: var(--tutor); border-radius: 20px; }
+    /*
+     * The text is at most 56rem wide (40em in Page.svelte). The tutor comes right after it, reaching into the side margin
+     * when the window has one, so the text only gets narrower in small windows.
+     */
+    .beside {
+      --gap: 40px;
+      --tutor: clamp(340px, 30vw, 440px);
+      --edge: max(20px, calc(100vw - var(--pad) - 56rem - var(--gap) - var(--tutor)));
+      padding-right: max(0px, calc(var(--edge) + var(--tutor) + var(--gap) - var(--pad)));
+    }
+    /* As tall as the chat, up to the window's height. */
+    .tutor { right: var(--edge); top: 72px; max-height: calc(100dvh - 88px); width: var(--tutor); border: 1px solid var(--line); border-radius: 20px; }
   }
   @media (max-width: 999.98px) {
     .tutor { left: 0; right: 0; bottom: 0; height: 55dvh; border-top: 1px solid var(--line); box-shadow: 0 -6px 24px rgb(0 0 0 / 0.14); }

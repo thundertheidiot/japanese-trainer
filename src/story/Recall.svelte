@@ -15,7 +15,7 @@
 
 {#if !revealed}<p class="muted">{prompt}</p>{/if}
 <button class="link" aria-expanded={revealed} aria-disabled={!ready} onclick={() => { if (ready) revealed = !revealed }}>
-  {revealed ? 'Hide' : 'Show'} {answer}{#if !ready} (wait a moment){/if}
+  {revealed ? 'Hide' : 'Show'} {answer}{#if !ready}{' '}(wait a moment){/if}
 </button>
 <div role="status">{#if revealed}{@render children()}{/if}</div>
 

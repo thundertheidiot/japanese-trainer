@@ -83,7 +83,7 @@
   }
 </script>
 
-{#snippet quote(q: TutorQuote)}<span class="quote jp" lang="ja">{q.text}</span>{/snippet}
+{#snippet quote(q: TutorQuote)}<span class="quote jp" lang="ja" title={q.text}>{q.text}</span>{/snippet}
 
 <aside aria-label="Tutor">
   <header>
@@ -131,10 +131,10 @@
   p { margin: 0; }
   li, .tutor { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; }
   .learner { background: var(--chip); border-radius: 14px; padding: 8px 12px; margin-left: 24px; }
-  .quote { display: block; color: var(--muted); font-size: 0.9em; overflow-wrap: anywhere; }
+  .quote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; color: var(--muted); font-size: 0.9em; white-space: normal; overflow-wrap: anywhere; }
   .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   form { display: grid; gap: 8px; padding: 10px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-  .about { display: flex; justify-content: space-between; align-items: start; gap: 12px; max-height: 5.5em; overflow-y: auto; }
+  .about { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--chip); border-radius: 12px; padding: 8px 12px; }
   /* 16px: iPhones zoom in on anything smaller. */
   textarea { font: inherit; font-size: 1rem; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; resize: none; width: 100%; }
   .actions { display: flex; justify-content: flex-end; }
