@@ -12,6 +12,8 @@
         default = pkgs.callPackage ./nix/package.nix { };
         anki-bridge = pkgs.callPackage ./nix/anki-bridge.nix { };
       });
+      # `nix develop`: Node and npm, in the version the server runs on.
+      devShells = forAll (pkgs: { default = pkgs.mkShell { packages = [ pkgs.nodejs_24 ]; }; });
       nixosModules.default = import ./nix/module.nix self;
       checks = forAll (pkgs: { vm = import ./nix/test.nix { inherit self pkgs; }; });
     };
