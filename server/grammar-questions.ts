@@ -7,17 +7,24 @@
 import { isNegative, readClause, tenseOf, type Mood } from './grammar-english.ts'
 import { at, findGrammar, isPerson, isPlace, isVerb, verbAfter, type Found, type Token } from './grammar-find.ts'
 import { adjForms, verbForms, type VerbForms } from './grammar-forms.ts'
+import { wrongLabels } from './grammar-labels.ts'
+import { GRAMMAR } from './grammar-points.ts'
 import { LANGUAGE } from './grammar-words.ts'
 
 export interface GrammarQuestion {
   /** The grammar point asked about. */
   id: string
-  /** Index into the lines given. */
+  /** Index into the lines given, or -1 for the point's own example. */
   line: number
-  /** 'fill': pick what goes between `before` and `after`. 'meaning': pick the English for `before`. */
-  kind: 'fill' | 'meaning'
+  /**
+   * 'fill': pick what goes between `before` and `after`. 'meaning': pick the English for `before`.
+   * 'use': pick what `piece`, between `before` and `after`, does.
+   */
+  kind: 'fill' | 'meaning' | 'use'
   before: string
   after: string
+  /** 'use' only: the piece asked about. */
+  piece?: string
   options: string[]
   answer: string
   /** The line's translation. For 'meaning' it gives the answer away, so show it afterwards. */
@@ -418,9 +425,34 @@ function askAbout(s: Spot, line: number, random: () => number): GrammarQuestion[
   return out
 }
 
+/** "What does this piece do?" for each find of a point, or for its example if the lines don't have it. */
+function askUse(id: string, lines: Line[], random: () => number): GrammarQuestion[] {
+  const point = GRAMMAR.find((p) => p.id === id)
+  if (!point) return []
+  const ask = (line: number, en: string, before: string, piece: string, after: string, alsoThere: string[]): GrammarQuestion => {
+    const wrong = wrongLabels(id, alsoThere, (ids) => shuffled(ids, random))
+    return { id, line, kind: 'use', before, piece, after, options: shuffled([point.short, ...wrong], random), answer: point.short, en }
+  }
+  const out = lines.flatMap(({ en, tokens: t }, line) => {
+    const found = findGrammar(t)
+    return found
+      .filter((f) => f.id === id)
+      .map((f) => {
+        const same = found.filter((o) => o.from < f.to && o.to > f.from).map((o) => o.id)
+        return ask(line, en, textOf(t, 0, f.from), textOf(t, f.from, f.to), textOf(t, f.to), same)
+      })
+  })
+  if (out.length) return out
+  // There's no tokenizer here, so the example says itself which piece it's about.
+  const { ja, en, piece } = point.example
+  const [before, after] = ja.replace(/\[[^\]]*\]/g, '').split(piece)
+  return [ask(-1, en, before, piece, after, [])]
+}
+
 /**
  * Up to `max` questions about the focus points, in random order of lines. Every point gets its first
- * question before any gets a second, and lines aren't reused while there are fresh ones.
+ * question before any gets a second, and lines aren't reused while there are fresh ones. A point always
+ * gets one: with nothing to fill in or translate, a single 'use' question.
  */
 export function grammarQuestions(lines: Line[], focus: string[], max: number, random: () => number = Math.random): GrammarQuestion[] {
   const ids = [...new Set(focus)]
@@ -431,14 +463,17 @@ export function grammarQuestions(lines: Line[], focus: string[], max: number, ra
       if (pool.has(found.id)) pool.get(found.id)!.push(...askAbout({ ...found, t, en, low }, line, random))
     }
   })
-  for (const id of ids) pool.set(id, shuffled(pool.get(id)!, random))
+  for (const id of ids) {
+    const asked = pool.get(id)!
+    pool.set(id, shuffled(asked.length ? asked : askUse(id, lines, random), random))
+  }
   const out: GrammarQuestion[] = []
   const used = (line: number, id?: string) => out.filter((q) => q.line === line && (!id || q.id === id)).length
   while (out.length < max) {
     const before = out.length
     for (const id of ids) {
       // The same point in the same line is the same question, whichever way it's asked.
-      const left = pool.get(id)!.filter((q) => !used(q.line, id))
+      const left = pool.get(id)!.filter((q) => !used(q.line, id) && !out.some((o) => o.id === id && o.kind === 'use'))
       const next = left.sort((a, b) => used(a.line) - used(b.line))[0]
       if (next && out.length < max) out.push(next)
     }
