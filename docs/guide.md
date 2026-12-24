@@ -22,8 +22,9 @@ npm test         # unit tests
 ## Server
 
 `server/` is plain Node (24+). Its one dependency is the kuromoji tokenizer, which checks stories. The
-drills work without the server, but Sentences, Story and syncing don't. Configure it with environment variables, listed in `server/index.ts`. For the
-Sentences and Story tabs, point it at any OpenAI-compatible API:
+drills work without the server, but Sentences, Story and syncing don't. Configure it with environment
+variables, listed in `server/index.ts`. For the Sentences and Story tabs, point it at any
+OpenAI-compatible API:
 
 ```sh
 AI_BASE_URL=https://openrouter.ai/api/v1 AI_MODEL=... AI_API_KEY_FILE=~/key npm run server
@@ -44,9 +45,9 @@ not taken on trust:
 - Lines with more than one new word, and a missing new point, go back to the AI, at most twice. What is still
   wrong after that is kept and said on the page. A point that never made it in isn't counted as introduced.
 
-After reading come questions on the episode's own lines. Only those answers count as progress, under ids like
-`grammar:te-iru`. "I know this already" gives a point the
-schedule of one right answer, without recording an answer, so it counts as met and comes back for a check.
+After reading come questions, on the episode's own lines where possible. Reading alone isn't progress; answers
+are, under ids like `grammar:te-iru`. "I know this already" gives a point the schedule of one right answer
+without recording an answer, so it counts as met and comes back for a check.
 
 Writing takes up to three AI calls of at most two minutes each, so `POST /api/story` only starts it and
 `GET /api/story` says when it's done. The tokenizer needs about 400 MB for a second. It runs in a process of
