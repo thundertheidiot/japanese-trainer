@@ -60,7 +60,7 @@ function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool
       input: {
         days: days(),
         result: { type: 'string', description: 'Only right or wrong answers', enum: ['correct', 'wrong'] },
-        mode: { type: 'string', description: 'Only this drill mode', enum: ['single', 'grid', 'match', 'type', 'sentences'] },
+        mode: { type: 'string', description: 'Only this drill mode', enum: ['single', 'grid', 'match', 'type', 'sentences', 'duel'] },
         search: { type: 'string', description: 'Japanese, reading, meaning or item id' },
         ...page,
       },
@@ -75,7 +75,7 @@ function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool
     {
       name: 'rounds',
       description: 'Finished drill rounds with size, score and duration; speed typing also has words per minute and key accuracy. Shows progress in speed over time.',
-      input: { days: days(90), mode: { type: 'string', description: 'Only this drill mode', enum: ['single', 'grid', 'match', 'type'] }, ...page },
+      input: { days: days(90), mode: { type: 'string', description: 'Only this drill mode', enum: ['single', 'grid', 'match', 'type', 'duel'] }, ...page },
       run: (a) => rounds(store, a as never),
     },
     {
