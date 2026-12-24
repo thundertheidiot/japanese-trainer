@@ -6,8 +6,10 @@ import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { AiError, check, generate, type AiOptions } from './ai.ts'
 import { AnkiCallError, ankiClient } from './anki.ts'
+import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
 import { createMcp } from './mcp.ts'
+import { mixupAnswers } from './mixups.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import { Stories } from './story.ts'
@@ -192,6 +194,8 @@ export function createApp(opts: AppOptions): Server {
         if (!(days > 0)) throw new HttpError(400, 'days must be a positive number')
         return store.profile(days)
       }
+      case 'GET /api/mixups':
+        return { answers: mixupAnswers(store) }
       case 'POST /api/notes': {
         const { author, text } = await readJson<{ author?: unknown; text?: unknown }>(req)
         if (typeof text !== 'string' || !text.trim()) throw new HttpError(400, 'Expected text')
@@ -210,7 +214,8 @@ export function createApp(opts: AppOptions): Server {
         const body = await readJson<CheckRequest>(req)
         if (!body.sentence || !Array.isArray(body.words) || typeof body.answer !== 'string') throw new HttpError(400, 'Expected sentence, words and answer')
         const result = await check(requireAi(), body)
-        store.addPractice(body, result)
+        // A sentence that was heard is stored as a listening answer by the app. Here it would count as read.
+        if (!body.heard) store.addPractice(body, result)
         return result
       }
       case 'GET /api/story':
@@ -234,6 +239,25 @@ export function createApp(opts: AppOptions): Server {
     const type = MEDIA[extname(name).toLowerCase()]
     const data = type ? await requireReviews().media(name) : null
     if (!data) throw new HttpError(404, 'Not found')
+    sendMedia(res, type, data)
+  }
+
+  /** A recording of any note, for listening practice. Unlike review media it needs no card on screen. */
+  async function serveAudio(req: IncomingMessage, res: ServerResponse, note: string, name: string) {
+    requireLogin(req, 'GET /api/anki/audio')
+    const type = MEDIA[extname(name).toLowerCase()]
+    let data: Buffer | null = null
+    try {
+      if (type?.startsWith('audio/') && /^\d+$/.test(note)) data = await noteFile(callAnki, Number(note), name)
+    } catch (e) {
+      if (!(e instanceof AnkiCallError) || !/unsupported action/i.test(e.message)) throw e
+      throw new HttpError(501, "The server's headless Anki only syncs cards, not their recordings. Listening needs a desktop Anki with AnkiConnect.")
+    }
+    if (!data) throw new HttpError(404, 'Not found')
+    sendMedia(res, type, data)
+  }
+
+  function sendMedia(res: ServerResponse, type: string, data: Buffer) {
     res.writeHead(200, { 'content-type': type, 'content-length': data.length, 'cache-control': 'private, max-age=86400' }).end(data)
   }
 
@@ -301,6 +325,8 @@ export function createApp(opts: AppOptions): Server {
       if (!url.pathname.startsWith('/api/')) return await serveFile(req, res, url.pathname)
       checkOrigin(req, opts.publicUrl)
       if (req.method === 'GET' && url.pathname === '/api/review/media') return await serveMedia(req, res, url.searchParams.get('name') ?? '')
+      if (req.method === 'GET' && url.pathname === '/api/anki/audio')
+        return await serveAudio(req, res, url.searchParams.get('note') ?? '', url.searchParams.get('name') ?? '')
       const body = JSON.stringify(await api(req, url))
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(body)
     } catch (e) {

@@ -1,10 +1,13 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import AnswerDiff from '../../components/AnswerDiff.svelte'
+  import LastWord from '../../components/LastWord.svelte'
   import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
+  import WordHint from '../../components/WordHint.svelte'
   import { answerLabel, isCorrect, normalize, spaceIsText } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
+  import { promptSize } from '../../lib/quiz/size'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
   import { speakItem } from '../../lib/speech.svelte'
   import type { QuizItem } from '../../lib/quiz/types'
@@ -16,12 +19,14 @@
   const runItems = untrack(() => items)
   const total = runItems.length
   const tracker = new ResultTracker(runItems)
+  const hasMeanings = runItems.some((i) => i.meaning)
   const queue: QuizItem[] = shuffle(runItems)
 
   let current = $state<QuizItem | null>(queue.shift() ?? null)
   let input = $state('')
   let missed = $state(false)
   let done = $state(0)
+  let last = $state<QuizItem | null>(null)
   let inputEl: HTMLInputElement | undefined = $state()
 
   $effect(() => inputEl?.focus())
@@ -30,15 +35,6 @@
   const answerLen = $derived(current ? Math.max(input.length, current.answers[0].length) : 0)
   /** Widen the card for long words/phrases so the prompt and answer stay readable. */
   const long = $derived(!!current && ([...current.prompt].length > 8 || answerLen > 16))
-
-  /** Shrink long prompts (words, phrases) so they fit on one or two lines. */
-  function sizeFor(text: string) {
-    const n = [...text].length
-    if (n <= 2) return 'clamp(96px, 30vw, 160px)'
-    if (n <= 4) return 'clamp(56px, 16vw, 112px)'
-    if (n <= 8) return 'clamp(40px, 10vw, 72px)'
-    return 'clamp(28px, 6vw, 48px)'
-  }
 
   async function advance() {
     input = ''
@@ -57,10 +53,12 @@
     if (isCorrect(current, given)) {
       tracker.record(current, given, true)
       done++
+      last = current
       return advance()
     }
     tracker.record(current, given, false)
     missed = true
+    last = null
     if (options.repeatMissed) {
       // Bring it back a few cards later.
       const pos = Math.min(queue.length, 3 + Math.floor(Math.random() * 4))
@@ -94,8 +92,8 @@
       <div class="tagline">
         {#if showScriptLabel}<ScriptTag script={current.script} />{/if}
       </div>
-      <div class="kana" style:font-size={sizeFor(current.prompt)}><Prompt item={current} /></div>
-      {#if current.meaning}<div class="meaning">{current.meaning}</div>{/if}
+      <div class="kana" style:font-size={promptSize(current.prompt)}><Prompt item={current} /></div>
+      <WordHint item={current} asks="reading" />
       <input
         class="answer"
         style:width="max(280px, {answerLen + 3}ch)"
@@ -111,7 +109,9 @@
       />
       <div class="feedback">{missed ? answerLabel(current) : ''}</div>
       {#if missed && normalize(input)}<div class="diff"><AnswerDiff item={current} typed={input} /></div>{/if}
+      {#if missed && current.meaning}<div class="meaning">{current.meaning}</div>{/if}
     </div>
+    {#if hasMeanings && !missed}<LastWord item={last} empty="The meaning shows up after your answer." />{/if}
   {/if}
 
   <div class="score">
@@ -130,7 +130,7 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 16px 24px; }
   .tagline { min-height: 1.2rem; }
   .kana { line-height: 1.5; font-weight: 700; overflow-wrap: anywhere; }
-  .meaning { color: var(--muted); margin-top: 4px; }
+  .meaning { color: var(--muted); margin-top: 8px; }
   .answer {
     max-width: 100%; margin-top: 18px; font-size: 1.6rem; text-align: center;
     padding: 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--bg); color: var(--fg); outline: none;

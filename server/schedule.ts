@@ -9,6 +9,7 @@ export const KNOWN_BOX = 4
 
 /** What an answer shows you can do with an item. Each skill has a schedule of its own. */
 export type Skill = 'reading' | 'meaning' | 'listening'
+export const SKILLS: Skill[] = ['reading', 'meaning', 'listening']
 
 /** History id of an item's skill: "anki:1" for reading, "anki:1#meaning" for the others. */
 export const skillId = (id: string, skill: Skill): string => (skill === 'reading' ? id : `${id}#${skill}`)

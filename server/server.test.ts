@@ -152,6 +152,12 @@ describe('HTTP', () => {
     const profile = (await (await fetch(base + '/api/profile')).json()) as Profile
     expect(profile.sentenceMistakes[0]).toMatchObject({ answer: 'It is a student.', verdict: 'wrong' })
 
+    // Heard rather than read: the app records it as listening.
+    aiReply = '{"verdict": "wrong", "feedback": "", "missed": []}'
+    expect((await post('/api/ai/check', { sentence: sentences[0], words, direction: 'ja-en', answer: 'What?', heard: true })).status).toBe(200)
+    expect(aiPrompt).toContain('only heard')
+    expect(store.profile().sentenceMistakes).toHaveLength(1)
+
     aiReply = '{"sentences": []}'
     expect((await post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })).status).toBe(502)
     expect(aiPrompt).toContain('It is a student.')

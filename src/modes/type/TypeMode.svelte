@@ -1,11 +1,13 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import Prompt from '../../components/Prompt.svelte'
+  import WordHint from '../../components/WordHint.svelte'
   import { answerLabel, isCorrect, isPrefix, normalize, spaceIsText } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
   import type { QuizItem, QuizResult } from '../../lib/quiz/types'
   import type { QuizModeProps } from '../types'
+  import { isSlip } from './slips'
   import { accuracy, typedChars, wpm } from './stats'
 
   let { items, options, onfinish, onquit }: QuizModeProps = $props()
@@ -13,11 +15,11 @@
   /** Length of a timed run. */
   const TIME_LIMIT = 60_000
 
-  interface Slot { item: QuizItem; typed: string; state: 'pending' | 'ok' | 'bad' }
+  /** `slip`: wrong, but only by a slip of the fingers. It costs speed, not the word's schedule. */
+  interface Slot { item: QuizItem; typed: string; state: 'pending' | 'ok' | 'bad' | 'slip' }
 
   // A run is fixed at mount time; App remounts this component for each new run.
   const run = untrack(() => ({ items, timed: options.timed, showMeaning: options.showMeaning }))
-  const tracker = new ResultTracker(run.items)
   /** Untimed: every word once. Timed: reshuffled laps of the pool, topped up as you go. */
   let slots = $state<Slot[]>(toSlots(shuffle(run.items)))
   let index = $state(0)
@@ -39,6 +41,8 @@
 
   const finished = $derived(endedAt !== null)
   const current = $derived(finished ? null : slots[index])
+  /** The word before it, whose meaning may be shown by now. */
+  const previous = $derived(finished ? null : slots[index - 1])
   /** How much of the input is still on track; only the characters after it are marked wrong. */
   const goodLen = $derived.by(() => {
     if (!current) return 0
@@ -75,9 +79,16 @@
 
   function oninput(e: Event) {
     if (finished) return
+    const el = e.currentTarget as HTMLInputElement
+    read(el, e as InputEvent)
+    // Phone keyboards insert a word and its space in one go. `input` is then empty before and after,
+    // so nothing would clear the box, and this word would be taken for the next one too.
+    if (el.value !== input) el.value = input
+  }
+
+  function read(el: HTMLInputElement, ie: InputEvent) {
     startedAt ??= performance.now()
-    const ie = e as InputEvent
-    input = (e.currentTarget as HTMLInputElement).value.replace(/^\s+/, '').replace(/\s{2,}/g, ' ')
+    input = el.value.replace(/^\s+/, '').replace(/\s{2,}/g, ' ')
     const item = slots[index].item
     // Space (or a mobile keyboard's word break) ends the word. In multi-word answers (sentences)
     // it only does once the answer is complete; until then it's part of the answer.
@@ -104,18 +115,17 @@
     const slot = slots[index]
     const ok = isCorrect(slot.item, input)
     slot.typed = input
-    slot.state = ok ? 'ok' : 'bad'
-    tracker.record(slot.item, normalize(input), ok)
+    slot.state = ok ? 'ok' : isSlip(slot.item, input) ? 'slip' : 'bad'
     input = ''
     index++
     if (run.timed && slots.length - index < 40) slots.push(...toSlots(shuffle(run.items)))
     if (index >= slots.length) finish()
   }
 
-  /** Backspace on an empty word reopens the previous one if it was wrong. */
+  /** Backspace on an empty word reopens the previous one if it was wrong. Fixed, it counts as right. */
   function back() {
     const prev = slots[index - 1]
-    if (!prev || prev.state !== 'bad') return
+    if (!prev || prev.state === 'ok') return
     index--
     input = prev.typed
     prev.state = 'pending'
@@ -137,7 +147,9 @@
     if (finished) return
     endedAt = performance.now()
     inputEl?.blur()
-    // Timed runs only count the words you reached.
+    // Only now, as until here a mistake could still be fixed. Counts the words you reached, minus slips.
+    const tracker = new ResultTracker(run.items)
+    for (const s of slots.slice(0, index)) if (s.state !== 'slip') tracker.record(s.item, normalize(s.typed), s.state === 'ok')
     const r = tracker.result()
     const result: QuizResult = { items: r.items.filter((i) => i.attempts.length), typing: { wpm: liveWpm, accuracy: acc, ms: elapsed } }
     onfinish(result)
@@ -181,19 +193,22 @@
 <div class="board" class:done={finished} class:blurred={!focused && !finished} bind:this={boardEl} onclick={focusInput}>
   {#each visible as slot, i (i)}
     <span class="word {slot.state}" class:current={i === index && !finished} bind:this={wordEls[i]}
-      title={slot.state === 'bad' ? answerLabel(slot.item) : undefined}>
+      title={slot.state === 'bad' || slot.state === 'slip' ? answerLabel(slot.item) : undefined}>
       <span class="jp-word"><Prompt item={slot.item} /></span>
       <span class="typed">
         {#if i === index && !finished}{input.slice(0, goodLen)}<span class="wrong">{input.slice(goodLen)}</span><span class="caret"></span>{:else}{slot.typed}{/if}
       </span>
-      {#if finished && slot.state === 'bad'}<span class="expected">{slot.item.answers[0]}</span>{/if}
+      {#if finished && slot.state !== 'ok'}<span class="expected">{slot.item.answers[0]}</span>{/if}
     </span>
   {/each}
   {#if !focused && !finished}<div class="focus-hint">Click here or press any key to type</div>{/if}
 </div>
 
-{#if run.showMeaning && current?.item.meaning}
-  <p class="meaning">{current.item.meaning}</p>
+{#if current?.item.shared}
+  <p class="below"><WordHint item={current.item} asks="reading" /></p>
+{/if}
+{#if run.showMeaning && previous?.item.meaning}
+  <p class="below"><span class="jp">{previous.item.prompt}</span> {previous.item.meaning}</p>
 {/if}
 
 <input
@@ -219,7 +234,8 @@
 
 <p class="hint">
   Type the romaji, Space to move on (in sentences, Space moves on once the sentence is complete; Enter
-  gives up on it). Backspace on an empty word goes back to fix a mistake. Esc quits.
+  gives up on it). Backspace on an empty word goes back to fix a mistake, which then counts as right. A word you
+  break off by accident is a slip: it costs speed but doesn't count as missed. Esc quits.
   {run.timed ? 'The clock starts on your first key.' : ''}
 </p>
 
@@ -270,13 +286,16 @@
   .word.bad .jp-word { color: var(--bad); }
   .word.bad .typed { color: var(--bad); text-decoration: line-through; }
 
+  .word.slip .jp-word, .word.slip .typed { color: var(--warn); }
+  .word.slip .typed { text-decoration: line-through; }
+
   .caret {
     display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: text-bottom;
     background: var(--accent); animation: blink 1s steps(1) infinite;
   }
   @keyframes blink { 50% { opacity: 0; } }
 
-  .meaning { text-align: center; color: var(--muted); margin: 12px 0 0; }
+  .below { text-align: center; color: var(--muted); margin: 12px 0 0; }
   /* Off-screen but focusable, so phones still open their keyboard. */
   .sink { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; }
   .hint { color: var(--muted); font-size: 0.85rem; text-align: center; margin-top: 16px; }

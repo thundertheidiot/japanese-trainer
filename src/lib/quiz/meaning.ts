@@ -10,6 +10,16 @@ export function glosses(meaning: string | undefined): string[] {
     .filter(Boolean)
 }
 
+/** Every way to say one of the meanings: brackets may be left out or, like the "not" of "(not) very", said. */
+function phrasings(meaning: string | undefined): string[] {
+  const raw = (meaning ?? '').split(/[,;](?![^(]*\))/)
+  return raw.flatMap((g) => {
+    const full = g.replace(/[()]/g, ' ')
+    // Without its "(not)" it would say the opposite.
+    return /\((not|no|never)\)/i.test(g) ? [full] : [full, ...glosses(g)]
+  })
+}
+
 /** What's left of an answer when only its content matters: "To talk!" → "talk". */
 const bare = (s: string) =>
   s
@@ -37,7 +47,7 @@ export function gradeMeaning(meaning: string | undefined, given: string): 'right
   const answer = bare(given)
   if (!answer) return 'wrong'
   // Several meanings may be given at once; each has to fit.
-  const accepted = [...glosses(meaning), ...glosses(meaning).flatMap((g) => g.split('/'))].map(bare).filter(Boolean)
+  const accepted = phrasings(meaning).flatMap((g) => [g, ...g.split('/')]).map(bare).filter(Boolean)
   const all = given.split(/[,;/]/).map(bare).filter(Boolean)
   if (accepted.includes(answer) || all.every((p) => accepted.includes(p))) return 'right'
   const near = (p: string) => accepted.some((a) => a === p || (a.length > 4 && oneOff(a, p)))

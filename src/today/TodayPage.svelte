@@ -2,7 +2,7 @@
   import { persisted } from '../lib/persisted.svelte'
   import { studyDay } from './today'
 
-  export type Step = 'drill' | 'sentences' | 'grammar' | 'listen' | 'story'
+  export type Step = 'drill' | 'readings' | 'sentences' | 'grammar' | 'listen' | 'story'
   const progress = persisted<{ day: string; done: Step[] }>('japanese:today:v1', { day: '', done: [] })
 
   export function markDone(step: Step) {
@@ -14,13 +14,14 @@
 
 <script lang="ts">
   import { countCards, requestPermission, syncAnki, type SyncStatus } from '../lib/anki'
+  import type { Skill } from '../../server/schedule'
   import type { QuizItem } from '../lib/quiz/types'
   import type { ReviewStatus } from '../../server/types'
   import { ankiUrl, logout, review, server, syncHistory } from '../lib/server.svelte'
   import { buildDrill, grammarOfTheDay, type Drill, type GrammarPoint } from './today'
 
   let { onreview, ondrill, onsentences, onopen }: {
-    onreview: () => void; ondrill: (items: QuizItem[]) => void; onsentences: (grammar?: string) => void; onopen: (tab: 'listen' | 'story') => void
+    onreview: () => void; ondrill: (items: QuizItem[], skill: Skill) => void; onsentences: (grammar?: string) => void; onopen: (tab: 'listen' | 'story') => void
   } = $props()
 
   let day = $state(studyDay())
@@ -79,7 +80,7 @@
     if (!drill) return ''
     const parts = []
     if (drill.failed) parts.push(`${drill.failed} you failed in Anki since yesterday`)
-    if (drill.trouble) parts.push(`${drill.trouble} you missed here before`)
+    if (drill.trouble) parts.push(`${drill.trouble} whose meaning you missed here before`)
     return parts.join(', ') || "Nothing failed lately, so here are some of this week's words"
   })
 </script>
@@ -124,13 +125,24 @@
       <h2>Trouble words</h2>
       <p>
         {#if !drill}{loading ? 'Collecting…' : 'Unavailable'}
-        {:else if drill.items.length}{drillFrom}.
+        {:else if drill.meaning.length}{drillFrom}. Do you remember what they mean?
         {:else}Nothing to drill. Practise something in the other tabs first.{/if}
       </p>
-      {#if drill?.items.length}<p class="jp words">{drill.items.map((i) => i.prompt).join('　')}</p>{/if}
+      {#if drill?.meaning.length}<p class="jp words">{drill.meaning.map((i) => i.prompt).join('　')}</p>{/if}
     </div>
-    <button class="btn small" disabled={!drill?.items.length} onclick={() => ondrill(drill!.items)}>Drill {drill?.items.length || ''}</button>
+    <button class="btn small" disabled={!drill?.meaning.length} onclick={() => ondrill(drill!.meaning, 'meaning')}>Drill {drill?.meaning.length || ''}</button>
   </li>
+
+  {#if drill?.reading.length}
+    <li class:done={isDone('readings')}>
+      <div class="text">
+        <h2>Misread</h2>
+        <p>{drill.reading.length} you misread here before.</p>
+        <p class="jp words">{drill.reading.map((i) => i.prompt).join('　')}</p>
+      </div>
+      <button class="btn small" onclick={() => ondrill(drill!.reading, 'reading')}>Drill {drill.reading.length}</button>
+    </li>
+  {/if}
 
   <li class:done={isDone('sentences')}>
     <div class="text">

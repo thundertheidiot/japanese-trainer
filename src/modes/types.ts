@@ -1,4 +1,5 @@
 import type { Component } from 'svelte'
+import type { Skill } from '../../server/schedule'
 import type { QuizItem, QuizResult } from '../lib/quiz/types'
 
 /** Props every mode component receives. */
@@ -32,9 +33,8 @@ export interface QuizMode {
   keepMountedOnFinish?: boolean
   /** Source ids (tabs) this mode is offered on; omit for all. */
   sources?: string[]
-  /**
-   * Answers are picked, not typed: attempts hold the chosen option (e.g. an English meaning),
-   * so results list them as-is instead of diffing them as rōmaji.
-   */
-  choiceAnswers?: boolean
+  /** What it tests, and so which schedule it moves. Answers are English for 'meaning', else rōmaji. */
+  skill: Skill
+  /** Leave example sentences out, for modes that can't grade a whole translation. */
+  noSentences?: boolean
 }

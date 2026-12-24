@@ -1,6 +1,6 @@
 import type {
   CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState,
-  SyncRequest, SyncResponse,
+  StudyEvent, SyncRequest, SyncResponse,
 } from '../../server/types'
 import { history, updateHistory } from './history.svelte'
 import { outbox, updateOutbox } from './outbox.svelte'
@@ -122,6 +122,9 @@ async function exchange(): Promise<void> {
 export const generateSentences = (req: GenerateRequest) =>
   call<{ sentences: PracticeSentence[] }>('/api/ai/sentences', req).then((r) => r.sentences)
 export const checkAnswer = (req: CheckRequest) => call<CheckResult>('/api/ai/check', req)
+
+/** Wrong answers and duels of the last months, for the Mix-ups tab. */
+export const mixupAnswers = () => call<{ answers: StudyEvent[] }>('/api/mixups').then((r) => r.answers)
 
 export const review = {
   status: () => call<ReviewStatus>('/api/review'),

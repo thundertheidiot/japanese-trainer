@@ -1,4 +1,5 @@
 import type { Segment } from '../../lib/japanese/furigana'
+import type { WordContext } from '../../lib/quiz/types'
 
 /** word / expression come from JMdict; phrase from the curated list in phrases.ts; sentence from Tatoeba. */
 export type VocabKind = 'word' | 'expression' | 'phrase' | 'sentence'
@@ -30,4 +31,6 @@ export interface VocabEntry {
   jlpt: number
   /** Kana units of the reading (see lib/japanese/romaji.ts tokenize). */
   units: string[]
+  /** The word in its card's example sentence. */
+  context?: WordContext
 }

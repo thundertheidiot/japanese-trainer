@@ -65,6 +65,28 @@ it('finds items, single answers and rounds', async () => {
   expect((await call('rounds', { mode: 'type' })).data.rounds[0]).toMatchObject({ wpm: 31, seconds: 60 })
 })
 
+it('tells the skills of an item apart', async () => {
+  const now = Date.now()
+  const word = { prompt: '学校', reading: 'がっこう', meaning: 'school' }
+  store.sync({
+    resets: {},
+    rows: { 'vocab:本|ほん#meaning': { last: 5, stat: { box: 1, due: 5, seen: 1, misses: 0, last: 5 } } },
+    events: [
+      event('1', now, { ...word, itemId: 'anki:1', correct: true, wrong: [] }),
+      event('2', now, { ...word, itemId: 'anki:1#meaning', mode: 'duel', wrong: ['student'], against: 'anki:2#meaning' }),
+      event('3', now, { itemId: 'grammar:te-iru', prompt: '〜ている', mode: 'story' }),
+    ],
+  })
+  const skill = async (skill: string) => (await call('items', { skill })).data.items
+  expect(await skill('reading')).toMatchObject([{ id: 'anki:1', kind: 'anki', misses: 0 }])
+  expect(await skill('meaning')).toMatchObject([{ id: 'anki:1', prompt: '学校', misses: 1 }, { id: 'vocab:本|ほん', kind: 'vocab', prompt: '本' }])
+  expect((await call('items', { kind: 'grammar' })).data.items).toMatchObject([{ id: 'grammar:te-iru', skill: 'grammar' }])
+  expect((await call('answers', { mode: 'duel' })).data.answers).toMatchObject([{ id: 'anki:1', skill: 'meaning', against: 'anki:2' }])
+  const o = (await call('overview')).data
+  expect(Object.keys(o.itemsByKind).sort()).toEqual(['anki', 'anki (meaning)', 'grammar', 'vocab (meaning)'])
+  expect(o.weakest).toContainEqual(expect.objectContaining({ id: 'anki:1', skill: 'meaning' }))
+})
+
 it('remembers which words of a sentence were missed', async () => {
   const words = [{ id: 'a', text: '水', reading: 'みず', meaning: 'water' }, { id: 'b', text: '飲む', reading: 'のむ', meaning: 'to drink' }]
   store.addPractice({ sentence: { ja: '水を飲む', en: 'I drink water', wordIds: ['a', 'b'] }, words, direction: 'ja-en', answer: 'I see water' }, { verdict: 'close', feedback: '', missedIds: ['b'] })
