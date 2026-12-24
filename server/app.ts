@@ -10,7 +10,7 @@ import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
 import { createMcp } from './mcp.ts'
 import { mixupAnswers } from './mixups.ts'
-import { check, generate } from './practice.ts'
+import { check, conversation, forget, generate } from './practice.ts'
 import { AnkiLog, GOALS, progress } from './progress.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
@@ -266,6 +266,11 @@ export function createApp(opts: AppOptions): Server {
         requireAi()
         chooseModels(await readJson(req))
         return { chosen: chosenModels() }
+      case 'GET /api/ai/conversation':
+        return { conversation: conversation(store, requireAi('sentences').model) }
+      case 'POST /api/ai/conversation/fresh':
+        forget(store)
+        return { conversation: null }
       case 'POST /api/ai/sentences': {
         const body = await readJson<GenerateRequest>(req)
         if (!Array.isArray(body.words) || !body.words.length) throw new HttpError(400, 'Expected words')

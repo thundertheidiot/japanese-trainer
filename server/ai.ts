@@ -13,6 +13,10 @@ export interface AiReply {
   /** Names the conversation up to here, to go on from. */
   id: string
   json: Record<string, unknown>
+  /** Tokens in the conversation up to here, or 0 when the service doesn't say. */
+  tokens: number
+  /** How many of them the provider still had cached for this reply. */
+  cached: number
 }
 
 /** Far more than any answer asked for here. */
@@ -51,7 +55,7 @@ async function call(ai: AiOptions, path: string, timeout: number, body?: object)
 
 interface ResponseObject {
   id: string
-  status?: string
+  usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } | null } | null
   output: { type: string; content?: { type: string; text?: string }[] }[]
 }
 
@@ -71,7 +75,11 @@ export async function ask(ai: AiOptions, instructions: string, input: string, pr
   try {
     const reply = JSON.parse(body) as ResponseObject
     const said = reply.output.flatMap((o) => (o.type === 'message' ? (o.content ?? []) : [])).map((c) => (c.type === 'output_text' ? (c.text ?? '') : ''))
-    return { id: reply.id, json: parseReply(said.join('')) }
+    const { usage } = reply
+    return {
+      id: reply.id, json: parseReply(said.join('')),
+      tokens: (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0), cached: usage?.input_tokens_details?.cached_tokens ?? 0,
+    }
   } catch {
     throw new AiError("The AI's reply wasn't in the expected format. Try again.")
   }

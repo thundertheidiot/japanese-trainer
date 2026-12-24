@@ -86,6 +86,20 @@ export interface AiModels {
   chosen: Partial<Record<AiTask, string>>
 }
 
+/** The conversation that sentences and answers go on with. */
+export interface PracticeConversation {
+  /** Requests so far. */
+  turns: number
+  /** Its size, which the next request sends along; 0 when unknown. */
+  tokens: number
+  /** How much of the last request came from the provider's cache. */
+  cached: number
+  /** Milliseconds since the last request. */
+  age: number
+  /** Milliseconds until the cache runs out, 0 when it has, or null when that isn't known for this model. */
+  cacheLeft: number | null
+}
+
 export interface ReviewCounts {
   new: number
   learning: number

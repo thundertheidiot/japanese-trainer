@@ -36,9 +36,14 @@ answers (`ai-models` in the settings table).
 
 `server/ai.ts` uses the proxy's `/responses`, which keeps conversations: each request names the reply it goes on from and sends
 only what is new, and the provider has the rest cached. Writing sentences and checking answers share one conversation a day
-(`server/practice.ts`), so the AI knows what it wrote and what you got wrong. It starts over after 40 turns, with another
+(`server/practice.ts`), so the AI knows what it wrote and what you got wrong. It starts over after 40 turns, on a new day, with another
 model, or when the proxy no longer has it, and then gets your latest mistakes and notes again. An episode of the story is a
-conversation of its own, which the rewrites go on with. Another API works too if it has `/responses` with
+conversation of its own, which the rewrites go on with. 
+The Sentences tab shows how big that conversation is, how much of the last request came from cache, and how long the cache
+lasts: an hour after each request with a `claude/` model, as albedo asks for; other providers don't promise a time.
+**Start fresh** drops the conversation, so an expired one isn't sent again in full.
+
+Another API works too if it has `/responses` with
 `previous_response_id`.
 
 ### Story
