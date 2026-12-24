@@ -3,10 +3,10 @@
 What this is, how to run and deploy it, how it's laid out and how to extend it.
 
 Japanese study drills: hiragana / katakana recognition, plus vocabulary and sentence practice
-(reading, meaning matching, speed typing) with JLPT levels, spaced-repetition scheduling and
+(reading, recalling and matching meanings, speed typing) with JLPT levels, spaced-repetition scheduling and
 text-to-speech. Svelte 5 + TypeScript + Vite.
 
-It opens on **Today**: your Anki reviews, which you can do right here, a drill of the words you failed, a few AI-written sentences
+It opens on **Today**: your Anki reviews, which you can do right here, a drill of the meanings of words you failed, a few AI-written sentences
 using your recent words, and one grammar card. Everything you answer goes into one learner profile on
 the server, shared by all your devices and readable by any AI you study with.
 
@@ -171,13 +171,40 @@ src/
     anki/               Words + example sentences from your Anki cards via AnkiConnect
   modes/                How to quiz; a mode can limit itself to some sources (`sources`)
     registry.ts         MODES
-    single/             One item at a time
+    single/             Type the reading, one item at a time
+    meaning/            Type the English, one item at a time (vocab and anki)
     grid/               Everything on screen at once
-    match/              Match words to English meanings on a rolling board (vocab only)
+    match/              Match words to English meanings on a rolling board (vocab and anki)
     type/               Speed typing: a stream of words typed as romaji, with WPM and accuracy
   components/           Shared UI: row picker, mode picker, start bar, prompt (with furigana), results
   App.svelte            Tabs + setup → quiz → results flow
 ```
+
+## What counts as knowing a word
+
+Reading a word, knowing what it means and recognising it by ear are separate skills, and each has its own
+schedule, misses and "due" date. In the history, reading is stored under the item's plain id (`anki:1`), the others
+with a suffix (`anki:1#meaning`, `anki:1#listening`; `skillId` in `server/schedule.ts`).
+
+| Skill | Practised by |
+| --- | --- |
+| reading | One at a time, All at once, Speed typing |
+| meaning | Recall meanings, Match meanings, Sentences |
+
+- **Progress from before this split stays where it was**, on the plain id. So it now counts as reading, including
+  what came from matching meanings and from sentences, and every word starts as new for its meaning.
+- The setup screens show, and smart order uses, the schedule of the skill the chosen mode tests.
+  "Reset progress" forgets all skills of the matching words.
+- Reading drills don't show the English until you've answered.
+- Two words written the same way (聞く "to ask", 聞く "to hear") are told apart by the card's example sentence.
+  Without one, a meaning drill shows the reading and a reading drill the English.
+- **Recall meanings** accepts any one of the meanings listed, with a small typo (`src/lib/quiz/meaning.ts`). A fair answer it
+  refuses can be taken back with "I was right"; nothing of the miss is kept. It leaves example sentences out.
+- **Speed typing** scores a word when the run ends, so one fixed with Backspace counts as right. A word ended by
+  accident is a slip: it costs speed, but isn't stored and doesn't touch the schedule. The rule is in
+  `src/modes/type/slips.ts`.
+- **Today** asks for the meaning of words you failed in Anki, plus meanings you missed here. What you misread
+  here gets its own drill below that.
 
 ## Anki
 
@@ -210,7 +237,8 @@ heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter 
   as the answer; the rest are accepted alternatives. Vocab picks new rows up automatically.
 - **Add phrases:** append to `data/vocab/phrases.ts` (`npm test` checks each one is quizzable).
 - **Add a mode:** create `modes/<name>/<Name>Mode.svelte` that takes `QuizModeProps`, records answers
-  with `ResultTracker`, and calls `onfinish(tracker.result())`; register it in `modes/registry.ts`.
+  with `ResultTracker`, and calls `onfinish(tracker.result())`; register it in `modes/registry.ts`
+  with the `skill` it tests, which decides whose schedule it moves.
   Options declared there appear on the setup screen and reach the mode via `options`.
 - **Add a source** (kanji meanings, numbers, …): make a setup component taking `SourceSetupProps` that
   calls `onstart(items)` with `QuizItem`s, and register it in `sources/registry.ts`.

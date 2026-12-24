@@ -11,7 +11,22 @@ function scriptOf(e: VocabEntry): ItemScript {
   return 'mixed'
 }
 
-export function toQuizItem(e: VocabEntry, opts: { showFurigana: boolean }): QuizItem | null {
+/** Ids of the words that are written like another one of the same source: 方 (ほう) and 方 (かた). */
+export function sharedSpellings(entries: Iterable<VocabEntry>): Set<string> {
+  const byText = new Map<string, { ids: string[]; words: Set<string> }>()
+  for (const e of entries) {
+    if (e.kind !== 'word') continue
+    const key = `${e.id.split(':', 1)[0]}|${e.text}`
+    const g = byText.get(key) ?? { ids: [], words: new Set() }
+    g.ids.push(e.id)
+    // The same card twice is one word.
+    g.words.add(`${e.reading}|${e.meaning}`)
+    byText.set(key, g)
+  }
+  return new Set([...byText.values()].flatMap((g) => (g.words.size > 1 ? g.ids : [])))
+}
+
+export function toQuizItem(e: VocabEntry, opts: { showFurigana: boolean; shared?: Set<string> }): QuizItem | null {
   const compileOpts = { lenientParticles: e.kind !== 'word' }
   const compiled = compileReading(e.reading, compileOpts)
   if (!compiled) return null
@@ -29,5 +44,7 @@ export function toQuizItem(e: VocabEntry, opts: { showFurigana: boolean }): Quiz
     parts: compiled.parts,
     script: scriptOf(e),
     spaced: e.kind !== 'word',
+    shared: opts.shared?.has(e.id) || undefined,
+    context: e.context,
   }
 }

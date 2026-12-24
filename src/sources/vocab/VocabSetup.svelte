@@ -1,22 +1,25 @@
 <script lang="ts">
+  import { skillId, SKILLS } from '../../../server/schedule'
   import ModePicker from '../../components/ModePicker.svelte'
   import ScriptColumn from '../../components/ScriptColumn.svelte'
   import StartBar from '../../components/StartBar.svelte'
   import { SCRIPTS } from '../../data/kana'
   import { VOCAB_KINDS, type VocabEntry } from '../../data/vocab/types'
-  import { resetHistory, statusOf, type ItemStatus } from '../../lib/history.svelte'
+  import { history, resetHistory, statusOf, type ItemStatus } from '../../lib/history.svelte'
   import { toggleKeys } from '../../lib/quiz/selection'
   import { shuffle } from '../../lib/quiz/shuffle'
   import type { QuizItem } from '../../lib/quiz/types'
-  import { settings } from '../../lib/settings.svelte'
+  import { currentModeId, settings } from '../../lib/settings.svelte'
+  import { getMode } from '../../modes/registry'
   import type { SourceSetupProps } from '../types'
   import { filterVocab, pickSmart } from './filter'
-  import { toQuizItem } from './items'
+  import { sharedSpellings, toQuizItem } from './items'
   import { loadSentences, loadVocab } from './load'
 
   let { onstart }: SourceSetupProps = $props()
 
   const v = settings.vocab
+  const mode = $derived(getMode(currentModeId(), 'vocab'))
   let words = $state<VocabEntry[] | null>(null)
   let sentences = $state<VocabEntry[] | null>(null)
   let loadError = $state('')
@@ -28,16 +31,16 @@
   const entries = $derived(words && (!v.kinds.sentence || sentences) ? [...words, ...(sentences ?? [])] : null)
 
   const selection = $derived(new Set(v.selection))
-  const matching = $derived(entries ? filterVocab(entries, v) : [])
+  const matching = $derived(entries ? filterVocab(entries, v).filter((e) => e.kind !== 'sentence' || !mode.noSentences) : [])
   const roundSize = $derived(v.count ? Math.min(v.count, matching.length) : matching.length)
   /** In smart order, preview what the next round will actually contain. */
   /** Smart order needs the history; untracked rounds just draw at random from the filters. */
   const smart = $derived(settings.trackProgress && v.order === 'smart')
-  const preview = $derived(smart ? pickSmart(matching, Math.min(18, roundSize)) : shuffle(matching).slice(0, 18))
+  const preview = $derived(smart ? pickSmart(matching, Math.min(18, roundSize), Date.now(), mode.skill) : shuffle(matching).slice(0, 18))
   const counts = $derived.by(() => {
     const now = Date.now()
     const c: Record<ItemStatus, number> = { due: 0, new: 0, learning: 0, known: 0 }
-    for (const e of matching) c[statusOf(e.id, now)]++
+    for (const e of matching) c[statusOf(skillId(e.id, mode.skill), now)]++
     return c
   })
 
@@ -53,15 +56,20 @@
     { value: 1, label: 'N5–N1' },
   ]
 
+  /** History ids of these words, for every skill. */
+  const historyIds = (list: VocabEntry[]) => list.flatMap((e) => SKILLS.map((s) => skillId(e.id, s)))
+  const hasProgress = $derived(historyIds(matching).some((id) => id in history))
+
   function resetProgress() {
     if (!entries) return
     const scope = matching.length < entries.length ? `the ${matching.length.toLocaleString()} matching words` : 'all words'
-    if (confirm(`Forget your progress on ${scope}? This can't be undone.`)) resetHistory(matching.map((e) => e.id))
+    if (confirm(`Forget your progress on ${scope}, both reading and meaning? This can't be undone.`)) resetHistory(historyIds(matching))
   }
 
   function start() {
-    const picked = smart ? pickSmart(matching, roundSize) : shuffle(matching).slice(0, roundSize)
-    const items = picked.map((e) => toQuizItem(e, { showFurigana: v.showFurigana })).filter((i): i is QuizItem => !!i)
+    const picked = smart ? pickSmart(matching, roundSize, Date.now(), mode.skill) : shuffle(matching).slice(0, roundSize)
+    const shared = sharedSpellings(words ?? [])
+    const items = picked.map((e) => toQuizItem(e, { showFurigana: v.showFurigana, shared })).filter((i): i is QuizItem => !!i)
     onstart(items)
   }
 </script>
@@ -160,19 +168,20 @@
   {:else if !entries}Loading dictionary…
   {:else}{matching.length.toLocaleString()} matching{/if}
 </h3>
+{#if mode.noSentences && v.kinds.sentence}<p class="muted">{mode.name} leaves sentences out.</p>{/if}
 {#if entries && matching.length}
   <div class="stats">
     {#each Object.entries(counts) as [status, n] (status)}
       <span class="stat" data-status={status}><i></i>{n.toLocaleString()} {status}</span>
     {/each}
-    {#if counts.new < matching.length}<button class="link" onclick={resetProgress}>Reset progress</button>{/if}
+    {#if hasProgress}<button class="link" onclick={resetProgress}>Reset progress</button>{/if}
     {#if !settings.trackProgress}<span class="paused">tracking off</span>{/if}
   </div>
 {/if}
 {#if preview.length}
   <div class="preview">
     {#each preview as e (e.id)}
-      <span class="jp word" data-status={statusOf(e.id)} title={`${e.reading} — ${e.meaning}`}>{e.text}</span>
+      <span class="jp word" data-status={statusOf(skillId(e.id, mode.skill))} title={`${e.reading} — ${e.meaning}`}>{e.text}</span>
     {/each}
   </div>
 {:else if entries}

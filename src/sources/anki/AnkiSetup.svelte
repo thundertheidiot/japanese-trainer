@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillId } from '../../../server/schedule'
   import ModePicker from '../../components/ModePicker.svelte'
   import StartBar from '../../components/StartBar.svelte'
   import type { VocabEntry } from '../../data/vocab/types'
@@ -7,16 +8,18 @@
   import { shuffle } from '../../lib/quiz/shuffle'
   import type { QuizItem } from '../../lib/quiz/types'
   import { ankiUrl, server } from '../../lib/server.svelte'
-  import { settings } from '../../lib/settings.svelte'
+  import { currentModeId, settings } from '../../lib/settings.svelte'
+  import { getMode } from '../../modes/registry'
   import type { SourceSetupProps } from '../types'
   import { pickSmart } from '../vocab/filter'
-  import { toQuizItem } from '../vocab/items'
+  import { sharedSpellings, toQuizItem } from '../vocab/items'
   import { buildQuery, guessFields, noteToEntries, ROLES, SCOPES, type FieldMap } from './notes'
   import { readingLookup } from './words'
 
   let { onstart }: SourceSetupProps = $props()
 
   const a = settings.anki
+  const mode = $derived(getMode(currentModeId(), 'anki'))
   let decks = $state<string[] | null>(null)
   let notes = $state<AnkiNote[] | null>(null)
   let error = $state('')
@@ -92,11 +95,12 @@
     let skipped = 0
     const maps = new Map(models.map((m) => [m.name, fieldMap(m.name, m.fields)]))
     // Decks often reuse an example sentence (or a word) across notes; keep the first.
+    // Words also differ by meaning: 聞く "to ask" and 聞く "to hear" are two.
     const seen = new Set<string>()
     ;(notes ?? []).forEach((n, i) => {
       const r = noteToEntries(n, maps.get(n.modelName)!, i, (t) => lookup?.get(t))
       for (const e of r.entries) {
-        const key = `${e.kind}|${e.text}|${e.reading}`
+        const key = `${e.kind}|${e.text}|${e.reading}|${e.kind === 'word' ? e.meaning : ''}`
         if (seen.has(key)) continue
         seen.add(key)
         all.push(e)
@@ -105,22 +109,23 @@
     })
     return { all, skipped }
   })
-  const matching = $derived(built.all.filter((e) => (e.kind === 'sentence' ? a.kinds.sentence : a.kinds.word)))
+  const matching = $derived(built.all.filter((e) => (e.kind === 'sentence' ? a.kinds.sentence && !mode.noSentences : a.kinds.word)))
   const roundSize = $derived(a.count ? Math.min(a.count, matching.length) : matching.length)
   const smart = $derived(settings.trackProgress && a.order === 'smart')
-  const preview = $derived(smart ? pickSmart(matching, Math.min(18, roundSize)) : matching.slice(0, 18))
+  const preview = $derived(smart ? pickSmart(matching, Math.min(18, roundSize), Date.now(), mode.skill) : matching.slice(0, 18))
   const counts = $derived.by(() => {
     const now = Date.now()
     const c: Record<ItemStatus, number> = { due: 0, new: 0, learning: 0, known: 0 }
-    for (const e of matching) c[statusOf(e.id, now)]++
+    for (const e of matching) c[statusOf(skillId(e.id, mode.skill), now)]++
     return c
   })
 
   const COUNTS = [10, 20, 50, 100, 0]
 
   function start() {
-    const picked = smart ? pickSmart(matching, roundSize) : shuffle(matching).slice(0, roundSize)
-    onstart(picked.map((e) => toQuizItem(e, { showFurigana: a.showFurigana })).filter((i): i is QuizItem => !!i))
+    const picked = smart ? pickSmart(matching, roundSize, Date.now(), mode.skill) : shuffle(matching).slice(0, roundSize)
+    const shared = sharedSpellings(built.all)
+    onstart(picked.map((e) => toQuizItem(e, { showFurigana: a.showFurigana, shared })).filter((i): i is QuizItem => !!i))
   }
 </script>
 
@@ -229,6 +234,7 @@
       {built.skipped} skipped: no reading found (add a Reading or furigana field) or characters that can't be typed as romaji.
     </p>
   {/if}
+  {#if mode.noSentences && a.kinds.sentence}<p class="muted small">{mode.name} leaves example sentences out.</p>{/if}
   {#if matching.length}
     <div class="stats">
       {#each Object.entries(counts) as [status, n] (status)}
@@ -237,7 +243,7 @@
     </div>
     <div class="preview">
       {#each preview as e (e.id)}
-        <span class="jp word" data-status={statusOf(e.id)} title={`${e.reading} — ${e.meaning}`}>{e.text}</span>
+        <span class="jp word" data-status={statusOf(skillId(e.id, mode.skill))} title={`${e.reading} — ${e.meaning}`}>{e.text}</span>
       {/each}
     </div>
   {:else if notes}

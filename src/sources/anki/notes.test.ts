@@ -83,6 +83,22 @@ describe('noteToEntries', () => {
   })
 })
 
+describe('words written alike', () => {
+  const map = guessFields(KAISHI)
+  const entry = (id: number, word: string, reading: string, meaning: string, sentence = '') =>
+    noteToEntries(note({ Word: word, 'Word Reading': reading, 'Word Meaning': meaning, 'Sentence Furigana': sentence }, id), map, 0).entries[0]
+  it('carry their sentence, without its furigana', () => {
+    expect(entry(1, '方', 'かた', 'person', 'あの<b> 方[かた]</b>は 先生[せんせい]です。').context).toEqual({ before: 'あの', word: '方', after: 'は先生です。' })
+    expect(entry(1, '方', 'かた', 'person', 'あの 方[かた]です。').context).toEqual({ before: 'あの方です。', word: '', after: '' })
+    expect(entry(1, '方', 'かた', 'person').context).toBeUndefined()
+  })
+  it('are marked, unless they are the same card twice', async () => {
+    const { sharedSpellings } = await import('../vocab/items')
+    const words = [entry(1, '方', 'かた', 'person'), entry(2, '方', 'ほう', 'direction'), entry(3, '本', 'ほん', 'book'), entry(4, '本', 'ほん', 'book')]
+    expect([...sharedSpellings(words)]).toEqual(['anki:1', 'anki:2'])
+  })
+})
+
 describe('buildQuery', () => {
   it('combines deck, scope and extra search', () => {
     expect(buildQuery('Kaishi 1.5k', 'studied', '')).toBe('"deck:Kaishi 1.5k" -is:new')
