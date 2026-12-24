@@ -69,6 +69,10 @@ The Japanese is checked, not taken on trust:
 - Lines with more than one new word, and a missing new point, go back to the AI, at most twice. What is still
   wrong after that is kept and said on the page. A point that never made it in isn't counted as introduced.
 
+In both reader views, tapping a word asks you to guess its meaning from context first. After a short pause,
+**Show meaning** lets you check. A line's translation and breakdown work the same way, so you can still get
+help when you're stuck.
+
 After reading come questions, on the episode's own lines where possible. Reading alone isn't progress; answers
 are, under ids like `grammar:te-iru`. "I know this already" gives a point the schedule of one right answer
 without recording an answer, so it counts as met and comes back for a check.

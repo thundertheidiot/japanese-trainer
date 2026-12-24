@@ -4,6 +4,7 @@
   import About from './About.svelte'
   import type { Chunk } from './explain'
   import { follow } from './follow'
+  import Recall from './Recall.svelte'
   import Tools from './Tools.svelte'
   import Words from './Words.svelte'
 
@@ -19,9 +20,13 @@
 <li class:reading data-line={index} {@attach follow(() => reading)}>
   {#if line.speaker}<span class="speaker jp">{line.speaker}</span>{/if}
   <p class="ja jp" class:furigana={settings.story.furigana}><Words {line} {open} onpick={(c) => (open = c)} /></p>
-  {#if open}<div class="about" role="status"><About {line} chunk={open} {words} /></div>{/if}
-  {#if english}<p class="en">{line.en}</p>{/if}
-  {#if pieces}<div class="about"><About {line} {words} /></div>{/if}
+  {#if open}
+    {#key open}
+      <div class="about"><Recall prompt="What might this mean here?" answer="meaning"><About {line} chunk={open} {words} /></Recall></div>
+    {/key}
+  {/if}
+  {#if english}<div class="about"><Recall prompt="How would you put this line in English?" answer="translation"><p>{line.en}</p></Recall></div>{/if}
+  {#if pieces}<div class="about"><Recall prompt="Can you work out how this line fits together?" answer="breakdown"><About {line} {words} /></Recall></div>{/if}
   <Tools {line} bind:english bind:pieces />
 </li>
 
@@ -34,5 +39,4 @@
   .ja { font-size: 1.4rem; line-height: 1.7; }
   .ja.furigana { line-height: 2.1; }
   .about { background: var(--chip); border-radius: 10px; padding: 10px 12px; margin: 6px 0; font-size: 0.95rem; }
-  .en { margin: 4px 0; }
 </style>

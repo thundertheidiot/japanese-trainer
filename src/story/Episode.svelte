@@ -131,7 +131,7 @@
     {#if settings.story.view === 'page'}<label class="muted"><input type="checkbox" bind:checked={settings.vertical} /> Vertical</label>{/if}
     {#if server.tutor && !asking}<button class="link" onclick={openTutor}>Ask the tutor</button>{/if}
     {#if canSpeak()}<button class="link" onclick={playAll}>{playing >= 0 ? 'Stop' : 'Listen to it all'}</button>{/if}
-    <span class="muted">Tap a word to see what it does.{#if hasNew}{' '}<span class="dotted">Dotted</span> words are new.{/if}</span>
+    <span class="muted">Try to work out the meaning first. Tap a word to check after a short pause.{#if hasNew}{' '}<span class="dotted">Dotted</span> words are new.{/if}</span>
   </div>
   {#if missing}<p class="muted">Today's new grammar was to be <span class="jp">{missing.name}</span>, but the story ended up without it. It gets another chance next time.</p>{/if}
   {#if over}<p class="muted">{over === 1 ? 'One line has' : `${over} lines have`} more than one new word.</p>{/if}
