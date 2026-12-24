@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { isNegative, readClause, tenseOf } from './grammar-english.ts'
 import { adjForms, verbForms } from './grammar-forms.ts'
+import { wrongLabels } from './grammar-labels.ts'
 import { chooseGrammar, findGrammar, GRAMMAR, grammarItemId, grammarQuestions, type GrammarQuestion, type Token } from './grammar.ts'
 import { afterAnswer } from './schedule.ts'
 import type { ItemStat } from './types.ts'
@@ -261,13 +262,15 @@ describe('grammarQuestions', () => {
       const questions = grammarQuestions(LINES.map(([ja, en]) => line(ja, en)), GRAMMAR.map((p) => p.id), 99, seeded(seed * 104729))
       expect(questions.length).toBeGreaterThan(20)
       for (const q of questions) {
+        if (q.line < 0) continue // the syllabus's own example, tested below
         const [ja, en] = LINES[q.line]
         expect(q.en).toBe(en)
         expect(q.options.filter((o) => o === q.answer), JSON.stringify(q)).toHaveLength(1)
         expect(new Set(q.options).size).toBe(q.options.length)
         expect(q.options.length).toBeGreaterThanOrEqual(3)
         if (q.kind === 'fill') expect(q.before + q.answer + q.after).toBe(ja)
-        else expect([q.before, q.after, q.answer]).toEqual([ja, '', en])
+        else if (q.kind === 'meaning') expect([q.before, q.after, q.answer]).toEqual([ja, '', en])
+        else expect(q.before + q.piece + q.after).toBe(ja)
         // は/が, に/へ and から/ので are often both fine.
         for (const pair of [['は', 'が'], ['に', 'へ'], ['から', 'ので'], ['けど', 'が'], ['とき', 'たら']]) {
           if (pair.includes(q.answer)) expect(q.options.filter((o) => pair.includes(o)), JSON.stringify(q)).toHaveLength(1)
@@ -284,15 +287,19 @@ describe('grammarQuestions', () => {
     const q = kinds('tai', '家に帰りたいです。', 'I want to go home.').meaning
     expect(q?.options.toSorted()).toEqual(['I want to go home.', "I don't want to go home.", 'I went home.', "I won't go home."].toSorted())
   })
-  it('skips lines whose English does not settle it', () => {
+  it('asks no fill or meaning where the English does not settle it', () => {
     // "I'm tired" for a past form, "Don't you…?" for a plain question, a tense English hides.
-    expect(ask('ta', '疲れた。', "I'm tired.")).toEqual([])
-    expect(ask('ta', '本を読んだ。', 'I read a book.')).toEqual([])
-    expect(ask('masu', '明日来ますか。', "Aren't you coming tomorrow?")).toEqual([])
-    expect(ask('mashita', '分かりました。', 'I see.')).toEqual([])
-    expect(ask('mo', '私も行きます。', "I'm going.")).toEqual([])
-    expect(ask('te-iru', '兄は結婚しています。', 'My brother is married.')).toEqual([])
-    expect(ask('wa', '日曜日は休みです。', 'Sunday is a day off.')).toEqual([])
+    for (const [id, ja, en] of [
+      ['ta', '疲れた。', "I'm tired."],
+      ['ta', '本を読んだ。', 'I read a book.'],
+      ['masu', '明日来ますか。', "Aren't you coming tomorrow?"],
+      ['mashita', '分かりました。', 'I see.'],
+      ['mo', '私も行きます。', "I'm going."],
+      ['te-iru', '兄は結婚しています。', 'My brother is married.'],
+      ['wa', '日曜日は休みです。', 'Sunday is a day off.'],
+    ]) {
+      expect(ask(id, ja, en).map((q) => q.kind), ja).toEqual(['use'])
+    }
   })
   it('leaves out options that could be right as well', () => {
     expect(ask('masu', '音が聞こえますか。', 'Do you hear the sound?')[0].options).not.toContain('ません')
@@ -301,15 +308,103 @@ describe('grammarQuestions', () => {
     expect(ask('ni-time', '五時に終わります。', 'It ends at five.')[0].options).not.toContain('で')
     expect(ask('to-with', '友達と話しました。', 'I talked with a friend.')[0].options).not.toContain('に')
   })
+  it('falls back on what the piece does, once, preferring a line of the story', () => {
+    const story = [line('兄は学生です。', 'My brother is a student.'), line('疲れた。', "I'm tired.")]
+    const [q, ...more] = grammarQuestions(story, ['ta'], 5, seeded())
+    expect(more).toEqual([])
+    expect(q).toMatchObject({ id: 'ta', line: 1, kind: 'use', before: '', piece: '疲れた', after: '。', answer: 'did (casual)', en: "I'm tired." })
+    expect(grammarQuestions(story, ['toki'], 5, seeded())).toMatchObject([{ id: 'toki', line: -1, kind: 'use', before: '子供の', piece: 'とき', answer: 'when' }])
+    // Not when there's something better to ask.
+    expect(grammarQuestions(story, ['desu'], 5, seeded()).map((x) => x.kind)).not.toContain('use')
+  })
+  it('keeps the order of focus when there are more points than max', () => {
+    expect(grammarQuestions([line('兄は学生です。', 'My brother is a student.')], ['toki', 'desu', 'node', 'kedo'], 3, seeded()).map((q) => q.id)).toEqual(['toki', 'desu', 'node'])
+  })
+  it('has a question for every point, with or without a line for it', () => {
+    const byShort = new Map(GRAMMAR.map((p) => [p.short, p.id]))
+    expect(byShort.size).toBe(GRAMMAR.length)
+    for (const p of GRAMMAR) {
+      const ja = plain(p.example.ja)
+      const t = tokenize(ja)
+      const found = findGrammar(t)
+      const own = found.find((f) => f.id === p.id)!
+      const text = (from: number, to: number) => t.slice(from, to).map((k) => k.text).join('')
+      const there = found.filter((f) => f.id !== p.id && f.from < own.to && f.to > own.from).map((f) => f.id)
+      for (let seed = 1; seed < 15; seed++) {
+        const alone = grammarQuestions([], [p.id], 5, seeded(seed * 7919))
+        expect(alone, p.id).toHaveLength(1)
+        const [q] = alone
+        expect(q).toMatchObject({ id: p.id, line: -1, kind: 'use', answer: p.short, en: p.example.en })
+        // The syllabus names the same piece as the finder does.
+        expect([q.before, q.piece, q.after]).toEqual([text(0, own.from), text(own.from, own.to), text(own.to, t.length)])
+        expect(q.options).toHaveLength(4)
+        expect(new Set(q.options).size).toBe(4)
+        expect(q.options.filter((o) => o === p.short)).toHaveLength(1)
+        for (const o of q.options) expect(there, `${p.id}: ${o}`).not.toContain(byShort.get(o))
+        const inStory = grammarQuestions([line(ja, p.example.en)], [p.id], 5, seeded(seed * 7919))
+        expect(inStory.length, p.id).toBeGreaterThan(0)
+        for (const s of inStory) expect([s.id, s.line]).toEqual([p.id, 0])
+      }
+    }
+  })
+  it('never offers labels that come to the same thing, or belong to the same tokens', () => {
+    const pairs = [['kara-because', 'node'], ['ni-goal', 'e'], ['masu', 'dict'], ['mashou', 'you'], ['ni-place', 'de-place'], ['mashita', 'ta'], ['toki', 'tara'], ['wa', 'ga'], ['aru-iru', 'datta'], ['ni-person', 'o']]
+    const short = (id: string) => GRAMMAR.find((p) => p.id === id)!.short
+    for (const [a, b] of [...pairs, ...pairs.map(([x, y]) => [y, x])]) {
+      for (let seed = 1; seed < 60; seed++) expect(grammarQuestions([], [a], 1, seeded(seed * 7919))[0].options, a).not.toContain(short(b))
+    }
+    // Whatever else the finder sees on the same tokens is left out too.
+    const all = GRAMMAR.map((p) => p.id)
+    expect(wrongLabels('desu', [], (ids) => ids)).toHaveLength(3)
+    expect(wrongLabels('desu', all.filter((id) => id !== 'mashou'), (ids) => ids)).toEqual([short('mashou')])
+  })
+
+  /** One story a day: learns what chooseGrammar says, asked by grammarQuestions, without any story lines. */
+  function study(days: number, max: number, right: (day: number) => boolean) {
+    const stats: Record<string, ItemStat | undefined> = {}
+    const introducedOn: number[] = []
+    let idle = 0
+    for (let day = 0; day < days; day++) {
+      const now = Date.UTC(2026, 0, 1) + day * 24 * 60 * 60 * 1000
+      const { introduce, practise } = chooseGrammar(stats, now)
+      if (introduce) introducedOn.push(day)
+      const focus = [...(introduce ? [introduce] : []), ...practise].map((p) => p.id)
+      const questions = grammarQuestions([], focus, max, seeded(day + 1))
+      expect(questions.map((q) => q.id)).toEqual(focus.slice(0, max))
+      if (!focus.length && introducedOn.length < GRAMMAR.length) idle++
+      for (const q of questions) stats[grammarItemId(q.id)] = afterAnswer(stats[grammarItemId(q.id)], right(day), now)
+    }
+    return { met: Object.keys(stats).length, introducedOn, idle, stats }
+  }
+  it('takes a perfect learner through the whole syllabus', () => {
+    for (const max of [3, 5]) {
+      const { met, introducedOn, idle } = study(200, max, () => true)
+      expect(met).toBe(GRAMMAR.length)
+      // Nothing is introduced twice, and there's no day without anything to do on the way.
+      expect(introducedOn).toHaveLength(GRAMMAR.length)
+      expect(idle).toBe(0)
+    }
+  })
+  it('never leaves a learner who often misses without a way on', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const random = seeded(seed * 104729)
+      const { met, idle } = study(1500, 5, () => random() < 0.7)
+      expect(met).toBe(GRAMMAR.length)
+      expect(idle).toBe(0)
+      // Even wrong for months, then right: the way on opens again.
+      const late = study(400, 5, (day) => day > 120)
+      expect(late.met).toBe(GRAMMAR.length)
+      expect(late.idle).toBe(0)
+    }
+  })
   it('spreads over the focus points and lines, and stops at max', () => {
     const lines = LINES.map(([ja, en]) => line(ja, en))
     const some = grammarQuestions(lines, ['desu', 'o', 'ni-time'], 4, seeded())
     expect(some.slice(0, 3).map((q) => q.id)).toEqual(['desu', 'o', 'ni-time'])
     expect(some).toHaveLength(4)
     expect(new Set(some.map((q) => `${q.id} ${q.line}`)).size).toBe(4)
-    expect(grammarQuestions(lines, ['made', 'nope'], 5)).toEqual([])
+    expect(grammarQuestions(lines, ['nope'], 5)).toEqual([])
     expect(grammarQuestions(lines, ['desu'], 0)).toEqual([])
-    expect(grammarQuestions([], ['desu'], 5)).toEqual([])
     expect(some).toEqual(grammarQuestions(lines, ['desu', 'o', 'ni-time'], 4, seeded()))
   })
 })
