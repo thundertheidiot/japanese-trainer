@@ -11,7 +11,12 @@
   import { recordRun } from './lib/history.svelte'
   import { queueRound } from './lib/outbox.svelte'
   import type { QuizItem, QuizResult } from './lib/quiz/types'
-  import { server, serverReady, syncHistory } from './lib/server.svelte'
+  import type { Skill } from '../server/schedule'
+  import type { Plant } from '../server/types'
+  import Celebrate from './progress/Celebrate.svelte'
+  import ProgressPage from './progress/ProgressPage.svelte'
+  import { itemsFor } from './today/today'
+  import { ankiUrl, server, serverReady, syncHistory } from './lib/server.svelte'
   import ReviewPage from './review/ReviewPage.svelte'
   import { currentModeId, settings } from './lib/settings.svelte'
   import { getMode, MODES, resolveOptions } from './modes/registry'
@@ -19,7 +24,10 @@
   import { SOURCES, getSource } from './sources/registry'
   import TodayPage, { markDone, type Step } from './today/TodayPage.svelte'
 
-  type Phase = 'setup' | 'quiz' | 'results' | 'review'
+  /** Words in one go from the garden. */
+  const WATER = 15
+
+  type Phase = 'setup' | 'quiz' | 'results' | 'review' | 'progress'
 
   let phase = $state<Phase>('setup')
   let items = $state<QuizItem[]>([])
@@ -105,6 +113,17 @@
     phase = 'setup'
   }
 
+  /** Drills some of the plants in the garden that are due for a skill. */
+  async function water(plants: Plant[], skill: Skill) {
+    if (skill === 'listening') {
+      toSetup()
+      return open('listen')
+    }
+    const items = await itemsFor(plants.slice(0, WATER).map((p) => p.id), await ankiUrl())
+    if (!items.length) throw new Error("These words can't be found any more. Is Anki running?")
+    start(items, skill === 'meaning' ? 'meaning' : 'single')
+  }
+
   let pickingVoice = $state(false)
 
   let ready = $state(false)
@@ -125,6 +144,8 @@
     <Login />
   {:else if phase === 'review'}
     <ReviewPage onclose={toSetup} />
+  {:else if phase === 'progress'}
+    <ProgressPage onclose={toSetup} onwater={water} />
   {:else if phase === 'setup'}
     <header>
       <h1>Japanese Practice</h1>
@@ -141,7 +162,7 @@
       </div>
     </header>
     {#if settings.sourceId === 'today'}
-      <TodayPage onreview={() => (phase = 'review')} ondrill={(items, skill) => { step = skill === 'meaning' ? 'drill' : 'readings'; start(items, skill === 'meaning' ? 'meaning' : null) }} onsentences={practise} onopen={open} />
+      <TodayPage onreview={() => (phase = 'review')} ondrill={(items, skill) => { step = skill === 'meaning' ? 'drill' : 'readings'; start(items, skill === 'meaning' ? 'meaning' : null) }} onsentences={practise} onopen={open} ontab={openTab} onprogress={() => { phase = 'progress'; window.scrollTo({ top: 0 }) }} />
     {:else if settings.sourceId === 'sentences'}
       {#key sentences}
         <SentencesPage grammar={sentences?.grammar} autostart={!!sentences} onfinish={finishStep} />
@@ -175,6 +196,7 @@
     {/if}
   {/if}
 </main>
+<Celebrate />
 {#if pickingVoice}<VoicePicker onclose={() => (pickingVoice = false)} />{/if}
 
 <style>

@@ -24,7 +24,8 @@ export function studyDay(now = Date.now()): string {
   const d = new Date(now)
   // By the clock, not by subtracting hours: some nights have 23 or 25.
   if (d.getHours() < 4) d.setDate(d.getDate() - 1)
-  return d.toLocaleDateString('sv')
+  // By hand, as formatting dates is slow and some pages do this for every answer ever given.
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 /** An item's schedule after an answer. Shared by the app and the server, so both come to the same result. */

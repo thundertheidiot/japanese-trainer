@@ -257,3 +257,52 @@ export interface VoiceRequest extends VoiceTone {
   parts: VoicePart[]
   style: number
 }
+
+export interface Quest {
+  id: string
+  text: string
+  done: number
+  goal: number
+  xp: number
+  /** Where to do it. */
+  go: 'review' | 'drill' | 'listen' | 'story' | 'sentences' | 'mixups' | 'anki'
+}
+
+export interface Badge {
+  id: string
+  name: string
+  about: string
+  /** Study day it was earned, or null. */
+  earned: string | null
+  done: number
+  goal: number
+}
+
+/** A word in the garden. */
+export interface Plant {
+  /** Item id without the skill. */
+  id: string
+  prompt: string
+  reading: string | null
+  meaning: string | null
+  /** 0 seed, 1 sprout, 2 leaves, 3 bud, 4 in bloom. */
+  stage: number
+  /** Skills that are due. */
+  thirsty: ('reading' | 'meaning' | 'listening')[]
+}
+
+export interface ProgressState {
+  xp: number
+  level: number
+  /** XP into this level, and what the whole level takes. */
+  into: number
+  size: number
+  rank: { ja: string; en: string }
+  today: { day: string; xp: number; goal: number }
+  streak: { days: number; charms: number; safe: boolean }
+  quests: Quest[]
+  badges: Badge[]
+  /** The last 14 study days, oldest first. */
+  days: { day: string; xp: number }[]
+  garden: Plant[]
+}

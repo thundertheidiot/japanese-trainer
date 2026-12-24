@@ -65,6 +65,14 @@ export async function buildDrill(url: string | null): Promise<Drill> {
   }
 }
 
+/** Items to drill, by id and in this order. Ids that no longer exist are left out. */
+export async function itemsFor(ids: string[], url: string | null): Promise<QuizItem[]> {
+  const kana = new Map(buildKanaPool(ALL_KANA).map((k) => [k.id, k]))
+  const entries = await entriesById(ids, url)
+  const shared = await sharedAmong([...entries.values()], url)
+  return ids.map((id) => kana.get(id) ?? (entries.has(id) ? toQuizItem(entries.get(id)!, { showFurigana: false, shared }) : null)).filter((i) => !!i)
+}
+
 const ALL_KANA = SCRIPTS.flatMap((s) => s.groups.flatMap((g) => g.rows.map((r) => rowKey(s.id, g.id, r.id))))
 
 /** The words behind history ids. Ids that no longer exist are left out. */

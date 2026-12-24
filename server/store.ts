@@ -32,6 +32,8 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS anki_log (id INTEGER PRIMARY KEY, card INTEGER NOT NULL, ease INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS awards (id TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (id, day)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS episodes (day TEXT PRIMARY KEY, at INTEGER NOT NULL, episode TEXT NOT NULL);
     `)
@@ -148,6 +150,28 @@ export class Store {
   /** Newest first. */
   episodeList(): StoryState['episodes'] {
     return this.#db.prepare("SELECT day, episode ->> 'number' AS number, episode ->> 'title' AS title FROM episodes ORDER BY day DESC").all() as unknown as StoryState['episodes']
+  }
+
+  addAnkiLog(rows: { id: number; card: number; ease: number }[]): void {
+    const put = this.#db.prepare('INSERT OR IGNORE INTO anki_log VALUES (?, ?, ?)')
+    this.#db.exec('BEGIN')
+    try {
+      for (const r of rows) put.run(r.id, r.card, r.ease)
+      this.#db.exec('COMMIT')
+    } catch (e) {
+      this.#db.exec('ROLLBACK')
+      throw e
+    }
+  }
+
+  /** Something earned on a day; `once` in a lifetime, else once a day. */
+  addAward(id: string, day: string, once = false): void {
+    if (once && this.#db.prepare('SELECT 1 FROM awards WHERE id = ?').get(id)) return
+    this.#db.prepare('INSERT OR IGNORE INTO awards VALUES (?, ?)').run(id, day)
+  }
+
+  awards(): { id: string; day: string }[] {
+    return this.#db.prepare('SELECT id, day FROM awards').all() as { id: string; day: string }[]
   }
 
   /** Settings all devices share, as JSON. */
