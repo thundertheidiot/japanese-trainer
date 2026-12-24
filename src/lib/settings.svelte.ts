@@ -29,6 +29,12 @@ export interface VocabSettings {
   order: 'smart' | 'random'
 }
 
+/** The same filters for words in kanji you know, kept apart so switching doesn't change the others. */
+export interface KnownKanjiSettings extends VocabSettings {
+  /** Leave out words that are on a studied card themselves. */
+  skipCards: boolean
+}
+
 export interface AnkiSettings {
   /** AnkiConnect address. */
   url: string
@@ -80,6 +86,9 @@ export interface Settings {
   /** Selected kana rows for the kana source (see lib/quiz/selection.ts). */
   selection: string[]
   vocab: VocabSettings
+  /** What Vocabulary draws from: everything, or only what is written with kanji from studied Anki cards. */
+  vocabFrom: 'all' | 'known'
+  knownKanji: KnownKanjiSettings
   anki: AnkiSettings
   sentences: SentenceSettings
   /** `page`: one block of text; `lines`: every sentence with its tools. */
@@ -124,6 +133,22 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
     kanaFilter: true,
     jlpt: 0,
     order: 'smart',
+  },
+  vocabFrom: 'all',
+  knownKanji: {
+    selection: allHiragana,
+    kinds: { word: true, expression: true, phrase: true, sentence: true },
+    includeKanji: true,
+    showFurigana: false,
+    allowSpecial: true,
+    topN: 10000,
+    minLength: 0,
+    maxLength: 0,
+    count: 20,
+    kanaFilter: false,
+    jlpt: 0,
+    order: 'random',
+    skipCards: true,
   },
   anki: {
     url: DEFAULT_ANKI_URL,
