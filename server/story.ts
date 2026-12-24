@@ -1,4 +1,4 @@
-import { AiError, chat, type AiOptions } from './ai.ts'
+import { AiError, ask, type AiOptions, type AiReply } from './ai.ts'
 import { chooseGrammar, findGrammar, GRAMMAR, grammarItemId, type GrammarPoint } from './grammar.ts'
 import { splitSkill, studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
@@ -20,6 +20,8 @@ const WEAK_DAYS = 14
 const MAX_NOTES = 5
 const MAX_STEER = 500
 const STEER = 'story-steer'
+
+const INSTRUCTIONS = 'You are a patient Japanese tutor for a beginner (around JLPT N5/N4). Reply with a single JSON object and nothing else.'
 
 const FIRST_CAST: StoryPerson[] = [
   { name: 'アン', about: 'a student from abroad who just moved to a small Japanese town; curious about everything' },
@@ -156,8 +158,9 @@ ${req.upcoming.length ? `- For those other words, choose from what the learner s
 ${introduce ? `- New today, to be used in two or three lines: ${describe(introduce)}\n` : ''}${practise.length ? `- To be used again, each at least once:\n${practise.map((g) => `  ${describe(g)}`).join('\n')}\n` : ''}- Exactly one short, natural sentence per line.
 - Mark the reading of every kanji run in square brackets right after it: 学校[がっこう]へ行[い]きます。`
 
-  const reply = await chat(
+  let said: AiReply = await ask(
     ai,
+    INSTRUCTIONS,
     `Write the ${last ? 'next' : 'first'} episode of an ongoing story for a learner of Japanese: small everyday adventures, warm and a little funny, with something left open at the end.
 
 Cast:
@@ -169,6 +172,7 @@ Write 16 to 22 lines. They are shown as one block of text, so they have to read 
 
 Reply as {"title": "short English title", "lines": [{"speaker": "name from the cast, or empty for the narrator", "ja": "...", "en": "literal English translation that keeps the tense and the grammar, as one sentence"}], "summary": "two or three English sentences on what happened and what is still open, for whoever writes the next episode", "soFar": "the whole story up to and including this episode in at most 150 English words: what matters later, and every thread still open", "cast": [{"name": "only someone new", "about": "a few English words"}]}`,
   )
+  const reply = said.json
   const written = drafts(reply.lines).slice(0, MAX_LINES)
   if (!written.length) throw new AiError("The AI didn't return a story. Try again.")
   const had = new Set(cast.map((p) => p.name))
@@ -185,20 +189,18 @@ Reply as {"title": "short English title", "lines": [{"speaker": "name from the c
     const over = lines.map((line, i) => ({ line, i })).filter(({ line }) => line.newWords > 1)
     const missing = isMissing()
     if (!over.length && !missing) break
-    let again: Record<string, unknown>
     try {
-      again = await chat(
+      // The AI still has the rules, the words and what it wrote. A rewrite that didn't help wasn't used.
+      said = await ask(
         ai,
-        `Some lines of this story for a learner of Japanese break the rules. Rewrite only those and keep the story going.
+        INSTRUCTIONS,
+        `Some lines break the rules. Rewrite only those and keep the story going. Line numbers count from 1.
 
-${lines.map((l, i) => `${i + 1}. ${l.speaker || '(narrator)'}: ${l.ja}`).join('\n')}
-
-To rewrite:
-${over.map(({ line, i }) => `- Line ${i + 1} has ${line.newWords} words the learner doesn't know: ${newWords(line.pieces).join('、')}. Keep at most one of them.`).join('\n')}
+To rewrite, as they are now:
+${over.map(({ line, i }) => `- Line ${i + 1} (${line.ja}) has ${line.newWords} words the learner doesn't know: ${newWords(line.pieces).join('、')}. Keep at most one of them.`).join('\n')}
 ${missing ? `- Nothing uses ${describe(introduce!)}\n  Rewrite two lines of your choice so that they do.\n` : ''}
-${rules}
-
 Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en": "..."}]}`,
+        said.id,
       )
     } catch (e) {
       // A story with a hard line is better than none.
@@ -207,7 +209,7 @@ Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en":
     }
     const fixes = [
       ...new Map(
-        list(again.lines).flatMap((l) => {
+        list(said.json.lines).flatMap((l) => {
           const i = Number(l.number) - 1
           const [draft] = drafts([l])
           return draft && lines[i] ? [[i, { i, draft }] as const] : []

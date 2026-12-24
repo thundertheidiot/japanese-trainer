@@ -86,6 +86,9 @@ describe('HTTP', () => {
   let store: Store
   let aiReply = ''
   let aiPrompt = ''
+  let aiRequests: { model: string; instructions: string; input: string; previous_response_id?: string }[] = []
+  /** Ids the AI service has forgotten. */
+  let forgotten: string[] = []
   const ankiCalls: string[] = []
   const listen = async (s: Server) => {
     servers.push(s)
@@ -105,8 +108,12 @@ describe('HTTP', () => {
     writeFileSync(join(dir, 'index.html'), '<p>hi')
     const aiUrl = await listen(
       createServer(async (req, res) => {
-        aiPrompt = (await body(req)).messages[1].content
-        res.end(JSON.stringify({ choices: [{ message: { content: aiReply } }] }))
+        if (req.url === '/models') return void res.end(JSON.stringify({ data: [{ id: 'a/big' }, { id: 'a/small' }] }))
+        const r = await body(req)
+        aiRequests.push(r)
+        aiPrompt = r.input
+        if (forgotten.includes(r.previous_response_id)) return void res.writeHead(400).end('{"error": {"code": "previous_response_not_found"}}')
+        res.end(JSON.stringify({ id: `r${aiRequests.length}`, output: [{ type: 'message', content: [{ type: 'output_text', text: aiReply }] }] }))
       }),
     )
     const ankiUrl = await listen(
@@ -122,6 +129,8 @@ describe('HTTP', () => {
     for (const s of servers) s.close()
     servers = []
     ankiCalls.length = 0
+    aiRequests = []
+    forgotten = []
   })
 
   it('serves the app, but nothing outside it', async () => {
@@ -160,6 +169,34 @@ describe('HTTP', () => {
 
     aiReply = '{"sentences": []}'
     expect((await post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })).status).toBe(502)
+    // All in one conversation, which has the earlier answers.
+    expect(aiRequests.map((r) => r.previous_response_id)).toEqual([undefined, 'r1', 'r2', 'r3'])
+    expect(new Set(aiRequests.map((r) => r.instructions)).size).toBe(1)
+    expect(aiPrompt).not.toContain('It is a student.')
+
+    // Started over when it's gone, with what matters from before.
+    forgotten = ['r4']
+    aiReply = '{"sentences": [{"ja": "学校です。", "en": "It is a school.", "words": [1]}]}'
+    expect((await post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })).status).toBe(200)
+    expect(aiRequests.at(-1)!.previous_response_id).toBeUndefined()
     expect(aiPrompt).toContain('It is a student.')
+  })
+
+  it('lets each task have its own model', async () => {
+    const words = [{ id: 'anki:1', text: '学校', reading: 'がっこう', meaning: 'school' }]
+    aiReply = '{"sentences": [{"ja": "学校です。", "en": "It is a school.", "words": [1]}]}'
+    const write = () => post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })
+    const models = async () => (await fetch(base + '/api/ai/models')).json()
+    expect(await models()).toEqual({ models: ['a/big', 'a/small'], error: '', standard: 'test', chosen: {} })
+    await write()
+    await post('/api/ai/models', { story: 'a/big' })
+    await write()
+    await post('/api/ai/models', { sentences: 'a/small' })
+    await write()
+    await write()
+    expect(await models()).toMatchObject({ chosen: { story: 'a/big', sentences: 'a/small' } })
+    expect(aiRequests.map((r) => r.model)).toEqual(['test', 'test', 'a/small', 'a/small'])
+    // Another model has nothing of the conversation cached, and starts its own.
+    expect(aiRequests.map((r) => r.previous_response_id)).toEqual([undefined, 'r1', undefined, 'r3'])
   })
 })

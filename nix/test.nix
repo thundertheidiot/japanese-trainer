@@ -37,11 +37,12 @@ let
     jwks_uri = "https://idm.test/jwks";
   });
   aiReply = builtins.toJSON {
-    choices = [ { message.content = builtins.toJSON {
+    id = "reply";
+    output = [ { type = "message"; content = [ { type = "output_text"; text = builtins.toJSON {
       sentences = [ { ja = "学校[がっこう]です。"; en = "It is a school."; words = [ 1 ]; } ];
       title = "At school";
       lines = [ { speaker = ""; ja = "学校[がっこう]です。"; en = "It is a school."; } ];
-    }; } ];
+    }; } ]; } ];
   };
 in
 pkgs.testers.runNixOSTest {
@@ -59,7 +60,7 @@ pkgs.testers.runNixOSTest {
       enable = true;
       clientMaxBodySize = "100m";
       virtualHosts."sync.test" = https { "/".proxyPass = "http://127.0.0.1:27701"; };
-      virtualHosts."ai.test" = https { "= /v1/chat/completions".alias = pkgs.writeText "reply.json" aiReply; };
+      virtualHosts."ai.test" = https { "= /v1/responses".alias = pkgs.writeText "reply.json" aiReply; };
       # Lets the static reply above answer POST requests.
       appendHttpConfig = "error_page 405 =200 $uri;";
     };

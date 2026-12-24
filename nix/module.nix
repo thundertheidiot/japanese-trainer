@@ -239,13 +239,13 @@ in
       baseUrl = mkOption {
         type = types.nullOr types.str;
         default = null;
-        example = "https://openrouter.ai/api/v1";
-        description = "OpenAI-compatible API for the Sentences tab; null turns it off.";
+        example = "http://127.0.0.1:4318/v1";
+        description = "AI for the Sentences and Story tabs: albedo's proxy, or another API with /responses that keeps conversations; null turns it off.";
       };
       model = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = "Model name at that API.";
+        description = "Model to use, named as that API names it. Settings in the trainer can pick another one per task.";
       };
       apiKeyFile = mkOption {
         type = types.nullOr types.str;

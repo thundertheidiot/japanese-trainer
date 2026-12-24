@@ -27,6 +27,7 @@ let aiUrl = ''
 let store: Store
 let replies: (object | number)[] = []
 let prompts: string[] = []
+let requests: { model: string; instructions: string; input: string; previous_response_id?: string }[] = []
 const ai = () => ({ baseUrl: aiUrl, model: 'test' })
 
 const listen = async (s: Server) => {
@@ -37,14 +38,16 @@ const listen = async (s: Server) => {
 beforeEach(async () => {
   replies = []
   prompts = []
+  requests = []
   aiUrl = await listen(
     createServer(async (req, res) => {
       let body = ''
       for await (const c of req) body += c
-      prompts.push(JSON.parse(body).messages[1].content)
+      requests.push(JSON.parse(body))
+      prompts.push(requests.at(-1)!.input)
       const reply = replies.shift() ?? 500
       if (typeof reply === 'number') res.writeHead(reply).end('no')
-      else res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }] }))
+      else res.end(JSON.stringify({ id: `reply-${prompts.length}`, status: 'completed', output: [{ type: 'reasoning', content: [] }, { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(reply) }] }] }))
     }),
   )
   store = new Store(':memory:')
@@ -85,8 +88,12 @@ it('has only the lines with too many new words rewritten', async () => {
   replies = [story([OK, HARD, OK]), { lines: [{ number: 2, speaker: '(narrator)', ja: '犬[いぬ]は学校[がっこう]です。', en: 'x' }, { number: 9, ja: '。', en: 'x' }] }]
   const e = await write()
   expect(prompts).toHaveLength(2)
-  expect(prompts[1]).toContain("Line 2 has 2 words the learner doesn't know: 猫、駅.")
-  expect(prompts[1]).not.toMatch(/- Line [13] has/)
+  expect(prompts[1]).toContain("Line 2 (猫[ねこ]は駅[えき]です。) has 2 words the learner doesn't know: 猫、駅.")
+  expect(prompts[1]).not.toMatch(/- Line [13] /)
+  // It goes on in the same conversation, so nothing is said twice.
+  expect(requests.map((r) => r.previous_response_id)).toEqual([undefined, 'reply-1'])
+  expect(requests[1].instructions).toBe(requests[0].instructions)
+  expect(prompts[1]).not.toContain('Words the learner knows')
   expect(e.lines.map((l) => l.newWords)).toEqual([0, 1, 0])
   // An upcoming card is still new, but it comes with its meaning.
   expect(e.lines[1].speaker).toBe('')
@@ -259,4 +266,14 @@ it('keeps a wish that goes for every episode, and one that came while writing', 
   await vi.waitFor(() => expect(stories.state().writing).toBe(false), { timeout: 20_000 })
   expect(prompts[1]).toContain('A mystery')
   expect(stories.steer().text).toBe('A festival')
+})
+
+it('uses the model picked for the story', async () => {
+  const pick = (body: object) => fetch(`${base}/api/ai/models`, { method: 'POST', body: JSON.stringify(body) })
+  expect((await pick({ story: 5 })).status).toBe(400)
+  expect(await (await pick({ story: 'big' })).json()).toEqual({ chosen: { story: 'big' } })
+  replies = [story([OK])]
+  await write()
+  expect(requests[0].model).toBe('big')
+  expect(await (await pick({ story: null })).json()).toEqual({ chosen: {} })
 })

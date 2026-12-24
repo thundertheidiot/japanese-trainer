@@ -1,5 +1,5 @@
 import type {
-  CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer,
+  AiModels, AiTask, CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { history, updateHistory } from './history.svelte'
@@ -135,6 +135,9 @@ async function exchange(): Promise<void> {
 
 export const generateSentences = (req: GenerateRequest) =>
   call<{ sentences: PracticeSentence[] }>('/api/ai/sentences', req).then((r) => r.sentences)
+export const aiModels = () => call<AiModels>('/api/ai/models')
+/** Null goes back to the standard model. */
+export const chooseModel = (task: AiTask, model: string | null) => call<Pick<AiModels, 'chosen'>>('/api/ai/models', { [task]: model })
 export const checkAnswer = (req: CheckRequest) => call<CheckResult>('/api/ai/check', req)
 
 /** Wrong answers and duels of the last months, for the Mix-ups tab. */

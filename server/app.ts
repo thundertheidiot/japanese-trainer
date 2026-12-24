@@ -4,17 +4,18 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
-import { AiError, check, generate, type AiOptions } from './ai.ts'
+import { AiError, listModels, type AiOptions } from './ai.ts'
 import { AnkiCallError, ankiClient } from './anki.ts'
 import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
 import { createMcp } from './mcp.ts'
 import { mixupAnswers } from './mixups.ts'
+import { check, generate } from './practice.ts'
 import { AnkiLog, GOALS, progress } from './progress.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import { Stories } from './story.ts'
-import type { CheckRequest, GenerateRequest, ServerConfig, StoryRequest, StorySteer, SyncRequest, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import type { AiModels, AiTask, CheckRequest, GenerateRequest, ServerConfig, StoryRequest, StorySteer, SyncRequest, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, voiceOf } from './voice-cast.ts'
 import { VoiceError, type Voice } from './voice.ts'
 
@@ -45,6 +46,7 @@ const MEDIA: Record<string, string> = {
   '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.wav': 'audio/wav',
   '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
 }
+const AI_TASKS: AiTask[] = ['story', 'sentences']
 const MAX_BODY = 8 * 1024 * 1024
 const MAX_WORDS = 60
 const MAX_SENTENCES = 10
@@ -180,9 +182,38 @@ export function createApp(opts: AppOptions): Server {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(reply))
   }
 
-  function requireAi(): AiOptions {
+  const chosenModels = () => store.setting<AiModels['chosen']>('ai-models') ?? {}
+
+  function requireAi(task?: AiTask): AiOptions {
     if (!ai) throw new HttpError(503, 'No AI is set up on the server')
-    return ai
+    return { ...ai, model: (task && chosenModels()[task]) || ai.model }
+  }
+
+  async function aiModels(): Promise<AiModels> {
+    const standard = requireAi()
+    let models: string[] = []
+    let error = ''
+    try {
+      models = await listModels(standard)
+    } catch (e) {
+      if (!(e instanceof AiError)) throw e
+      error = e.message
+    }
+    return { models, error, standard: standard.model, chosen: chosenModels() }
+  }
+
+  /** Empty or null goes back to the standard model. */
+  function chooseModels(change: unknown): void {
+    if (!change || typeof change !== 'object') throw new HttpError(400, 'Expected models by task')
+    const chosen = chosenModels()
+    for (const task of AI_TASKS) {
+      const model = (change as Record<string, unknown>)[task]
+      if (model === undefined) continue
+      if (model !== null && (typeof model !== 'string' || model.length > 200)) throw new HttpError(400, 'Expected the name of a model')
+      if (model) chosen[task] = model
+      else delete chosen[task]
+    }
+    store.setSetting('ai-models', chosen)
   }
 
   async function api(req: IncomingMessage, url: URL): Promise<unknown> {
@@ -229,16 +260,22 @@ export function createApp(opts: AppOptions): Server {
       }
       case 'POST /api/anki':
         return anki(req)
+      case 'GET /api/ai/models':
+        return aiModels()
+      case 'POST /api/ai/models':
+        requireAi()
+        chooseModels(await readJson(req))
+        return { chosen: chosenModels() }
       case 'POST /api/ai/sentences': {
         const body = await readJson<GenerateRequest>(req)
         if (!Array.isArray(body.words) || !body.words.length) throw new HttpError(400, 'Expected words')
         const count = Math.min(Math.max(1, Math.floor(Number(body.count) || 5)), MAX_SENTENCES)
-        return { sentences: await generate(requireAi(), { ...body, words: body.words.slice(0, MAX_WORDS), count }, store.profile()) }
+        return { sentences: await generate(requireAi('sentences'), store, { ...body, words: body.words.slice(0, MAX_WORDS), count }) }
       }
       case 'POST /api/ai/check': {
         const body = await readJson<CheckRequest>(req)
         if (!body.sentence || !Array.isArray(body.words) || typeof body.answer !== 'string') throw new HttpError(400, 'Expected sentence, words and answer')
-        const result = await check(requireAi(), body)
+        const result = await check(requireAi('sentences'), store, body)
         // A sentence that was heard is stored as a listening answer by the app. Here it would count as read.
         if (!body.heard) store.addPractice(body, result)
         return result
@@ -262,7 +299,7 @@ export function createApp(opts: AppOptions): Server {
         return stories.state()
       case 'POST /api/story': {
         const body = await readJson<StoryRequest>(req)
-        if (!stories.write(requireAi(), body)) throw new HttpError(400, 'Expected words')
+        if (!stories.write(requireAi('story'), body)) throw new HttpError(400, 'Expected words')
         return stories.state()
       }
       case 'POST /api/story/steer': {
