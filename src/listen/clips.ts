@@ -2,8 +2,6 @@ import { skillId } from '../../server/schedule'
 import type { ItemStat } from '../../server/types'
 import type { VocabEntry } from '../data/vocab/types'
 import { findNotes, type AnkiNote } from '../lib/anki'
-import { isKana } from '../lib/japanese/kana'
-import { compileReading } from '../lib/japanese/romaji'
 import { shuffle } from '../lib/quiz/shuffle'
 import type { ListenSettings } from '../lib/settings.svelte'
 import { settings } from '../lib/settings.svelte'
@@ -50,9 +48,4 @@ export function pickClips(clips: Clip[], count: number, history: Record<string, 
   // Kaishi uses some sentences on two cards; the second time you'd know the answer.
   const seen = new Set<string>()
   return sorted.filter((c) => !seen.has(c.entry.text + c.entry.reading) && seen.add(c.entry.text + c.entry.reading)).slice(0, count)
-}
-
-/** Typed kana as romaji, so it's graded and compared like the rest. Anything else stays as typed. */
-export function kanaToRomaji(typed: string): string {
-  return [...typed].some(isKana) ? (compileReading(typed)?.canonical ?? typed) : typed
 }

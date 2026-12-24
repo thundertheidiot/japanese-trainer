@@ -16,6 +16,9 @@ export const PLACE = words(
 export const PLACE_END = /[^長短立](屋|館|園|駅|店|室|場|所|院|校|寺|村|町|島|県|市|港)$/
 /** After "X の": 机の上, 家の中. */
 export const SPOT = words('上 下 中 前 後ろ 隣 となり 横 間 そば 近く 外 裏 右 左 向こう')
+/** Things to ride, and what they are the means of. */
+export const VEHICLE = words('バス 電車 車 自動車 自転車 タクシー 船 飛行機 地下鉄 新幹線 バイク')
+export const TRAVEL = words('行く いく 来る くる 帰る かえる 着く つく 戻る もどる 向かう 出かける 通う 運ぶ 送る 回る 旅行 移動 通勤 通学 出勤')
 export const MEANS = words(
   'バス 電車 車 自動車 自転車 タクシー 船 飛行機 地下鉄 新幹線 バイク 箸 はし フォーク スプーン ナイフ ペン 鉛筆 えんぴつ はさみ パソコン コンピューター 電話 携帯 スマホ メール 手 歩き',
 )

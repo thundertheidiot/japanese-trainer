@@ -1,4 +1,4 @@
-import { afterAnswer, KNOWN_BOX, skillId, type Skill } from '../../server/schedule'
+import { afterAnswer, KNOWN_BOX, skillId, SKILLS, splitSkill, type Skill } from '../../server/schedule'
 import type { ItemStat as SharedStat } from '../../server/types'
 import { outbox, queueEvent, updateOutbox } from './outbox.svelte'
 import { sharedState } from './persisted.svelte'
@@ -49,15 +49,20 @@ export function statusOf(id: string, now = Date.now()): ItemStatus {
   return s.box >= KNOWN_BOX ? 'known' : 'learning'
 }
 
+/** Forgets items in every skill, also ones only another device knows about yet. */
 export function resetHistory(ids?: Iterable<string>): void {
   const now = Date.now()
-  const gone = [...(ids ?? Object.keys(history))].filter((id) => history[id])
+  const base = (id: string) => splitSkill(id).id
+  const have = new Set(Object.keys(history).map(base))
+  const items = new Set([...(ids ?? have)].map(base).filter((id) => have.has(id)))
+  const gone = [...items].flatMap((id) => (id.startsWith('grammar:') ? [id] : SKILLS.map((s) => skillId(id, s))))
   updateHistory(() => {
     for (const id of gone) delete history[id]
   })
   updateOutbox(() => {
     for (const id of gone) {
       delete outbox.dirty[id]
+      delete outbox.known[id]
       outbox.resets[id] = now
     }
   })

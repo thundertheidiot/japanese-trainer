@@ -5,7 +5,7 @@
  * says. So where IPADIC can't tell two uses apart, the rules want a neighbour that settles it.
  */
 
-import { ALONG, BE_THERE, CLOCK, ERRAND, GO, LANGUAGE, LIKED, MEANS, NEEDED, NOT_CAN, NOT_DESCRIBED, PERSON, PLACE, PLACE_END, SKILL, SPOT, STAY, TIME, TOGETHER, TO_PERSON } from './grammar-words.ts'
+import { ALONG, BE_THERE, CLOCK, ERRAND, GO, LANGUAGE, LIKED, MEANS, NEEDED, NOT_CAN, NOT_DESCRIBED, PERSON, PLACE, PLACE_END, SKILL, SPOT, STAY, TIME, TOGETHER, TO_PERSON, TRAVEL, VEHICLE } from './grammar-words.ts'
 
 /** A kuromoji token: surface_form, basic_form, pos, pos_detail_1, reading. */
 export interface Token {
@@ -296,7 +296,8 @@ const RULES: Record<string, Rule> = {
     const prev = at(t, i - 1)
     if (!isCase(at(t, i), 'で') || /^(は|も)$/.test(at(t, i + 1).text) || !(MEANS.has(prev.text) || (LANGUAGE.test(prev.text) && isNoun(prev)))) return null
     const v = verbAfter(t, i)
-    // 車で寝る and バスで会う are places.
+    // 電車で本を読む and 車で寝る say where: what you ride is the means only of getting somewhere.
+    if (VEHICLE.has(prev.text) && !TRAVEL.has(verbOf(t, i))) return null
     return one(v > 0 && !/^(寝る|眠る|会う|待つ|ある|いる|遊ぶ|なる|できる|出来る)$/.test(at(t, v).base), i)
   },
   o: (t, i) => {
@@ -526,7 +527,7 @@ function afterNoGood(t: Token[], i: number): number {
 }
 
 /** 話せる, 読める: "can" verbs end in -eru, like many that aren't. */
-function couldBeCan(base: string): boolean {
+export function couldBeCan(base: string): boolean {
   return /[えけせてねべめれげ]る$/.test(base) && !NOT_CAN.has(base)
 }
 

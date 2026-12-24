@@ -12,9 +12,13 @@ export interface Question {
   options: [Word, Word]
 }
 
+/** "to hear" and "hear" are one answer, and so are "(not) very" and "not very". */
+const plain = (g: string) =>
+  g.replace(/\((not|no|never)\)/g, '$1').replace(/\s+/g, ' ').trim().replace(/^(to|a|an|the) (?=\S)/, '')
+
 /** Glosses with their remarks kept, as in "to give (to me)", since that may be all that tells two words apart. */
 const fullGlosses = (meaning = '') =>
-  (meaning.toLowerCase().match(/(?:\([^)]*\)|[^,;])+/g) ?? []).map((g) => g.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  (meaning.toLowerCase().match(/(?:\([^)]*\)|[^,;])+/g) ?? []).map(plain).filter(Boolean)
 
 /** Is everything `meaning` says also true of `word`? A gloss with a remark also counts without it. */
 function fits(meaning: string | undefined, word: Word): boolean {

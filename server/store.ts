@@ -85,6 +85,11 @@ export class Store {
         for (const e of eventsAfter.all(id, at)) stat = afterAnswer(stat, !!e.correct, e.at as number)
         save(id, stat, at)
       }
+      // Another device may have answered since: that says more than "I know this".
+      for (const [id, at] of Object.entries(req.known ?? {})) {
+        const mine = load(id)
+        if (!mine?.stat && (mine?.resetAt ?? 0) < at) save(id, afterAnswer(null, true, at), mine?.resetAt ?? 0)
+      }
       const answered = new Set(req.events.map((e) => e.itemId))
       /** Items whose sent progress was taken over, which already includes the answers sent along. */
       const taken = new Set<string>()

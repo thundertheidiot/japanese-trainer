@@ -5,7 +5,7 @@
  * when it can be asked at all. A line that doesn't qualify is skipped; there will be another.
  */
 import { isNegative, readClause, tenseOf, type Mood } from './grammar-english.ts'
-import { at, findGrammar, isPerson, isPlace, isVerb, verbAfter, type Found, type Token } from './grammar-find.ts'
+import { at, couldBeCan, findGrammar, isPerson, isPlace, isVerb, verbAfter, type Found, type Token } from './grammar-find.ts'
 import { adjForms, verbForms, type VerbForms } from './grammar-forms.ts'
 import { wrongLabels } from './grammar-labels.ts'
 import { GRAMMAR } from './grammar-points.ts'
@@ -260,7 +260,7 @@ const BLANKS: Record<string, (s: Spot) => Blank> = {
     const { t, from, to } = s
     const verb = at(t, verbAfter(t, from))
     // 本が読みたい and 日本語が話せる are right too, and ドアが開く is what the door does.
-    if (/^(できる|出来る|開く)$/.test(verb.base) || t.slice(to).some((k) => /^(たい|れる|られる|せる|させる|ほしい|欲しい)$/.test(k.base) || /^(好き|大好き|嫌い|上手|下手)$/.test(k.text))) return null
+    if (/^(できる|出来る|開く)$/.test(verb.base) || couldBeCan(verb.base) || t.slice(to).some((k) => /^(たい|れる|られる|せる|させる|ほしい|欲しい)$/.test(k.base) || /^(好き|大好き|嫌い|上手|下手)$/.test(k.text))) return null
     if (/^(これ|それ|あれ|どれ|何)$/.test(at(t, from - 1).text) && verb.base === 'する') return null
     return swap(s, 'に', 'が', 'へ')
   },

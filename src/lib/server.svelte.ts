@@ -98,21 +98,28 @@ async function exchange(): Promise<void> {
     })
   const dirty = { ...$state.snapshot(outbox.dirty) }
   const resets = { ...$state.snapshot(outbox.resets) }
+  const known = { ...$state.snapshot(outbox.known) }
   const events = $state.snapshot(outbox.events)
   const rounds = $state.snapshot(outbox.rounds)
   const rows: SyncRequest['rows'] = {}
   for (const [id, last] of Object.entries(dirty)) rows[id] = { last, stat: $state.snapshot(history[id]) ?? null }
   try {
-    const res = await call<SyncResponse>('/api/sync', { resets, rows, events, rounds } satisfies SyncRequest)
+    const res = await call<SyncResponse>('/api/sync', { resets, rows, known, events, rounds } satisfies SyncRequest)
     updateOutbox(() => {
       // Keep whatever was answered while the request was under way.
       for (const [id, at] of Object.entries(dirty)) if (outbox.dirty[id] === at) delete outbox.dirty[id]
       for (const [id, at] of Object.entries(resets)) if (outbox.resets[id] === at) delete outbox.resets[id]
+      for (const [id, at] of Object.entries(known)) if (outbox.known[id] === at) delete outbox.known[id]
       const sent = new Set([...events, ...rounds].map((e) => e.uid))
       outbox.events = outbox.events.filter((e) => !sent.has(e.uid))
       outbox.rounds = outbox.rounds.filter((r) => !sent.has(r.uid))
     })
-    updateHistory(() => mergeRows(history, res.rows, { ...outbox.dirty, ...outbox.resets }))
+    updateHistory(() => {
+      const pending = { ...outbox.dirty, ...outbox.resets, ...outbox.known }
+      // The server may have had real answers for these, even if older ones.
+      for (const id of Object.keys(known)) if (!(id in pending) && res.rows[id]) delete history[id]
+      mergeRows(history, res.rows, pending)
+    })
     server.syncError = ''
   } catch (e) {
     server.syncError = e instanceof Error ? e.message : String(e)

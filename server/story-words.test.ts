@@ -107,3 +107,15 @@ describe('readings', () => {
     expect(split('私[わたし] は [x] 来[き]た。').map(show).join('')).toBe('私[わたし]は来[き]た。')
   })
 })
+
+it('goes by the reading when two words are written alike', async () => {
+  const [line, word] = await tokenize(['この方は先生です。', '方'])
+  const [hou, kata] = [card('方', 'ほう'), card('方', 'かた')]
+  const kind = (ja: string, mine: StudyWord[], next: StudyWord[]) => {
+    const p = splitLine(ja, line, new Lexicon(mine, mine.map(() => word)), new Lexicon(next, next.map(() => word)), new Set()).find((x) => x.base === '方')!
+    return [p.kind, ...p.cards]
+  }
+  expect(kind('この方[かた]は先生[せんせい]です。', [hou], [kata])).toEqual(['new', kata.id])
+  expect(kind('この方[かた]は先生[せんせい]です。', [hou], [])).toEqual(['new'])
+  expect(kind('この方[かた]は先生[せんせい]です。', [hou, kata], [])).toEqual(['known', kata.id])
+})

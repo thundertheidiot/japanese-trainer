@@ -408,3 +408,16 @@ describe('grammarQuestions', () => {
     expect(some).toEqual(grammarQuestions(lines, ['desu', 'o', 'ni-time'], 4, seeded()))
   })
 })
+
+describe('found in review', () => {
+  const fills = (id: string, ja: string, en: string) => grammarQuestions([{ ja, en, tokens: tokenize(ja) }], [id], 5).filter((q) => q.kind === 'fill')
+  it("doesn't call が wrong with verbs that mean can", () => {
+    expect(fills('o', '日本語を話せます。', 'I can speak Japanese.')).toEqual([])
+    expect(fills('o', 'この漢字を読めます。', 'I can read this kanji.')).toEqual([])
+    expect(fills('o', '本を読みます。', 'I read a book.')).toHaveLength(1)
+  })
+  it('takes a vehicle for the means only when it gets you somewhere', () => {
+    for (const ja of ['電車で本を読みました。', 'バスでパンを食べた。']) expect(ids(ja)).not.toContain('de-means')
+    for (const ja of ['電車で学校に行きます。', 'バスで帰った。', '車で旅行します。', 'ペンで名前を書きます。']) expect(ids(ja)).toContain('de-means')
+  })
+})

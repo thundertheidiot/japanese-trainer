@@ -107,3 +107,10 @@ describe('pickSmart', () => {
     expect(pickSmart(many, 13).map((e) => e.id).join(' ')).toBe('w0 w1 w2 p0 w3 w4 w5 p1 w6 w7 w8 p2 p3')
   })
 })
+
+it('forgets an item in every skill, also those only another device knows of', () => {
+  run('vocab:犬|いぬ', true, 5)
+  resetHistory(['vocab:犬|いぬ', 'vocab:never|seen'])
+  expect(Object.keys(outbox.resets)).toEqual(expect.arrayContaining(['vocab:犬|いぬ', 'vocab:犬|いぬ#meaning', 'vocab:犬|いぬ#listening']))
+  expect(Object.keys(outbox.resets).some((id) => id.includes('never'))).toBe(false)
+})

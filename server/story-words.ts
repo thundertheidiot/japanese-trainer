@@ -83,6 +83,9 @@ function forms(t: RawToken): string[] {
   return out.flatMap((f) => (/^[おご御]\p{Script=Han}/u.test(f) ? [f, f.slice(1)] : [f]))
 }
 
+/** Between the readings of a card that has several. */
+const SEPARATOR = /[\s、・,;；／/]+/
+
 /** Looks words up among cards. */
 export class Lexicon {
   #texts = new Map<string, StudyWord[]>()
@@ -97,7 +100,7 @@ export class Lexicon {
         else if (!have.includes(card)) have.push(card)
       }
       const spellings = [card.text]
-      const readings = card.reading.split(/[\s、・,;；／/]+/)
+      const readings = card.reading.split(SEPARATOR)
       const t = tokens[i] ?? []
       if (t.length === 1) spellings.push(t[0].base)
       // お願いします and ありがとうございます are お願い and ありがとう made polite.
@@ -114,17 +117,17 @@ export class Lexicon {
   }
 
   /** Cards for a spelling; a kana spelling also finds words normally written in kanji. */
-  find(form: string, reading = ''): StudyWord[] {
+  find(form: string, reading = '', exactly = false): StudyWord[] {
     const cards = this.#texts.get(form) ?? (KANA.test(form) ? this.#readings.get(hiragana(form)) : undefined) ?? []
     // 方 is ほう or かた: take the right one when it can be told.
-    const exact = cards.filter((c) => hiragana(c.reading) === reading)
-    return exact.length ? exact : cards
+    const exact = cards.filter((c) => c.reading.split(SEPARATOR).some((r) => hiragana(r) === reading))
+    return exact.length || exactly ? exact : cards
   }
 
-  /** Cards for one token. */
-  word(t: RawToken, reading: string): StudyWord[] {
+  /** Cards for one token; `exactly`: only those read this way. */
+  word(t: RawToken, reading: string, exactly = false): StudyWord[] {
     for (const f of forms(t)) {
-      const cards = this.find(f, reading)
+      const cards = this.find(f, reading, exactly)
       if (cards.length) return cards
     }
     // 友だち and 友達: the same reading and a kanji in common.
@@ -233,6 +236,14 @@ export function splitLine(ja: string, tokens: RawToken[], studied: Lexicon, upco
       ({ kind, base: t.base, reading: readings[i], cards: cards.map((c) => c.id), from: i, to: i + 1 })
     if (names.has(t.text)) return group('name')
     if (isGrammar(t, tokens[i - 1])) return group('grammar')
+    // 方 may be studied as ほう and coming up as かた: the reading decides, whichever list it's on.
+    const exact = studied.word(t, readings[i], true)
+    if (exact.length) return group('known', exact)
+    const next = upcoming.word(t, readings[i], true)
+    if (next.length) return group('new', next)
+    // A noun with furigana that no card has is another word. Elsewhere the reading is less certain.
+    const spelledOut = t.pos === '名詞' && !['接尾', '数'].includes(t.detail) && t.base !== '日本' && /^\p{Script=Han}+$/u.test(t.text) && given.some((r) => r.from === starts[i] && r.to === starts[i + 1])
+    if (spelledOut) return group('new')
     const mine = studied.word(t, readings[i])
     return mine.length ? group('known', mine) : group('new', upcoming.word(t, readings[i]))
   }

@@ -137,7 +137,7 @@
     <li class:done={isDone('readings')}>
       <div class="text">
         <h2>Misread</h2>
-        <p>{drill.reading.length} you misread here before.</p>
+        <p>{drill.reading.length} you misread here before, or failed in Anki and that have no meaning to ask.</p>
         <p class="jp words">{drill.reading.map((i) => i.prompt).join('　')}</p>
       </div>
       <button class="btn small" onclick={() => ondrill(drill!.reading, 'reading')}>Drill {drill.reading.length}</button>

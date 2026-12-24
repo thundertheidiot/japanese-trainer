@@ -2,6 +2,7 @@ import { splitSkill, type Skill } from '../../server/schedule'
 import type { VocabEntry } from '../data/vocab/types'
 import { findNotes } from '../lib/anki'
 import { history } from '../lib/history.svelte'
+import { hasMeaning } from '../lib/quiz/meaning'
 import type { QuizItem } from '../lib/quiz/types'
 import { shuffle } from '../lib/quiz/shuffle'
 import { SCRIPTS } from '../data/kana'
@@ -29,7 +30,7 @@ export function troubleIds(stats: typeof history, now = Date.now(), skill: Skill
 export interface Drill {
   /** Words whose meaning to recall. */
   meaning: QuizItem[]
-  /** Kana and words to read, for misreadings only: failing a card in Anki is mostly forgetting what it means. */
+  /** Kana and words to read: failing a card in Anki is mostly forgetting what it means, if it has a meaning. */
   reading: QuizItem[]
   /** Where the words in `meaning` come from, for the page to say so. */
   failed: number
@@ -38,21 +39,23 @@ export interface Drill {
 
 /**
  * Meaning: words failed in Anki since yesterday, then meanings missed here, then (only if there are
- * neither) this week's words. Reading: what was misread here.
+ * neither) this week's words. Reading: what was misread here, and failed cards without English, such as kana.
  */
 export async function buildDrill(url: string | null): Promise<Drill> {
-  const failed = url ? (await findWords(url, 'rated:2:1')).slice(0, DRILL_SIZE) : []
-  const have = new Set(failed.map((e) => e.id))
-  const ids = { meaning: troubleIds(history, Date.now(), 'meaning').filter((id) => !have.has(id)), reading: troubleIds(history) }
-  const found = await entriesById([...ids.meaning, ...ids.reading], url)
-  const pick = (from: string[], n: number) => from.map((id) => found.get(id)).filter((e) => !!e).slice(0, n)
+  const all = url ? await findWords(url, 'rated:2:1') : []
+  const failed = all.filter((e) => hasMeaning(e.meaning)).slice(0, DRILL_SIZE)
+  const unread = all.filter((e) => !hasMeaning(e.meaning))
+  const have = new Set(all.map((e) => e.id))
+  const missed = (skill: Skill) => troubleIds(history, Date.now(), skill).filter((id) => !have.has(id))
+  const ids = { meaning: missed('meaning'), reading: missed('reading') }
+  const [forMeaning, forReading] = await Promise.all([entriesById(ids.meaning, url), entriesById(ids.reading, url)])
 
-  const trouble = pick(ids.meaning, DRILL_SIZE - failed.length)
+  const trouble = ids.meaning.map((id) => forMeaning.get(id)).filter((e) => !!e && hasMeaning(e.meaning)).slice(0, DRILL_SIZE - failed.length) as VocabEntry[]
   let meaning = [...failed, ...trouble]
-  if (!meaning.length && url) meaning = shuffle(await findWords(url, 'rated:7')).slice(0, 10)
+  if (!meaning.length && url) meaning = shuffle((await findWords(url, 'rated:7')).filter((e) => hasMeaning(e.meaning))).slice(0, 10)
 
   const kana = new Map(buildKanaPool(ALL_KANA).map((k) => [k.id, k]))
-  const reading = ids.reading.map((id) => kana.get(id) ?? found.get(id)).filter((e) => !!e).slice(0, DRILL_SIZE)
+  const reading = [...unread, ...ids.reading.map((id) => kana.get(id) ?? forReading.get(id)).filter((e) => !!e)].slice(0, DRILL_SIZE)
 
   const shared = await sharedAmong([...meaning, ...reading.filter((e) => 'text' in e)], url)
   const item = (e: VocabEntry | QuizItem) => ('text' in e ? toQuizItem(e, { showFurigana: false, shared }) : e)

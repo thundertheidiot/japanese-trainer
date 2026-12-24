@@ -24,7 +24,8 @@
     if (before) out.push({ before, chunk: null, after: '' })
     return out
   })
-  let open = $state<Chunk | null>(null)
+  // Raw: a proxy would never equal the chunk it stands for, so a second tap wouldn't close it.
+  let open = $state.raw<Chunk | null>(null)
   /** The one button per line that Tab stops at; the arrow keys move it. */
   let current = $state(0)
   let english = $state(false)

@@ -21,7 +21,10 @@ export function splitSkill(id: string): { id: string; skill: Skill } {
 
 /** Study day, changing at 4am like Anki's default. */
 export function studyDay(now = Date.now()): string {
-  return new Date(now - 4 * 60 * 60 * 1000).toLocaleDateString('sv')
+  const d = new Date(now)
+  // By the clock, not by subtracting hours: some nights have 23 or 25.
+  if (d.getHours() < 4) d.setDate(d.getDate() - 1)
+  return d.toLocaleDateString('sv')
 }
 
 /** An item's schedule after an answer. Shared by the app and the server, so both come to the same result. */
