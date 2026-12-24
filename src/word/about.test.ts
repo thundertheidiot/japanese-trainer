@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import type { StudyEvent } from '../../server/types'
 import type { VocabEntry } from '../data/vocab/types'
 import type { AnkiNote } from '../lib/anki'
@@ -74,6 +74,9 @@ describe('answers about a word', () => {
 })
 
 describe('example sentences', () => {
+  // Once for all: there are many, and a busy machine takes its time.
+  beforeAll(async () => void (await loadSentences()), 60_000)
+
   it('finds a word in its other forms, but not in other words or readings', () => {
     expect(uses(teach, sentence('先生[せんせい]が教[おし]えます。'))).toBe(true)
     expect(uses(teach, sentence('教室[きょうしつ]です。'))).toBe(false)
