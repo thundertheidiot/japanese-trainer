@@ -402,6 +402,66 @@ describe('leaving', () => {
   })
 })
 
+describe('building sentences', () => {
+  const marked = () => [...document.querySelectorAll<HTMLElement>('[data-mark]')]
+  const tray = () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Words"] button:not([disabled])')].map((b) => b.getAttribute('aria-label')!)
+  /** Puts all words in, the verb last, with は after each. */
+  async function lay() {
+    const verb = (w: string) => /(ます|ました|ません|でした|です)か?$/.test(w)
+    for (const w of tray().sort((a, b) => Number(verb(a)) - Number(verb(b)))) {
+      await press(w)
+      if (!verb(w)) await press('は')
+    }
+  }
+  async function open() {
+    await openApp(fake)
+    await press('Practice')
+    await press('Build')
+    await press('Start')
+  }
+
+  it('says which particles are wrong, and lets you put others there until it is right', async () => {
+    await open()
+    expect(text()).toContain('New')
+    expect(button('Check')!.disabled).toBe(true)
+    await lay()
+    await press('Check')
+    expect(marked().length).toBeGreaterThan(0)
+    // Every particle in turn, tapping the word first. The new one takes the old one's place.
+    for (const p of ['を', 'に', 'で', '', 'が']) {
+      for (const word of marked().map((b) => b.getAttribute('aria-label')!)) {
+        await press(word)
+        if (p) await press(p)
+        else await key('ArrowRight').then(() => key('Backspace'))
+      }
+      if (button('Check')) await press('Check')
+      if (!button('Check')) break
+    }
+    expect(text()).toContain('Right now')
+    // Without a server's voice, there is nothing to wait for.
+    await press('Next')
+    expect(text()).toContain('2 / 10')
+  })
+
+  it('keeps the first try of each, by what the particle does', async () => {
+    await open()
+    for (let i = 1; i <= 10; i++) {
+      expect(text()).toContain(`${i} / 10`)
+      await lay()
+      await press('Check')
+      if (button('Show answer')) await press('Show answer')
+      await press(i < 10 ? 'Next' : 'Finish')
+    }
+    expect(text()).toMatch(/\d+ of 10 right the first time/)
+    await quiet()
+    const built = fake.answers.filter((e) => e.mode === 'build')
+    expect(built.every((e) => /^grammar:[a-z-]+#production$/.test(e.itemId))).toBe(true)
+    expect(built.filter((e) => e.itemId.startsWith('grammar:wa#')).every((e) => e.correct)).toBe(true)
+    expect(built.filter((e) => !e.correct).length).toBeGreaterThan(0)
+    expect(built.find((e) => !e.correct)!.wrong[0]).toMatch(/は.+(ます|した|せん|です)か?$/)
+  })
+})
+
 describe('practice of long vowels and っ', () => {
   const PRACTICE = 'Practice long vowels and っ'
   const [school] = cards('学校')

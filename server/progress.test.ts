@@ -133,6 +133,12 @@ it('comes to the same whether it counts bit by bit or all at once, also when thi
   expect(new Set(seen).size).toBe(seen.length - 1)
 })
 
+it('counts a grammar point once, however it is practiced', () => {
+  const known = (id: string, mode: string) => [15, 14, 12, 8].map((d) => answer(id, NOW - d * DAY, { mode }))
+  const { badges } = progress(make([...known('grammar:o', 'story'), ...known('grammar:o#production', 'build')]), true, NOW)
+  expect(badges.find((b) => b.id === 'grammar-10')).toMatchObject({ done: 1 })
+})
+
 it('grows a plant by all three skills, and shows which are due', () => {
   const well = (id: string, mode: string) => [15, 14, 12, 8].map((d) => answer(id, NOW - d * DAY, { mode, prompt: mode === 'listen' ? 'これは犬です。' : '犬' }))
   const [one] = progress(make(well('anki:1', 'single')), true, NOW).garden

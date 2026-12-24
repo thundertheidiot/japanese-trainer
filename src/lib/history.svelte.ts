@@ -59,7 +59,7 @@ export function resetHistory(ids?: Iterable<string>): void {
   const base = (id: string) => splitSkill(id).id
   const have = new Set(Object.keys(history).map(base))
   const items = new Set([...(ids ?? have)].map(base).filter((id) => have.has(id)))
-  const gone = [...items].flatMap((id) => (id.startsWith('grammar:') ? [id] : SKILLS.map((s) => skillId(id, s))))
+  const gone = [...items].flatMap((id) => (id.startsWith('grammar:') ? [id, skillId(id, 'production')] : SKILLS.map((s) => skillId(id, s))))
   updateHistory(() => {
     for (const id of gone) delete history[id]
   })

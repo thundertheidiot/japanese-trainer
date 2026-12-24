@@ -75,15 +75,18 @@ it('tells the skills of an item apart', async () => {
       event('1', now, { ...word, itemId: 'anki:1', correct: true, wrong: [] }),
       event('2', now, { ...word, itemId: 'anki:1#meaning', mode: 'duel', wrong: ['student'], against: 'anki:2#meaning' }),
       event('3', now, { itemId: 'grammar:te-iru', prompt: '〜ている', mode: 'story' }),
+      event('4', now, { itemId: 'grammar:o#production', prompt: 'を', mode: 'build', wrong: ['友達に待ちます'] }),
     ],
   })
   const skill = async (skill: string) => (await call('items', { skill })).data.items
   expect(await skill('reading')).toMatchObject([{ id: 'anki:1', kind: 'anki', misses: 0 }])
   expect(await skill('meaning')).toMatchObject([{ id: 'anki:1', prompt: '学校', misses: 1 }, { id: 'vocab:本|ほん', kind: 'vocab', prompt: '本' }])
-  expect((await call('items', { kind: 'grammar' })).data.items).toMatchObject([{ id: 'grammar:te-iru', skill: 'grammar' }])
+  expect(await skill('grammar')).toMatchObject([{ id: 'grammar:te-iru', kind: 'grammar' }])
+  expect(await skill('production')).toMatchObject([{ id: 'grammar:o', kind: 'grammar' }])
+  expect((await call('answers', { mode: 'build' })).data.answers).toMatchObject([{ id: 'grammar:o', skill: 'production', wrong: ['友達に待ちます'] }])
   expect((await call('answers', { mode: 'duel' })).data.answers).toMatchObject([{ id: 'anki:1', skill: 'meaning', against: 'anki:2' }])
   const o = (await call('overview')).data
-  expect(Object.keys(o.itemsByKind).sort()).toEqual(['anki', 'anki (meaning)', 'grammar', 'vocab (meaning)'])
+  expect(Object.keys(o.itemsByKind).sort()).toEqual(['anki', 'anki (meaning)', 'grammar', 'grammar (production)', 'vocab (meaning)'])
   expect(o.weakest).toContainEqual(expect.objectContaining({ id: 'anki:1', skill: 'meaning' }))
 })
 

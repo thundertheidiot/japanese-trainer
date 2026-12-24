@@ -21,7 +21,7 @@ const INSTRUCTIONS = `Study data of one person learning Japanese (beginner). Sta
 
 type Schema = { type: 'integer' | 'string'; description: string; enum?: string[]; minimum?: number; maximum?: number; default?: number | string }
 /** Every drill mode answers can come from. */
-const MODES = ['single', 'grid', 'type', 'meaning', 'match', 'listen', 'dictation', 'produce', 'duel', 'story']
+const MODES = ['single', 'grid', 'type', 'meaning', 'match', 'listen', 'dictation', 'produce', 'duel', 'story', 'build']
 
 type Args = Record<string, string | number | undefined>
 
@@ -50,7 +50,7 @@ function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool
     },
     {
       name: 'items',
-      description: 'Drilled kana, words, sentences and grammar points with their schedule and miss counts, one entry per skill tested. Search by Japanese, reading, meaning or id.',
+      description: 'Drilled kana, words, sentences and grammar points with their schedule and miss counts, one entry per skill tested. For grammar, skill "grammar" is recognising a point in stories and "production" using it to build sentences. Search by Japanese, reading, meaning or id.',
       input: {
         search: { type: 'string', description: 'Text to find' },
         status: { type: 'string', description: 'Only items with this status', enum: ['due', 'learning', 'known'] },

@@ -16,7 +16,7 @@ const DAY = 24 * 60 * 60 * 1000
 /** No study day begins in the middle of one, not even where clocks are half or three quarters of an hour off. */
 const SLOT = 15 * 60 * 1000
 /** For the day's first right answer on an item, by how much it takes to give one. */
-const RIGHT: Record<string, number> = { type: 1, sentences: 1, grid: 2, single: 2, match: 2, duel: 2, meaning: 3, listen: 4, dictation: 4, produce: 4, story: 4 }
+const RIGHT: Record<string, number> = { type: 1, sentences: 1, grid: 2, single: 2, match: 2, duel: 2, meaning: 3, listen: 4, dictation: 4, produce: 4, story: 4, build: 4 }
 /** For the day's first wrong one: trying counts. */
 const TRIED = 1
 /** Times the new box, for each step up the schedule, and once more on reaching "known". */
@@ -153,7 +153,8 @@ function countNew(store: Store, c: Counted): Counted | null {
         s.known = true
         t.xp += KNOWN
         c.known++
-        if (id.startsWith('grammar:')) c.grammar++
+        // Each point once, however many ways it's practiced.
+        if (id.startsWith('grammar:') && !id.includes('#')) c.grammar++
       }
     }
   }
