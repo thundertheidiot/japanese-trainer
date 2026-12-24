@@ -66,6 +66,8 @@ export interface ServerConfig {
   app: 'japanese-trainer'
   /** Model name, or null when AI isn't set up. */
   ai: string | null
+  /** Whether there is a tutor to ask about the story. */
+  tutor: boolean
   /** Whether there is a VOICEVOX engine to speak with. */
   voice: boolean
   /** Deck that can be reviewed here, or null when reviews are off. */
@@ -75,7 +77,7 @@ export interface ServerConfig {
 }
 
 /** What the AI does. Each can have a model of its own. */
-export type AiTask = 'story' | 'sentences'
+export type AiTask = 'story' | 'sentences' | 'tutor'
 
 export interface AiModels {
   /** Every model the AI service has; empty when it can't say, with the reason in `error`. */
@@ -252,6 +254,35 @@ export interface StoryState {
   /** Newest first. */
   episodes: Pick<StoryEpisode, 'day' | 'number' | 'title'>[]
 }
+
+/** A part of an episode. Lines count from 0, `to` inclusive. */
+export interface TutorQuote {
+  from: number
+  to: number
+  /** Without furigana. */
+  text: string
+}
+export interface TutorQuestion {
+  question: string
+  about: TutorQuote | null
+}
+export interface TutorMessage {
+  id: string
+  from: 'learner' | 'tutor'
+  text: string
+  about: TutorQuote | null
+}
+/** The chat about an episode. */
+export interface TutorChat {
+  messages: TutorMessage[]
+  /** What the tutor is writing, before it's in `messages`. */
+  live: { id: string; text: string }[]
+  busy: boolean
+  /** Why the latest question got no answer, or empty. */
+  error: string
+}
+/** What `GET /api/story/chat` sends: first the whole chat, then more text for one of `live`, or the whole again. */
+export type TutorEvent = { chat: TutorChat } | { id: string; text: string }
 
 /** A piece of text to say; `ruby` is how it's read, when that isn't plain. */
 export interface VoicePart {

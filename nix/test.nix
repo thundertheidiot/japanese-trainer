@@ -94,6 +94,7 @@ pkgs.testers.runNixOSTest {
     };
     environment.etc."oidc-secret".text = "secret";
     environment.etc."api-token".text = "token";
+    environment.etc."albedo-token".text = "daemon";
     environment.etc."empty".text = "\n";
     time.timeZone = "Asia/Tokyo";
     services.japanese-trainer = {
@@ -102,6 +103,14 @@ pkgs.testers.runNixOSTest {
       reviewDeck = "Kaishi 100%";
       apiTokenFile = "/etc/api-token";
       allowedNetworks = [ ];
+      ai = {
+        baseUrl = "http://127.0.0.1:4318/v1";
+        model = "test/test";
+      };
+      albedo = {
+        url = "http://127.0.0.1:4320";
+        tokenFile = "/etc/albedo-token";
+      };
       oidc = {
         inherit issuer;
         clientSecretFile = "/etc/oidc-secret";
@@ -159,7 +168,11 @@ pkgs.testers.runNixOSTest {
     locked.succeed(f"curl -sf -H 'Authorization: Bearer token' localhost:8787/mcp -d '{ping}'")
     locked.fail(f"curl -sf localhost:8787/mcp -d '{ping}'")
     config = json.loads(locked.succeed("curl -sf localhost:8787/api/config"))
-    assert config["reviewDeck"] == "Kaishi 100%" and config["login"] == {"user": None}, config
+    assert config["reviewDeck"] == "Kaishi 100%" and config["login"] == {"user": None} and config["tutor"], config
+    # The token for agents doesn't open the tutor.
+    for request in ["'localhost:8787/api/story/chat?day=2026-01-01'", "localhost:8787/api/story/chat -d '{}'"]:
+        code = locked.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -H 'Authorization: Bearer token' {request}")
+        assert code == "401", code
 
     # The name of the login server only becomes known now, as when DNS comes up after the trainer.
     login = "curl -si localhost:8787/auth/login | tr -d '\\r' | grep -i '^location: "
@@ -191,7 +204,7 @@ pkgs.testers.runNixOSTest {
 
     # With an unusable secret it doesn't start, rather than start without protection.
     locked.succeed("mkdir -p /run/systemd/system/japanese-trainer.service.d")
-    locked.succeed("printf '[Service]\\nRestart=no\\nLoadCredential=\\nLoadCredential=oidc-secret:/etc/oidc-secret\\nLoadCredential=api-token:/etc/empty\\n' > /run/systemd/system/japanese-trainer.service.d/test.conf")
+    locked.succeed("printf '[Service]\\nRestart=no\\nLoadCredential=\\nLoadCredential=oidc-secret:/etc/oidc-secret\\nLoadCredential=albedo-token:/etc/albedo-token\\nLoadCredential=api-token:/etc/empty\\n' > /run/systemd/system/japanese-trainer.service.d/test.conf")
     locked.succeed("systemctl daemon-reload")
     locked.execute("systemctl restart japanese-trainer")
     locked.wait_until_succeeds("systemctl is-failed japanese-trainer")
