@@ -6,7 +6,7 @@
   import { settings } from '../lib/settings.svelte'
   import { pointOf } from './explain'
 
-  /** Questions on the grammar of an episode, asked with its own lines. */
+  /** Questions on the grammar of an episode, asked with its own lines where they allow it. */
   let { questions, ondone }: { questions: GrammarQuestion[]; ondone: () => void } = $props()
 
   const started = Date.now()
@@ -47,9 +47,14 @@
     {#if q.kind === 'fill'}
       <p class="jp ja">{q.before}<span class="gap" class:filled={picked}>{picked ? q.answer : '　？　'}</span>{q.after}</p>
       <p class="muted">{q.en}</p>
+    {:else if q.kind === 'use'}
+      <p class="jp ja">{q.before}<span class="gap filled">{q.piece}</span>{q.after}</p>
+      <p class="muted">{q.en}</p>
+      <p>What does <span class="jp">{q.piece}</span> do here?</p>
     {:else}
+      <!-- Its English is the answer. -->
       <p class="jp ja">{q.before}{q.after}</p>
-      <p class="muted">What does it mean?</p>
+      <p>What does it mean?</p>
     {/if}
     {#key index}
       <div class="options" role="group" aria-label="Answers">
