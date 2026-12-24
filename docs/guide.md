@@ -138,6 +138,7 @@ services.japanese-trainer = {
     model = "...";
     apiKeyFile = "/run/secrets/openrouter";
   };
+  # voicevox.enable = true;                      # read aloud with VOICEVOX, see below
   # allowedNetworks = [ "10.0.0.0/24" ];         # if everything it talks to is in there
   # anki.port = 8765;                            # AnkiConnect's port
 };
@@ -158,6 +159,13 @@ the secret to the world-readable store. They are read at start, so restart the s
 AnkiConnect answers any program on the same machine, with or without the trainer's login. Keep it on
 127.0.0.1.
 
+`voicevox.enable = true` runs a VOICEVOX engine only the trainer can reach. Its runtime is free of charge but not free software, so
+it has to be allowed:
+
+```nix
+nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "voicevox-onnxruntime" ];
+```
+
 Without a desktop Anki, and without `reviewDeck`, `anki.enable = true` runs `anki/bridge.py` instead: a small read-only client built on
 Anki's library. It needs `anki.username`, `anki.passwordFile` and `anki.syncUrl` for your own sync server
 (NixOS has `services.anki-sync-server`). It isn't for AnkiWeb, whose
@@ -175,7 +183,8 @@ server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts
                         schedule.ts (drill intervals), ai.ts (prompts),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers for the Mix-ups tab),
-                        audio.ts (recordings for Listen), types.ts (shared),
+                        audio.ts (recordings for Listen), voice.ts + voice-cast.ts (VOICEVOX),
+                        types.ts (shared),
                         grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
@@ -184,6 +193,7 @@ src/
   review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
   story/                Story tab: reading, word and grammar explanations, questions, grammar so far
+  voice/                Voice picker, and clips from the server
   listen/               Listen tab: play a card's recording, type what it was
   mixups/               Mix-ups tab: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
                         duel.ts (questions with one right answer), layout.ts (where the map puts words)
@@ -202,7 +212,7 @@ src/
     server.svelte.ts    Connection to server/: history sync, AI calls
     outbox.svelte.ts    Results waiting to be synced
     history.svelte.ts   Per-item study history + spaced-repetition schedule (all sources/modes)
-    speech.svelte.ts    Browser text-to-speech for readings
+    speech.svelte.ts    Reading aloud: VOICEVOX, else the browser
     persisted.svelte.ts localStorage-backed $state
     settings.svelte.ts  User settings
   sources/              What to quiz on; each source has a setup screen that emits QuizItems
@@ -257,6 +267,19 @@ the fields holding the word, reading/furigana, meaning and example sentence are 
 names per note type and can be changed under **Fields**. Words with neither furigana nor a reading
 field get their reading from the built-in dictionary.
 
+### Voices
+
+With a [VOICEVOX](https://voicevox.hiroshiba.jp) engine behind it (`VOICE_URL`), the trainer reads aloud with its voices instead of
+the browser's. **Voices** in the header picks who reads drills, the story's narrator and everybody in it, and sets speed, pitch,
+intonation and pauses. The choice is stored on the server, for all devices. If the engine can't be reached, the browser speaks.
+
+- A line is made once and kept in `DATA_DIR/voice` (up to 300 MB, those not heard for longest go first).
+- The engine guesses readings and gets some wrong (方, 一日, 何). `server/voice.ts` compares its reading with the furigana and gives it
+  only the words it got wrong in kana, so the rest keeps its melody.
+- People who join the story get a voice by their name (`server/voice-cast.ts`), so it stays the same.
+- The Listen tab plays the recordings on your cards, not VOICEVOX.
+- The voices ask for a credit such as `VOICEVOX:No.7`, which the app shows at the bottom. Each has its own terms, linked in VOICEVOX.
+
 ### Listening
 
 The **Listen** tab plays the word or sentence recordings on your cards and hides the text. You type what you
@@ -265,7 +288,7 @@ heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter 
 - Listening has its own schedule per word (`anki:<note>#listening`), also when the word was heard in its
   sentence. Due ones come first.
 - Sentence meanings are checked by the AI when there is one, otherwise you compare them yourself. They are
-  stored as `listen` answers, not among the practice sentences, which are ones you read.
+  stored as `listen` answers (`dictation` when you typed what was said), not among the practice sentences, which are ones you read.
 - Recordings are found by field name ("Word Audio", "Sentence Audio"; see `noteAudio` in
   `sources/anki/notes.ts`), else in the word or sentence field itself. Cards without one are left out.
 - `GET /api/anki/audio?note=<id>&name=<file>` serves them. It only gives out audio files that note refers to,

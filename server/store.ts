@@ -32,6 +32,7 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS episodes (day TEXT PRIMARY KEY, at INTEGER NOT NULL, episode TEXT NOT NULL);
     `)
     this.#upgrade()
@@ -147,6 +148,16 @@ export class Store {
   /** Newest first. */
   episodeList(): StoryState['episodes'] {
     return this.#db.prepare("SELECT day, episode ->> 'number' AS number, episode ->> 'title' AS title FROM episodes ORDER BY day DESC").all() as unknown as StoryState['episodes']
+  }
+
+  /** Settings all devices share, as JSON. */
+  setting<T>(name: string): T | null {
+    const row = this.#db.prepare('SELECT value FROM settings WHERE name = ?').get(name)
+    return row ? (JSON.parse(row.value as string) as T) : null
+  }
+
+  setSetting(name: string, value: unknown): void {
+    this.#db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value').run(name, JSON.stringify(value))
   }
 
   /** Schedules of the grammar points met so far, by item id. */

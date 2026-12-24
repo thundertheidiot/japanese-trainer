@@ -66,6 +66,8 @@ export interface ServerConfig {
   app: 'japanese-trainer'
   /** Model name, or null when AI isn't set up. */
   ai: string | null
+  /** Whether there is a VOICEVOX engine to speak with. */
+  voice: boolean
   /** Deck that can be reviewed here, or null when reviews are off. */
   reviewDeck: string | null
   /** Null when the server has no login; `user` is null until you've logged in. */
@@ -211,4 +213,44 @@ export interface StoryState {
   error: string
   /** Newest first. */
   episodes: Pick<StoryEpisode, 'day' | 'number' | 'title'>[]
+}
+
+/** A piece of text to say; `ruby` is how it's read, when that isn't plain. */
+export interface VoicePart {
+  text: string
+  ruby?: string
+}
+
+/** How a voice speaks. 1 is normal, except for pitch, where that's 0. */
+export interface VoiceTone {
+  speed: number
+  pitch: number
+  intonation: number
+  /** Length of pauses. */
+  pause: number
+}
+
+export interface VoiceSettings extends VoiceTone {
+  /** Style ids. `main` reads everything but the story. */
+  main: number
+  narrator: number
+  /** By the name of the person in the story; the others get one by themselves. */
+  cast: Record<string, number>
+}
+
+export interface VoiceCharacter {
+  name: string
+  styles: { id: number; name: string }[]
+}
+
+export interface VoiceState {
+  voices: VoiceCharacter[]
+  settings: VoiceSettings
+  /** Who is in the story so far. */
+  cast: string[]
+}
+
+export interface VoiceRequest extends VoiceTone {
+  parts: VoicePart[]
+  style: number
 }

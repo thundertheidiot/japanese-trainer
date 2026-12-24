@@ -7,7 +7,7 @@
   import type { QuizItem } from '../lib/quiz/types'
   import { ankiUrl, checkAnswer, generateSentences, server, serverReady, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
-  import { speak, speechSupported } from '../lib/speech.svelte'
+  import { canSpeak, speak } from '../lib/speech.svelte'
   import { parseAnkiFurigana } from '../sources/anki/notes'
   import { findWords, WINDOWS } from '../sources/anki/words'
 
@@ -81,7 +81,7 @@
       if (mine !== round) return
       result = r
       log.push({ sentence, result: r })
-      if (japanese) speak(japanese.text)
+      if (japanese) void speak(japanese.segments)
     } catch (e) {
       if (mine === round) error = e instanceof Error ? e.message : String(e)
     } finally {
@@ -180,7 +180,7 @@
         </ul>
       </div>
       <div class="actions">
-        {#if speechSupported}<button class="btn ghost" onclick={() => speak(japanese!.text, true)}>Listen</button>{/if}
+        {#if canSpeak()}<button class="btn ghost" onclick={() => speak(japanese!.segments, { force: true })}>Listen</button>{/if}
         <button class="btn" onclick={next} use:focus>{index + 1 < sentences.length ? 'Next' : 'Finish'}</button>
       </div>
     {:else}

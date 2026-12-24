@@ -210,6 +210,31 @@ in
       };
     };
 
+    voicevox = {
+      enable = mkEnableOption "reading aloud with VOICEVOX, instead of each browser's own voice. Its runtime (voicevox-onnxruntime) is unfree, so allow that in nixpkgs.config";
+      package = mkOption {
+        type = types.package;
+        default = pkgs.voicevox-engine;
+        defaultText = lib.literalExpression "pkgs.voicevox-engine";
+        description = "VOICEVOX engine to run.";
+      };
+      port = mkOption {
+        type = types.port;
+        default = 50021;
+        description = "Local port of the engine.";
+      };
+      threads = mkOption {
+        type = types.ints.positive;
+        default = 2;
+        description = "Processor cores it may use at once.";
+      };
+      memoryMax = mkOption {
+        type = types.str;
+        default = "2G";
+        description = "Memory limit. Every voice that is used stays loaded, at about 70 MB each; past the limit the engine restarts.";
+      };
+    };
+
     ai = {
       baseUrl = mkOption {
         type = types.nullOr types.str;
@@ -262,6 +287,10 @@ in
         message = "services.japanese-trainer.anki.port must differ from the trainer's port, and be 1024 or higher with anki.enable.";
       }
       {
+        assertion = !cfg.voicevox.enable || (cfg.voicevox.port >= 1024 && !(lib.elem cfg.voicevox.port [ cfg.port cfg.anki.port ]));
+        message = "services.japanese-trainer.voicevox.port must be 1024 or higher, and differ from the trainer's and Anki's ports.";
+      }
+      {
         assertion = cfg.port >= 1024;
         message = "services.japanese-trainer.port must be 1024 or higher: the service has no privileges. Use a reverse proxy for 80 or 443.";
       }
@@ -290,6 +319,7 @@ in
         AI_MODEL = escape cfg.ai.model;
       }
       // lib.optionalAttrs (cfg.ai.apiKeyFile != null) { AI_API_KEY_FILE = "%d/ai-key"; }
+      // lib.optionalAttrs cfg.voicevox.enable { VOICE_URL = "http://127.0.0.1:${toString cfg.voicevox.port}"; }
       # The sandbox hides /etc/localtime, and study days depend on local time.
       // lib.optionalAttrs (config.time.timeZone != null) { TZ = config.time.timeZone; }
       // lib.optionalAttrs (cfg.publicUrl != null) { PUBLIC_URL = escape cfg.publicUrl; }
@@ -310,6 +340,32 @@ in
         # No MemoryDenyWriteExecute here: Node compiles JavaScript to machine code as it runs.
       };
     } ];
+
+    systemd.services.japanese-trainer-voicevox = mkIf cfg.voicevox.enable (lib.mkMerge [ (sandbox cfg.voicevox.port) {
+      description = "VOICEVOX for the Japanese trainer";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "network.target" ];
+      # It keeps its settings in the home directory.
+      environment.HOME = "%S/japanese-trainer-voicevox";
+      serviceConfig = {
+        ExecStart = lib.concatStringsSep " " [
+          (lib.getExe cfg.voicevox.package)
+          "--host 127.0.0.1"
+          "--port ${toString cfg.voicevox.port}"
+          "--cpu_num_threads ${toString cfg.voicevox.threads}"
+          "--disable_mutable_api"
+        ];
+        StateDirectory = "japanese-trainer-voicevox";
+        MemoryMax = lib.mkForce cfg.voicevox.memoryMax;
+        RestartSec = lib.mkForce 1;
+        # Speech can wait for whatever else the machine does.
+        Nice = 10;
+        CPUWeight = 20;
+        # It has no business on the network at all.
+        IPAddressDeny = lib.mkForce "any";
+        IPAddressAllow = lib.mkForce [ "localhost" ];
+      };
+    } ]);
 
     systemd.services.japanese-trainer-anki = mkIf cfg.anki.enable (lib.mkMerge [ (sandbox cfg.anki.port) {
       description = "Headless Anki for the Japanese trainer";
