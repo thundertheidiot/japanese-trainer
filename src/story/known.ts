@@ -12,6 +12,6 @@ export function markKnown(id: string, now = Date.now()): void {
   const key = grammarItemId(id)
   if (history[key]) return
   updateHistory(() => (history[key] = afterAnswer(null, true, now)))
-  updateOutbox(() => (outbox.dirty[key] = now))
+  updateOutbox(() => (outbox.known[key] = now))
   void syncHistory()
 }

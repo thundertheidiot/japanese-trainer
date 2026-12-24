@@ -7,12 +7,13 @@
   import { history, recordAnswer } from '../lib/history.svelte'
   import { queueRound } from '../lib/outbox.svelte'
   import { isCorrect } from '../lib/quiz/answer'
+  import { kanaToRomaji } from '../lib/japanese/romaji'
   import { gradeMeaning } from '../lib/quiz/meaning'
   import { ankiUrl, checkAnswer, server, serverReady, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { WINDOWS } from '../sources/anki/words'
   import { toQuizItem } from '../sources/vocab/items'
-  import { findClips, kanaToRomaji, listenId, pickClips, type Clip } from './clips'
+  import { findClips, listenId, pickClips, type Clip } from './clips'
   import { Player, SLOW } from './player.svelte'
 
   /** `autostart` skips the setup screen (used from Today). */
@@ -57,6 +58,8 @@
   const clip = $derived(clips[index])
   const shown = $derived(judging || !!outcome)
   const itemOf = (c: Clip) => toQuizItem(c.entry, { showFurigana: true })!
+  /** What was typed is romaji in one, English in the other. */
+  const modeId = () => (asked.answer === 'heard' ? 'dictation' : 'listen')
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
   async function start() {
@@ -132,7 +135,7 @@
   function record(o: Outcome) {
     if (!settings.trackProgress) return
     const { text, reading, meaning } = o.clip.entry
-    recordAnswer({ id: listenId(o.clip), prompt: text, reading, meaning }, o.right, { mode: 'listen', wrong: !o.right && o.typed ? [o.typed] : [] })
+    recordAnswer({ id: listenId(o.clip), prompt: text, reading, meaning }, o.right, { mode: modeId(), wrong: !o.right && o.typed ? [o.typed] : [] })
   }
 
   /** Counts the answer. Waits until you move on, because you may say you were right after all. */
@@ -206,7 +209,7 @@
     phase = 'done'
     if (settings.trackProgress && log.length) {
       const now = Date.now()
-      queueRound({ at: now, mode: 'listen', source: 'listen', items: log.length, correct: log.filter((o) => o.right).length, seconds: Math.round((now - startedAt) / 100) / 10 })
+      queueRound({ at: now, mode: modeId(), source: 'listen', items: log.length, correct: log.filter((o) => o.right).length, seconds: Math.round((now - startedAt) / 100) / 10 })
       void syncHistory()
     }
     onfinish?.()

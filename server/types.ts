@@ -53,6 +53,8 @@ export interface SyncRequest {
   resets: Record<string, number>
   /** The device's own idea of changed items; only used for what the server doesn't know from events. */
   rows: Record<string, HistoryRow>
+  /** Items marked as known without an answer, with when. Only counts for items without progress. */
+  known?: Record<string, number>
   events: StudyEvent[]
   rounds?: StudyRound[]
 }
@@ -190,8 +192,8 @@ export interface StoryEpisode {
   cast: StoryPerson[]
   /** Studied and upcoming cards whose words are in it. */
   words: StudyWord[]
-  /** Grammar point ids. `missing` was meant to be introduced, but the AI didn't use it. */
-  grammar: { introduced: string | null; missing: string | null; practised: string[] }
+  /** Grammar point ids. `missing` was meant to be introduced, but the AI didn't use it. Of the `planned` reviews, `practised` are in the story. */
+  grammar: { introduced: string | null; missing: string | null; practised: string[]; planned: string[] }
 }
 
 export interface StoryRequest {

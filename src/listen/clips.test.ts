@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { ItemStat } from '../../server/types'
 import type { AnkiNote } from '../lib/anki'
+import { kanaToRomaji } from '../lib/japanese/romaji'
 import { isCorrect } from '../lib/quiz/answer'
 import { toQuizItem } from '../sources/vocab/items'
-import { clipOf, kanaToRomaji, listenId, pickClips, type Clip } from './clips'
+import { clipOf, listenId, pickClips, type Clip } from './clips'
 
 const note = (noteId: number, over: Record<string, string> = {}): AnkiNote => ({
   noteId, modelName: 'Test', tags: [],

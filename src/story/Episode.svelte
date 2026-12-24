@@ -20,8 +20,8 @@
   const hasNew = $derived(episode.lines.some((l) => l.newWords))
 
   const QUESTIONS = 5
-  const ask = () => grammarQuestions(episode.lines, [g.introduced, ...g.practised].filter((id) => id !== null), QUESTIONS)
-  /** Can be none: not every line can be asked about fairly. */
+  const ask = () => grammarQuestions(episode.lines, [g.introduced, ...g.planned].filter((id) => id !== null), QUESTIONS)
+  /** Reviews the story left out are asked with an example. There may be nothing to ask. */
   let questions = $state.raw(ask())
 
   // svelte-ignore state_referenced_locally

@@ -13,7 +13,7 @@ it('moves on from a point you know, on the server too, without inventing an answ
   expect(outbox.events).toEqual([])
 
   const store = new Store(':memory:')
-  store.sync({ resets: {}, rows: { [id]: { last: outbox.dirty[id], stat: { ...history[id] } } }, events: [] })
+  store.sync({ resets: {}, rows: {}, known: { ...outbox.known }, events: [] })
   expect(chooseGrammar(store.grammarStats()).introduce?.id).toBe(chooseGrammar(history).introduce?.id)
   expect(store.profile().drills.answered).toBe(0)
 
@@ -21,4 +21,13 @@ it('moves on from a point you know, on the server too, without inventing an answ
   const before = { ...history[id] }
   markKnown(first)
   expect(history[id]).toEqual(before)
+})
+
+it('never replaces a real answer from another device, nor comes back after a reset', () => {
+  const store = new Store(':memory:')
+  const id = grammarItemId('wa')
+  store.sync({ resets: {}, rows: {}, events: [{ uid: '1', itemId: id, at: 100, prompt: 'wa', mode: 'story', correct: false, wrong: ['x'] }] })
+  expect(store.sync({ resets: {}, rows: {}, events: [], known: { [id]: 200 } }).rows[id].stat).toMatchObject({ box: 0, misses: 1, last: 100 })
+  store.sync({ resets: { [id]: 300 }, rows: {}, events: [] })
+  expect(store.sync({ resets: {}, rows: {}, events: [], known: { [id]: 200 } }).rows[id].stat).toBeNull()
 })

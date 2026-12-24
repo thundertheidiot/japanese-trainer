@@ -9,6 +9,7 @@
   import { toggleKeys } from '../../lib/quiz/selection'
   import { shuffle } from '../../lib/quiz/shuffle'
   import type { QuizItem } from '../../lib/quiz/types'
+  import { syncHistory } from '../../lib/server.svelte'
   import { currentModeId, settings } from '../../lib/settings.svelte'
   import { getMode } from '../../modes/registry'
   import type { SourceSetupProps } from '../types'
@@ -60,10 +61,14 @@
   const historyIds = (list: VocabEntry[]) => list.flatMap((e) => SKILLS.map((s) => skillId(e.id, s)))
   const hasProgress = $derived(historyIds(matching).some((id) => id in history))
 
-  function resetProgress() {
+  async function resetProgress() {
     if (!entries) return
     const scope = matching.length < entries.length ? `the ${matching.length.toLocaleString()} matching words` : 'all words'
-    if (confirm(`Forget your progress on ${scope}, both reading and meaning? This can't be undone.`)) resetHistory(historyIds(matching))
+    if (!confirm(`Forget your progress on ${scope}, in every skill? This can't be undone.`)) return
+    // Other devices may have added progress on more words.
+    await syncHistory()
+    resetHistory(matching.map((e) => e.id))
+    void syncHistory()
   }
 
   function start() {

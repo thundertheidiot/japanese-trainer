@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { fade } from 'svelte/transition'
   import LastWord from '../../components/LastWord.svelte'
   import Prompt from '../../components/Prompt.svelte'
@@ -36,6 +36,10 @@
   let badKeys = $state(new Set<number>())
   let last = $state<QuizItem | null>(null)
 
+  /** Set on leaving, so the last match can't finish a round that was quit. */
+  let gone = false
+  onDestroy(() => (gone = true))
+
   function selectWord(item: QuizItem | null) {
     if (!item || okIds.has(item.id)) return
     selWord = selWord === item.id ? null : item.id
@@ -65,6 +69,7 @@
       okIds = new Set(okIds).add(word.id)
       okKeys = new Set(okKeys).add(card.key)
       setTimeout(() => {
+        if (gone) return
         okIds.delete(word.id)
         okKeys.delete(card.key)
         okIds = new Set(okIds)

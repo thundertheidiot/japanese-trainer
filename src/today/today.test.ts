@@ -26,6 +26,7 @@ const NOTES: Record<number, string[]> = {
   2: ['聞く', 'きく', 'to hear', '音楽を<b>聞きます</b>。'],
   3: ['犬', 'いぬ', 'dog', '<b>犬</b>です。'],
   4: ['猫', 'ねこ', 'cat', '<b>猫</b>です。'],
+  5: ['ち', '', '', ''],
 }
 /** Answers searches from `found`, by a part of the query. */
 const fakeAnki = (found: Record<string, number[]>) =>
@@ -63,4 +64,32 @@ it("falls back to this week's words", async () => {
   fakeAnki({ 'rated:7': [3] })
   expect(await buildDrill('x')).toMatchObject({ meaning: [{ id: 'anki:3' }], reading: [], failed: 0, trouble: 0 })
   expect(await buildDrill(null)).toMatchObject({ meaning: [], reading: [] })
+})
+
+it('asks how failed cards without English are read, such as kana', async () => {
+  fakeAnki({ 'rated:2:1': [5, 1], '聞く': [1, 2] })
+  const d = await buildDrill('x')
+  expect(d.meaning.map((i) => i.id)).toEqual(['anki:1'])
+  expect(d.reading.map((i) => i.id)).toEqual(['anki:5'])
+})
+
+it("doesn't let missed meanings crowd out misread words", async () => {
+  for (let i = 100; i < 250; i++) miss(`anki:${i}#meaning`)
+  miss('anki:3')
+  const queries: string[] = []
+  vi.stubGlobal('fetch', async (_: string, init: { body: string }) => {
+    const { action, params } = JSON.parse(init.body)
+    if (action === 'findNotes') queries.push(params.query)
+    return { json: async () => ({ result: [], error: null }) }
+  })
+  await buildDrill('x')
+  expect(queries.some((q) => /nid:3\)/.test(q))).toBe(true)
+})
+
+it('keeps the 4am day when the clocks change', () => {
+  // Not 03:59: some countries skip that hour on these nights.
+  for (const [m, day] of [[2, 29], [9, 25]]) {
+    expect(studyDay(new Date(2026, m, day, 2, 59).getTime())).toBe(studyDay(new Date(2026, m, day - 1, 12).getTime()))
+    expect(studyDay(new Date(2026, m, day, 4, 0).getTime())).toBe(studyDay(new Date(2026, m, day, 12).getTime()))
+  }
 })

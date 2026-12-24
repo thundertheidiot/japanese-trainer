@@ -24,6 +24,9 @@ export interface Word extends QuizItem {
   sentence?: Sentence
 }
 
+/** From the Listen tab, where the prompt may be a whole sentence. */
+export const isHeard = (e: Pick<StudyEvent, 'mode'>) => e.mode === 'listen' || e.mode === 'dictation'
+
 export const isKana = (w: Pick<Word, 'id'>) => /^(hiragana|katakana):/.test(w.id)
 
 export const kanaWords: Word[] = buildKanaPool(SCRIPTS.flatMap((s) => s.groups.flatMap((g) => g.rows.map((r) => rowKey(s.id, g.id, r.id)))))
@@ -87,7 +90,7 @@ export class WordIndex {
     for (const e of answers) {
       const { id } = splitSkill(e.itemId)
       // Whole sentences and grammar points are recorded too, but they aren't words.
-      if (this.#byId.has(id) || !/^(anki|vocab|phrase):/.test(id) || id.endsWith(':sentence')) continue
+      if (this.#byId.has(id) || !/^(anki|vocab|phrase):/.test(id) || id.endsWith(':sentence') || isHeard(e)) continue
       const same = studied.filter((w) => w.prompt === e.prompt && (w.reading ?? w.prompt) === (e.reading ?? e.prompt))
       const word = same.length === 1 ? same[0] : wordFrom(e, id)
       if (word) this.#byId.set(id, word)

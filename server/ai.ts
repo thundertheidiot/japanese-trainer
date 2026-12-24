@@ -13,6 +13,25 @@ export class AiError extends Error {}
 const TUTOR =
   'You are a patient Japanese tutor for a beginner (around JLPT N5/N4). Reply with a single JSON object and nothing else.'
 
+/** Far more than any answer asked for here. */
+const MAX_REPLY = 1024 * 1024
+
+async function readText(res: Response): Promise<string> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for await (const c of res.body ?? []) {
+      size += c.length
+      if (size > MAX_REPLY) break
+      chunks.push(c)
+    }
+  } catch (e) {
+    throw new AiError(`The AI service broke off its answer: ${e instanceof Error ? e.message : e}`)
+  }
+  if (size > MAX_REPLY) throw new AiError('The AI service sent far too long an answer.')
+  return Buffer.concat(chunks).toString()
+}
+
 /** Asks for a JSON object. */
 export async function chat(ai: AiOptions, prompt: string): Promise<Record<string, unknown>> {
   let res: Response
@@ -26,7 +45,7 @@ export async function chat(ai: AiOptions, prompt: string): Promise<Record<string
   } catch (e) {
     throw new AiError(`Can't reach the AI service: ${e instanceof Error ? e.message : e}`)
   }
-  const body = await res.text()
+  const body = await readText(res)
   if (!res.ok) throw new AiError(`The AI service answered ${res.status}: ${body.slice(0, 300)}`)
   try {
     return parseReply((JSON.parse(body) as { choices: { message: { content: string } }[] }).choices[0].message.content)

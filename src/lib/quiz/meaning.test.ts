@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { skillId, splitSkill } from '../../../server/schedule'
-import { glosses, gradeMeaning } from './meaning'
+import { glosses, gradeMeaning, hasMeaning } from './meaning'
 
 describe('gradeMeaning', () => {
   it('splits glosses on commas and semicolons, not inside brackets', () => {
@@ -35,4 +35,23 @@ it('keeps a schedule per skill, reading on the plain id', () => {
   expect(skillId('anki:1', 'reading')).toBe('anki:1')
   expect(splitSkill(skillId('anki:1:sentence', 'listening'))).toEqual({ id: 'anki:1:sentence', skill: 'listening' })
   expect(splitSkill('vocab:学校|がっこう')).toEqual({ id: 'vocab:学校|がっこう', skill: 'reading' })
+})
+
+describe('dictionary glosses', () => {
+  it("doesn't take a piece of a list for a meaning", () => {
+    expect(gradeMeaning('number of cases, incidents, items, etc.', 'etc')).toBe('wrong')
+    expect(gradeMeaning('inside a library, museum, cinema, etc.; on the premises', 'museum')).toBe('wrong')
+    const all = 'the four cardinal directions; north, east, south and west; all directions'
+    expect(gradeMeaning(all, 'north')).toBe('wrong')
+    expect(gradeMeaning(all, 'north, east, south and west')).toBe('right')
+    expect(gradeMeaning(all, 'all directions')).toBe('right')
+  })
+  it('keeps every kind of not', () => {
+    for (const [m, a] of [['(cannot) possibly; (not) by any means', 'possibly'], ['(not) anything; (nothing) at all', 'at all']]) expect(gradeMeaning(m, a)).toBe('wrong')
+    expect(gradeMeaning('(cannot) possibly', 'cannot possibly')).toBe('right')
+  })
+  it('can be just "to", or nothing', () => {
+    expect(gradeMeaning('to; unit of volume', 'to')).toBe('right')
+    expect([hasMeaning('to'), hasMeaning(''), hasMeaning(undefined), hasMeaning('。')]).toEqual([true, false, false, false])
+  })
 })

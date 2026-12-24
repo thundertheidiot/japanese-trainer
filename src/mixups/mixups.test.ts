@@ -190,3 +190,33 @@ it('marks the studied word in a sentence', () => {
   expect(s.parts.filter((p) => p.hit).map((p) => p.segments)).toEqual([[{ text: '人', ruby: 'ひと' }], [{ text: '友達', ruby: 'ともだち' }]])
   expect(parseSentence('', '')).toBeUndefined()
 })
+
+describe('what was heard', () => {
+  const heard = (w: Word, wrong: string, over: Partial<StudyEvent> = {}) => strengths([answer(w, [wrong], { itemId: `${w.id}#listening`, mode: 'dictation', ...over })])
+  it('compares what was written down with readings, in kana too', () => {
+    expect(heard(write, 'nani')).toEqual({ '書く/何': 1 })
+    expect(heard(write, 'なに')).toEqual({ '書く/何': 1 })
+    // Not English, even if it looks like it.
+    expect(heard(write, 'that')).toEqual({})
+  })
+  it('leaves whole sentences out', () => {
+    expect(heard(kore, 'that', { mode: 'listen', prompt: 'これは本です。' })).toEqual({})
+    expect(heard({ ...write, id: 'anki:999' }, 'that', { mode: 'listen', prompt: 'それは本です。' })).toEqual({})
+  })
+})
+
+it('has no duels between two ways to say the same', () => {
+  for (const [x, y] of [['to hear', 'hear'], ['city', 'a city'], ['not very', '(not) very']]) {
+    const [a, b] = make(['町', 'まち', x], ['市', 'し', y])
+    expect(playable(a, b), `${x} / ${y}`).toBe(false)
+  }
+})
+
+it('stays quick with a year of answers', () => {
+  const many = make(...Array.from({ length: 1500 }, (_, i): [string, string, string] => ['犬', 'いぬ', `meaning ${i}, other ${i}`]))
+  const answers = many.slice(0, 1000).map((w, i) => answer(w, [`meaning ${1499 - i}`], { itemId: `${w.id}#meaning`, mode: 'meaning' }))
+  const start = performance.now()
+  expect(tally(answers, new WordIndex(many, answers)).size).toBeGreaterThan(700)
+  // It took 15 s before the answers were worked out once. Generous, for busy machines.
+  expect(performance.now() - start).toBeLessThan(5000)
+})

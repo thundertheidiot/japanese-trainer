@@ -5,6 +5,7 @@
   import type { VocabEntry } from '../../data/vocab/types'
   import { deckNames, findNotes, requestPermission, type AnkiNote } from '../../lib/anki'
   import { statusOf, type ItemStatus } from '../../lib/history.svelte'
+  import { hasMeaning } from '../../lib/quiz/meaning'
   import { shuffle } from '../../lib/quiz/shuffle'
   import type { QuizItem } from '../../lib/quiz/types'
   import { ankiUrl, server } from '../../lib/server.svelte'
@@ -109,7 +110,9 @@
     })
     return { all, skipped }
   })
-  const matching = $derived(built.all.filter((e) => (e.kind === 'sentence' ? a.kinds.sentence && !mode.noSentences : a.kinds.word)))
+  const chosen = $derived(built.all.filter((e) => (e.kind === 'sentence' ? a.kinds.sentence && !mode.noSentences : a.kinds.word)))
+  /** Without English there is nothing to ask for. */
+  const matching = $derived(mode.skill === 'meaning' ? chosen.filter((e) => hasMeaning(e.meaning)) : chosen)
   const roundSize = $derived(a.count ? Math.min(a.count, matching.length) : matching.length)
   const smart = $derived(settings.trackProgress && a.order === 'smart')
   const preview = $derived(smart ? pickSmart(matching, Math.min(18, roundSize), Date.now(), mode.skill) : matching.slice(0, 18))
@@ -233,6 +236,9 @@
     <p class="muted small">
       {built.skipped} skipped: no reading found (add a Reading or furigana field) or characters that can't be typed as romaji.
     </p>
+  {/if}
+  {#if matching.length < chosen.length}
+    <p class="muted small">{chosen.length - matching.length} left out: no English meaning. If there is one, pick its field under Fields.</p>
   {/if}
   {#if mode.noSentences && a.kinds.sentence}<p class="muted small">{mode.name} leaves example sentences out.</p>{/if}
   {#if matching.length}

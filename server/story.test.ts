@@ -77,7 +77,7 @@ it('writes one episode a day, however often it is asked', async () => {
   expect(e.lines[0]).toMatchObject({ ...OK, newWords: 0 })
   expect(e.lines[0].tokens.map((t) => t.text)).toEqual(['これ', 'は', '本', 'です', '。'])
   expect(e.words.map((w) => w.text)).toEqual(['本', 'これ'])
-  expect(e.grammar).toEqual({ introduced: FIRST, missing: null, practised: [] })
+  expect(e.grammar).toEqual({ introduced: FIRST, missing: null, practised: [], planned: [] })
   for (const part of ['学校(がっこう)', '犬(いぬ) dog', 'アン: a student']) expect(prompts[0]).toContain(part)
 })
 
@@ -117,7 +117,7 @@ it('asks for the new grammar when the AI left it out', async () => {
 
 it('admits it when the new grammar never made it in', async () => {
   replies = [story([NO_GRAMMAR]), { lines: [] }, { lines: [] }]
-  expect((await write()).grammar).toEqual({ introduced: null, missing: FIRST, practised: [] })
+  expect((await write()).grammar).toEqual({ introduced: null, missing: FIRST, practised: [], planned: [] })
 })
 
 it('brings back missed grammar', async () => {
@@ -163,4 +163,20 @@ it('needs words', async () => {
   expect((await post({ words: [], upcoming })).status).toBe(400)
   expect((await post({ words: 'x' })).status).toBe(400)
   expect((await fetch(`${base}/api/story/episode?day=2000-01-01`)).status).toBe(404)
+})
+
+it('still asks about reviews the story left out', async () => {
+  const at = Date.now() - 24 * 60 * 60 * 1000
+  const shaky = ['desu', 'wa', 'ka']
+  store.sync({ resets: {}, rows: {}, events: shaky.map((id) => ({ uid: id, at, itemId: grammarItemId(id), prompt: id, mode: 'story', correct: false, wrong: ['x'] })) })
+  replies = [story([NO_GRAMMAR])]
+  const { grammar, lines } = await write()
+  expect(grammar).toMatchObject({ introduced: null, practised: [] })
+  expect(grammar.planned.toSorted()).toEqual(shaky.toSorted())
+  expect(grammarQuestions(lines, grammar.planned, 5)).toHaveLength(3)
+})
+
+it('takes one rewrite per line, however many the AI sends', async () => {
+  replies = [story([HARD, OK]), { lines: Array.from({ length: 500 }, () => ({ number: 1, ...OK })) }]
+  expect((await write()).lines.map((l) => l.newWords)).toEqual([0, 0])
 })

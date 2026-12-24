@@ -10,25 +10,40 @@ export function glosses(meaning: string | undefined): string[] {
     .filter(Boolean)
 }
 
+const NEGATIVE = /\((not|no|never|none|nothing|nobody|cannot|can't|hardly|without)\)/gi
+/** "north, south, east and west" and "library, museum, etc." say one thing, not several. */
+const isList = (parts: string[]) => parts.slice(1).some((p) => /\betc\b|\S (and|or) \S|^\s*(and|or) \S/i.test(p))
+
 /** Every way to say one of the meanings: brackets may be left out or, like the "not" of "(not) very", said. */
 function phrasings(meaning: string | undefined): string[] {
-  const raw = (meaning ?? '').split(/[,;](?![^(]*\))/)
-  return raw.flatMap((g) => {
+  const senses = (meaning ?? '').split(/;(?![^(]*\))/).flatMap((s) => {
+    const parts = s.split(/,(?![^(]*\))/)
+    return isList(parts) ? [s] : parts
+  })
+  return senses.flatMap((g) => {
     const full = g.replace(/[()]/g, ' ')
     // Without its "(not)" it would say the opposite.
-    return /\((not|no|never)\)/i.test(g) ? [full] : [full, ...glosses(g)]
+    return g.search(NEGATIVE) >= 0 ? [full] : [full, g.replace(/\([^)]*\)/g, ' ')]
   })
 }
 
 /** What's left of an answer when only its content matters: "To talk!" → "talk". */
-const bare = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[’`]/g, "'")
-    .replace(/[^a-z0-9' ]/g, ' ')
-    .replace(/\b(to|the|a|an)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+function bare(s: string): string {
+  const words = s.toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9']+/g, ' ').trim()
+  // Unless that is all there is: some gloss is just "to".
+  return words.replace(/\b(to|the|a|an)\b/g, ' ').replace(/\s+/g, ' ').trim() || words
+}
+
+/** What counts as right for each meaning, worked out once: the mix-up map grades by the million. */
+const known = new Map<string, string[]>()
+function accepted(meaning = ''): string[] {
+  let out = known.get(meaning)
+  if (!out) known.set(meaning, (out = [...new Set(phrasings(meaning).flatMap((g) => [g, ...g.split('/')]).map(bare))].filter((g) => g && g !== 'etc')))
+  return out
+}
+
+/** Whether there is anything to type: some cards have no English. */
+export const hasMeaning = (meaning: string | undefined): boolean => accepted(meaning).length > 0
 
 /** Is `a` one inserted, dropped, swapped or replaced letter away from `b`? */
 function oneOff(a: string, b: string): boolean {
@@ -42,14 +57,20 @@ function oneOff(a: string, b: string): boolean {
   return (x.length <= 1 && y.length <= 1) || (x.length === 2 && x[0] === y[1] && x[1] === y[0])
 }
 
-/** 'typo' counts as right. Short words get no leeway: "hear" and "here" are different answers. */
-export function gradeMeaning(meaning: string | undefined, given: string): 'right' | 'typo' | 'wrong' {
+export type Grade = 'right' | 'typo' | 'wrong'
+
+/** Grades one answer against many meanings. */
+export function grader(given: string): (meaning: string | undefined) => Grade {
   const answer = bare(given)
-  if (!answer) return 'wrong'
   // Several meanings may be given at once; each has to fit.
-  const accepted = phrasings(meaning).flatMap((g) => [g, ...g.split('/')]).map(bare).filter(Boolean)
   const all = given.split(/[,;/]/).map(bare).filter(Boolean)
-  if (accepted.includes(answer) || all.every((p) => accepted.includes(p))) return 'right'
-  const near = (p: string) => accepted.some((a) => a === p || (a.length > 4 && oneOff(a, p)))
-  return all.every(near) ? 'typo' : 'wrong'
+  return (meaning) => {
+    if (!answer) return 'wrong'
+    const ok = accepted(meaning)
+    if (ok.includes(answer) || all.every((p) => ok.includes(p))) return 'right'
+    return all.every((p) => ok.some((a) => a === p || (a.length > 4 && oneOff(a, p)))) ? 'typo' : 'wrong'
+  }
 }
+
+/** 'typo' counts as right. Short words get no leeway: "hear" and "here" are different answers. */
+export const gradeMeaning = (meaning: string | undefined, given: string): Grade => grader(given)(meaning)

@@ -79,8 +79,27 @@
     if (server.online && (server.ai || !server.loginNeeded)) void load(autostart && !!server.ai)
   })
 
+  /** Reading past 4am finishes yesterday's episode, not the new day's. */
+  async function finished(day: string) {
+    try {
+      info = await story.state()
+    } catch {
+      // Offline: go by what was known on opening.
+    }
+    if (day === info?.today) onfinish?.()
+  }
+
+  /** Left open overnight, there may be a new day to write for. */
+  async function onvisibilitychange() {
+    if (document.visibilityState !== 'visible' || busy || !info || gone) return
+    const latest = await story.state().catch(() => null)
+    if (latest && !busy && !gone) info = { ...latest, error: '' }
+  }
+
   const date = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 </script>
+
+<svelte:document {onvisibilitychange} />
 
 {#snippet rest()}
   {#if shown && !hasToday && server.ai}
@@ -116,7 +135,7 @@
 
   {#if shown}
     {#key shown.day}
-      <Episode episode={shown} fresh={shown.day === info?.today} onfinish={() => shown?.day === info?.today && onfinish?.()}>
+      <Episode episode={shown} fresh={shown.day === info?.today} onfinish={() => finished(shown!.day)}>
         {@render rest()}
       </Episode>
     {/key}

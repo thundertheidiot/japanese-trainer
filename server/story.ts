@@ -147,11 +147,15 @@ Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en":
       if (e instanceof AiError) break
       throw e
     }
-    const fixes = list(again.lines).flatMap((l) => {
-      const i = Number(l.number) - 1
-      const [draft] = drafts([l])
-      return draft && lines[i] ? [{ i, draft }] : []
-    })
+    const fixes = [
+      ...new Map(
+        list(again.lines).flatMap((l) => {
+          const i = Number(l.number) - 1
+          const [draft] = drafts([l])
+          return draft && lines[i] ? [[i, { i, draft }] as const] : []
+        }),
+      ).values(),
+    ]
     const checked = await check(fixes.map((f) => f.draft))
     fixes.forEach(({ i }, n) => {
       const line = checked[n]
@@ -173,6 +177,7 @@ Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en":
       introduced: introduce && !isMissing() ? introduce.id : null,
       missing: isMissing() ? introduce!.id : null,
       practised: practise.map((g) => g.id).filter((id) => uses(lines, id)),
+      planned: practise.map((g) => g.id),
     },
   }
 }

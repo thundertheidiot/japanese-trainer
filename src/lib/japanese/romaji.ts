@@ -1,4 +1,5 @@
 import { SCRIPTS } from '../../data/kana'
+import { isKana } from './kana'
 
 /**
  * Romaji for every kana unit in the chart data (single kana and combos like きゃ / ファ).
@@ -98,4 +99,9 @@ export function compileReading(reading: string, opts: CompileOptions = {}): Comp
     canonical: parts.map((p) => p[0]).join(''),
     parts,
   }
+}
+
+/** Typed kana as romaji, so it's graded and compared like the rest. Anything else stays as typed. */
+export function kanaToRomaji(typed: string): string {
+  return [...typed].some(isKana) ? (compileReading(typed)?.canonical ?? typed) : typed
 }

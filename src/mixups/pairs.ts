@@ -1,11 +1,11 @@
 import { splitSkill } from '../../server/schedule'
 import type { StudyEvent } from '../../server/types'
 import { toHiragana } from '../lib/japanese/kana'
-import { tokenize } from '../lib/japanese/romaji'
+import { kanaToRomaji, tokenize } from '../lib/japanese/romaji'
 import { isCorrect } from '../lib/quiz/answer'
-import { glosses, gradeMeaning } from '../lib/quiz/meaning'
+import { glosses, grader, gradeMeaning } from '../lib/quiz/meaning'
 import { playable, sameSpelling } from './duel'
-import { isKana, type Word, type WordIndex } from './words'
+import { isHeard, isKana, type Word, type WordIndex } from './words'
 
 const DAY = 24 * 60 * 60 * 1000
 /** What a right duel answer takes off a pair: a clean duel of 8 clears two mix-ups. */
@@ -45,29 +45,40 @@ export interface Pair {
 
 export const pairKey = (a: Word, b: Word) => [a.id, b.id].sort().join(' ~ ')
 
-const same = (s: string | undefined) => (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+const same = (s: string | undefined) => (s ?? '').toLowerCase().trim()
+
+/** What a wrong answer could stand for, best fits first. The same slips come back, so it's worked out once for each. */
+type Fits = { picked: Word[]; right: Word[]; near: Word[] }
+export type FitCache = Map<string, Fits>
+
+function fits(words: Word[], word: Word, given: string, english: boolean): Fits {
+  const pool = words.filter((w) => isKana(w) === isKana(word) && (!isKana(w) || w.script === word.script))
+  if (english) {
+    const grade = grader(given)
+    const out: Fits = { picked: [], right: [], near: [] }
+    for (const w of pool) {
+      if (same(w.meaning) === same(given)) out.picked.push(w)
+      const g = grade(w.meaning)
+      if (g !== 'wrong') out[g === 'right' ? 'right' : 'near'].push(w)
+    }
+    return out
+  }
+  // "o" is the usual spelling of お, though を accepts it too.
+  return { picked: [], right: pool.filter((w) => w.answers.includes(given) && (!isKana(w) || w.answers[0] === given)), near: pool.filter((w) => isCorrect(w, given)) }
+}
 
 /** The words a wrong answer belongs to, if it is clear which. */
-export function mixedWith(answer: StudyEvent, word: Word, words: Word[], given: string): Word[] {
-  // Boards and any skill but reading are answered in English.
+export function mixedWith(answer: StudyEvent, word: Word, words: Word[], given: string, cache: FitCache = new Map()): Word[] {
+  // Boards and any skill but reading are answered in English, unless you wrote down what you heard.
   const picked = answer.mode === 'match'
-  const english = !isKana(word) && (picked || splitSkill(answer.itemId).skill !== 'reading')
-  const others = words.filter((w) => w.id !== word.id && isKana(w) === isKana(word) && (!isKana(w) || w.script === word.script))
-  let found: Word[]
-  if (english) {
-    if (gradeMeaning(word.meaning, given) !== 'wrong') return []
-    const graded = (grade: string) => others.filter((w) => gradeMeaning(w.meaning, given) === grade)
-    // A picked meaning belongs to one word, though others may share a gloss with it.
-    found = picked ? others.filter((w) => same(w.meaning) === same(given)) : []
-    if (!found.length) found = graded('right')
-    if (!found.length) found = graded('typo')
-  } else {
-    const romaji = given.trim().toLowerCase()
-    if (!romaji || isCorrect(word, romaji)) return []
-    // "o" is the usual spelling of お, though を accepts it too.
-    found = others.filter((w) => w.answers.includes(romaji) && (!isKana(w) || w.answers[0] === romaji))
-    if (!found.length) found = others.filter((w) => isCorrect(w, romaji))
-  }
+  const english = !isKana(word) && answer.mode !== 'dictation' && (picked || splitSkill(answer.itemId).skill !== 'reading')
+  const text = english ? given : kanaToRomaji(given.trim()).toLowerCase()
+  if (!text || (english ? gradeMeaning(word.meaning, text) !== 'wrong' : isCorrect(word, text))) return []
+  const key = `${english} ${isKana(word) && word.script} ${text}`
+  let f = cache.get(key)
+  if (!f) cache.set(key, (f = fits(words, word, text, english)))
+  // A picked meaning belongs to one word, though others may share a gloss with it.
+  const found = [picked ? f.picked : [], f.right, f.near].map((l) => l.filter((w) => w.id !== word.id)).find((l) => l.length) ?? []
   return found.length <= MAX_SHARE ? found : []
 }
 
@@ -79,9 +90,11 @@ export function tally(answers: StudyEvent[], index: WordIndex): Map<string, Tall
     if (!out.has(key)) out.set(key, { a, b, strength: 0, mixed: 0, right: 0, lastDuel: 0 })
     return out.get(key)!
   }
+  const cache: FitCache = new Map()
   for (const e of [...answers].sort((x, y) => x.at - y.at)) {
     const word = index.get(e.itemId)
-    if (!word) continue
+    // A whole sentence that was heard is recorded on its word, but wasn't an answer about it.
+    if (!word || (isHeard(e) && e.prompt !== word.prompt)) continue
     if (e.mode === 'duel') {
       // `against` already names the pair: what was picked must not count as another mix-up.
       const other = e.against && index.get(e.against)
@@ -100,7 +113,7 @@ export function tally(answers: StudyEvent[], index: WordIndex): Map<string, Tall
       // The same wrong answer twice in one go is one mix-up.
       const shares = new Map<Word, number>()
       for (const given of e.wrong) {
-        const found = mixedWith(e, word, index.words, given)
+        const found = mixedWith(e, word, index.words, given, cache)
         for (const w of found) shares.set(w, Math.max(shares.get(w) ?? 0, 1 / found.length))
       }
       for (const [other, share] of shares) {
