@@ -27,7 +27,7 @@ export { studyDay } from '../../server/schedule'
 export function troubleIds(stats: typeof history, now = Date.now(), skill: Skill = 'reading'): string[] {
   return Object.entries(stats)
     .map(([key, s]) => ({ s, ...splitSkill(key) }))
-    // Grammar questions belong to the story; there is nothing to drill them with.
+    // Grammar belongs to the story and the Build tab; these drills are for words.
     .filter((x) => x.skill === skill && x.s.misses > 0 && x.s.due <= now && !x.id.startsWith('grammar:'))
     .sort((a, b) => b.s.misses - a.s.misses)
     .map((x) => x.id)
@@ -37,7 +37,7 @@ export function troubleIds(stats: typeof history, now = Date.now(), skill: Skill
 export function dueIds(stats: typeof history, skill: Skill, now = Date.now()): string[] {
   return Object.entries(stats)
     .map(([key, s]) => ({ s, ...splitSkill(key) }))
-    .filter((x) => x.skill === skill && x.s.due <= now)
+    .filter((x) => x.skill === skill && x.s.due <= now && !x.id.startsWith('grammar:'))
     .sort((a, b) => a.s.due - b.s.due)
     .map((x) => x.id)
 }

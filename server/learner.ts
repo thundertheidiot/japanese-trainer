@@ -20,13 +20,13 @@ const kindOf = (id: string) => id.slice(0, id.indexOf(':'))
 /** The item as shown, for progress from before answers were stored one by one. */
 const promptFrom = (id: string) => id.slice(id.indexOf(':') + 1).split('|')[0]
 
-/** Grammar questions have no reading or meaning to know apart. */
+/** Grammar is recognised in stories, or used to build sentences, which is production. */
 type Tested = Skill | 'grammar'
 
 /** An id from the history as agents see it: the item, and separately what was tested. */
 function parseId(key: string): { id: string; skill: Tested } {
   const { id, skill } = splitSkill(key)
-  return { id, skill: kindOf(id) === 'grammar' ? 'grammar' : skill }
+  return { id, skill: kindOf(id) === 'grammar' && skill === 'reading' ? 'grammar' : skill }
 }
 
 /** One schedule: an item appears once for each skill it was tested on. */

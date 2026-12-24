@@ -8,7 +8,7 @@ text-to-speech. Svelte 5 + TypeScript + Vite.
 
 It has three pages. **Garden** is the day's work: your Anki reviews, which you can do right here, a drill of the meanings of words you failed,
 listening, the story, a few AI-written sentences using your recent words, and the story's grammar that is due. **Start today** goes through reviews, trouble words, a duel, recordings, sentences and more in one go. **Practice** has everything you choose
-yourself: kana, vocabulary, your Anki cards, sentences, listening and mix-ups. **Read** is the daily story. Everything you answer goes into one learner profile on
+yourself: kana, vocabulary, your Anki cards, sentences, building sentences, listening and mix-ups. **Read** is the daily story. Everything you answer goes into one learner profile on
 the server, shared by all your devices and readable by any AI you study with.
 
 ```sh
@@ -195,6 +195,26 @@ Clicking a line plays a duel of 8 questions. Furigana stays hidden until you've 
 off, so a clean duel clears two. Duel answers are stored with mode `duel` and the other word in `against`, and count
 for the word's meaning (kana: reading) like any other drill. Without a server, the map knows only this browser's answers.
 
+### Building sentences
+
+The **Build** tab shows an English sentence and the Japanese words for it in a jumble. You drag or tap them into place and give each word its particle. The code is in
+`src/builder/`; it needs neither the AI nor, once the app has been opened, a connection.
+
+The sentences aren't from a list. `frames.ts` has verbs with the words each one takes and the job of each word (`jobs.ts`), and `make.ts` fills them in at random. So the app knows
+every right answer and the reason for it, and what you can learn from it is the rule: the same noun comes with another particle as soon as the verb changes.
+
+- **Words** come from your cards where possible. One you don't study has its meaning written on it. Without Anki, all of them do.
+- **All eleven particles** are always there and can be used as often as you like, so nothing can be worked out from what is left.
+- **More than one answer can be right** (`check.ts`): phrases go in any order as long as the verb is last, へ is as good as に for where you go, が is taken for は. What is possible but
+  means something else, such as まで for に, is pointed out and not counted.
+- **Only the first try counts**, for each use of a particle by itself, under ids like `grammar:ni-goal#production`. They are the points of the story's syllabus, but with a schedule of
+  their own: building doesn't change which grammar the story brings in.
+- **A mistake** brings the same rule back with another verb, and then the particle you put instead, with the same noun, where that one is right (`plan.ts`).
+- **Step by step** starts with は, を, に and で, and adds up to two uses a round while the ones you have go well. The other choices put uses side by side that are easily mixed up.
+
+To add a verb, put it in `FRAMES` with its slots, and nouns for them in `words.ts`. Every wrong particle has to be wrong for the English shown, so leave out a slot that allows a second
+reading, or list what is possible under `maybe`. `builder.test.ts` compares the uses with what the story's grammar finder says about the same sentences.
+
 ### On a NixOS server
 
 The flake's module runs the trainer. It reads your cards from an official Anki with AnkiConnect on the same
@@ -290,6 +310,8 @@ src/
   progress/             XP pop-ups, the page with all words and badges
   voice/                Voice picker, and clips from the server
   listen/               Listen tab: play a card's recording, type what it was
+  builder/              Build tab: frames.ts (verbs and what they take), words.ts, jobs.ts (what particles do), make.ts (sentences),
+                        check.ts (what is right), plan.ts (what comes next), Board.svelte (dragging)
   mixups/               Mix-ups tab: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
                         duel.ts (questions with one right answer), layout.ts (where the map puts words),
                         own.svelte.ts (pairs you added), search.ts (looking up words for them)
@@ -342,7 +364,7 @@ with a suffix (`anki:1#meaning`, `anki:1#listening`, `anki:1#production`; `skill
 | reading | One at a time, All at once (kana), Speed typing |
 | meaning | Recall meanings, Match meanings, Sentences into English |
 | listening | Listening |
-| production | Recall the Japanese, Sentences into Japanese |
+| production | Recall the Japanese, Sentences into Japanese; for grammar, Build |
 
 - **Progress from before this split stays where it was**, on the plain id. So it now counts as reading, including
   what came from matching meanings and from sentences, and every word starts as new for its meaning.

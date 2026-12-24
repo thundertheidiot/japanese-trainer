@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BuilderPage from './builder/BuilderPage.svelte'
   import ListenPage from './listen/ListenPage.svelte'
   import MixupsPage from './mixups/MixupsPage.svelte'
   import StoryPage from './story/StoryPage.svelte'
@@ -59,7 +60,7 @@
   // Always open on the day's plan.
   settings.sourceId = 'today'
   /** What the Practice tab holds. */
-  const PRACTICE = [...SOURCES, { id: 'sentences', name: 'Sentences' }, { id: 'listen', name: 'Listening' }, { id: 'mixups', name: 'Mix-ups' }]
+  const PRACTICE = [...SOURCES, { id: 'sentences', name: 'Sentences' }, { id: 'builder', name: 'Build' }, { id: 'listen', name: 'Listening' }, { id: 'mixups', name: 'Mix-ups' }]
   const practicing = $derived(PRACTICE.some((s) => s.id === settings.sourceId))
 
   $effect(() => {
@@ -294,6 +295,8 @@
       {#key sentences}
         <div class="narrow"><SentencesPage grammar={sentences?.grammar} count={sentences?.count} both={!!session} autostart={!!sentences} onfinish={finishStep} /></div>
       {/key}
+    {:else if settings.sourceId === 'builder'}
+      <div class="narrow"><BuilderPage /></div>
     {:else if settings.sourceId === 'listen'}
       <div class="narrow"><ListenPage {autostart} count={session?.plan[session.at].count} onfinish={finishStep} /></div>
     {:else if settings.sourceId === 'story'}
@@ -342,7 +345,7 @@
   .practice + :global(p), .practice + :global(.narrow) > :global(p:first-child) { margin-top: 0; }
   .practice button { font-size: 1rem; border-bottom: 3px solid transparent; }
   .practice button[aria-current='true'] { border-color: var(--accent); }
-  /* All six in sight, rather than some of them off to the side. */
+  /* All of them in sight, rather than some of them off to the side. */
   @media (max-width: 560px) { .practice { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 12px; } .practice button { justify-self: start; } }
   footer { padding: 28px 0 16px; text-align: center; font-size: 0.8rem; color: var(--muted); }
 </style>

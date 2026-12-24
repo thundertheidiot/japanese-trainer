@@ -4,7 +4,7 @@ import { server } from '../lib/server.svelte'
 import { outbox } from '../lib/outbox.svelte'
 import { hasLength } from '../lib/quiz/slip'
 import { knowWords } from '../mixups/studied.svelte'
-import { buildDrill, findDuel, lengthDrill, studyDay, stuckWords, troubleIds } from './today'
+import { dueIds, buildDrill, findDuel, lengthDrill, studyDay, stuckWords, troubleIds } from './today'
 
 const stat = (misses: number, due: number) => ({ box: 0, due, seen: 5, misses, last: 0 })
 
@@ -22,6 +22,8 @@ it('keeps the skills apart, and leaves grammar questions to the story', () => {
   expect(troubleIds(stats, 50)).toEqual(['a'])
   expect(troubleIds(stats, 50, 'meaning')).toEqual(['b'])
   expect(troubleIds(stats, 50, 'listening')).toEqual(['c'])
+  // Particles from the Build tab are no words to recall.
+  expect(dueIds({ 'a#production': stat(1, 0), 'grammar:o#production': stat(2, 0) }, 'production', 50)).toEqual(['a'])
 })
 
 /** Notes by id: word, reading, meaning, sentence. */
