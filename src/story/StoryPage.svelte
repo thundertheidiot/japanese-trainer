@@ -1,6 +1,134 @@
 <script lang="ts">
-  /** `autostart` skips the setup screen (used from Today). */
+  import { onDestroy } from 'svelte'
+  import type { StoryEpisode, StoryState } from '../../server/types'
+  import { server, serverReady, story, syncHistory } from '../lib/server.svelte'
+  import Episode from './Episode.svelte'
+  import GrammarList from './GrammarList.svelte'
+  import { storyWords } from './words'
+
+  /** `autostart` writes today's episode if it isn't there yet (used from Today). */
   let { autostart = false, onfinish }: { autostart?: boolean; onfinish?: () => void } = $props()
+
+  const POLL_MS = 3000
+
+  let ready = $state(false)
+  let info = $state.raw<StoryState | null>(null)
+  let shown = $state.raw<StoryEpisode | null>(null)
+  let busy = $state(false)
+  let error = $state('')
+  /** Set when the page is left, so waiting for the episode ends too. */
+  let gone = false
+  onDestroy(() => (gone = true))
+
+  const hasToday = $derived(!!info?.episodes.some((e) => e.day === info!.today))
+  const others = $derived(info?.episodes.filter((e) => e.day !== shown?.day) ?? [])
+
+  async function attempt(work: () => Promise<void>) {
+    busy = true
+    error = ''
+    try {
+      await work()
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e)
+    }
+    busy = false
+  }
+
+  /** Waits for an episode being written, here or on another device, and opens it. */
+  async function wait() {
+    let failures = 0
+    while (info?.writing && !gone) {
+      await new Promise((r) => setTimeout(r, POLL_MS))
+      try {
+        info = await story.state()
+        failures = 0
+      } catch (e) {
+        // The server goes on writing while a phone is briefly offline.
+        if (++failures >= 5) throw e
+      }
+    }
+    if (gone) return
+    if (info?.error) throw new Error(info.error)
+    if (hasToday) shown = await story.episode(info!.today)
+  }
+
+  const load = (write: boolean) =>
+    attempt(async () => {
+      info = await story.state()
+      if (write && !info.writing && !hasToday) {
+        const words = await storyWords()
+        // The next grammar point depends on the latest answers.
+        await syncHistory()
+        info = await story.write(words)
+      }
+      // An old failure is no news when only looking.
+      if (!write && info.error) info = { ...info, error: '' }
+      await wait()
+    })
+
+  const open = (day: string) =>
+    attempt(async () => {
+      shown = await story.episode(day)
+      window.scrollTo({ top: 0 })
+    })
+
+  void serverReady.then(() => {
+    ready = true
+    if (server.online && (server.ai || !server.loginNeeded)) void load(autostart && !!server.ai)
+  })
+
+  const date = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 </script>
 
-<p>Story{autostart ? '…' : ''} <button class="btn small ghost" onclick={() => onfinish?.()}>Done</button></p>
+{#if error}
+  <div class="error" role="alert">
+    <p>{error}</p>
+    <button class="btn small ghost" onclick={() => load(!!server.ai)}>Try again</button>
+  </div>
+{/if}
+
+{#if ready && !server.ai}
+  <p class="muted">
+    {server.online ? 'The server has no AI model set up.' : 'This needs the trainer\'s server, which isn\'t running here.'}
+    See “Server” in docs/guide.md.
+  </p>
+{/if}
+
+{#if shown}
+  {#key shown.day}
+    <Episode episode={shown} fresh={shown.day === info?.today} onfinish={() => shown?.day === info?.today && onfinish?.()} />
+  {/key}
+{:else if info?.writing || (busy && ready && !hasToday)}
+  <p class="muted" role="status">{info?.writing ? 'Writing today\'s episode and checking its words. This can take a few minutes; you can leave and come back.' : 'Loading…'}</p>
+{:else if info && server.ai && !hasToday && !error}
+  <p class="muted">A story that goes on day by day, written with the words on your cards. Each episode has at most one new piece of grammar.</p>
+  <button class="btn" disabled={busy} onclick={() => load(true)}>Write today's episode</button>
+{/if}
+
+{#if info && !info.writing}
+  {#if others.length}
+    <details class="past">
+      <summary>{shown ? 'Other' : 'Earlier'} episodes ({others.length})</summary>
+      <ul>
+        {#each others as e (e.day)}
+          <li><button class="link" disabled={busy} onclick={() => open(e.day)}>{e.number}. {e.title}</button> <span class="muted">{date(e.day)}</span></li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+  <GrammarList />
+{/if}
+
+<style>
+  .muted { color: var(--muted); }
+  .error {
+    display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 10px 16px;
+    background: color-mix(in srgb, var(--bad) 10%, var(--card)); border: 1px solid var(--bad); border-radius: 12px;
+  }
+  .error p { margin: 0; }
+  .past { margin-top: 24px; }
+  summary { cursor: pointer; padding: 6px 0; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+  .link { font-size: 1rem; text-align: left; padding: 6px 0; }
+</style>

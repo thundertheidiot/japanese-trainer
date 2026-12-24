@@ -1,0 +1,160 @@
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createApp } from './app.ts'
+import { chooseGrammar, grammarItemId } from './grammar.ts'
+import { Store } from './store.ts'
+import { Stories } from './story.ts'
+import type { StoryEpisode, StoryState, StudyWord } from './types.ts'
+
+const card = (text: string, reading: string, meaning: string): StudyWord => ({ id: `anki:${text}`, text, reading, meaning })
+const words = [card('私', 'わたし', 'I'), card('本', 'ほん', 'book'), card('これ', 'これ', 'this'), card('学校', 'がっこう', 'school'), card('行く', 'いく', 'to go')]
+const upcoming = [card('犬', 'いぬ', 'dog')]
+
+const OK = { speaker: 'アン', ja: 'これは本[ほん]です。', en: 'This is a book.' }
+const HARD = { speaker: '', ja: '猫[ねこ]は駅[えき]です。', en: 'The cat is a station.' }
+const NO_GRAMMAR = { speaker: 'ケン', ja: '本[ほん]!', en: 'A book!' }
+const story = (lines: object[], more = {}) => ({ title: 'A book', lines, summary: 'Ann found a book.', cast: [], ...more })
+/** The point a beginner starts with; the lines above use it. */
+const FIRST = chooseGrammar({}).introduce!.id
+
+let servers: Server[] = []
+let base = ''
+let aiUrl = ''
+let store: Store
+let replies: (object | number)[] = []
+let prompts: string[] = []
+const ai = () => ({ baseUrl: aiUrl, model: 'test' })
+
+const listen = async (s: Server) => {
+  servers.push(s)
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r))
+  return `http://127.0.0.1:${(s.address() as AddressInfo).port}`
+}
+beforeEach(async () => {
+  replies = []
+  prompts = []
+  aiUrl = await listen(
+    createServer(async (req, res) => {
+      let body = ''
+      for await (const c of req) body += c
+      prompts.push(JSON.parse(body).messages[1].content)
+      const reply = replies.shift() ?? 500
+      if (typeof reply === 'number') res.writeHead(reply).end('no')
+      else res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }] }))
+    }),
+  )
+  store = new Store(':memory:')
+  base = await listen(createApp({ store, staticDir: '/nonexistent', ankiUrl: '', ai: ai() }))
+})
+afterEach(() => {
+  for (const s of servers) s.close()
+  servers = []
+})
+
+const post = (body: object = { words, upcoming }) => fetch(`${base}/api/story`, { method: 'POST', body: JSON.stringify(body) })
+const state = async () => (await (await fetch(`${base}/api/story`)).json()) as StoryState
+const settled = () => vi.waitFor(async () => expect((await state()).writing).toBe(false), { timeout: 20_000, interval: 50 })
+async function write(): Promise<StoryEpisode> {
+  expect((await post()).status).toBe(200)
+  await settled()
+  const s = await state()
+  expect(s.error).toBe('')
+  return (await (await fetch(`${base}/api/story/episode?day=${s.today}`)).json()) as StoryEpisode
+}
+
+it('writes one episode a day, however often it is asked', async () => {
+  replies = [story([OK, OK])]
+  const [a, b] = await Promise.all([post(), post()])
+  expect([((await a.json()) as StoryState).writing, ((await b.json()) as StoryState).writing]).toEqual([true, true])
+  await settled()
+  const e = await write()
+  expect(prompts).toHaveLength(1)
+  expect((await state()).episodes).toEqual([{ day: e.day, number: 1, title: 'A book' }])
+  expect(e.lines[0]).toMatchObject({ ...OK, newWords: 0 })
+  expect(e.lines[0].tokens.map((t) => t.text)).toEqual(['これ', 'は', '本', 'です', '。'])
+  expect(e.words.map((w) => w.text)).toEqual(['本', 'これ'])
+  expect(e.grammar).toEqual({ introduced: FIRST, missing: null, practised: [] })
+  for (const part of ['学校(がっこう)', '犬(いぬ) dog', 'アン: a student']) expect(prompts[0]).toContain(part)
+})
+
+it('has only the lines with too many new words rewritten', async () => {
+  replies = [story([OK, HARD, OK]), { lines: [{ number: 2, speaker: '(narrator)', ja: '犬[いぬ]は学校[がっこう]です。', en: 'x' }, { number: 9, ja: '。', en: 'x' }] }]
+  const e = await write()
+  expect(prompts).toHaveLength(2)
+  expect(prompts[1]).toContain("Line 2 has 2 words the learner doesn't know: 猫、駅.")
+  expect(prompts[1]).not.toMatch(/- Line [13] has/)
+  expect(e.lines.map((l) => l.newWords)).toEqual([0, 1, 0])
+  // An upcoming card is still new, but it comes with its meaning.
+  expect(e.lines[1].speaker).toBe('')
+  expect(e.words.map((w) => w.text)).toContain('犬')
+})
+
+it('gives up after two rewrites, keeps the story and says what is wrong with it', async () => {
+  const still = { lines: [{ number: 1, ...HARD }] }
+  replies = [story([HARD, OK]), still, still, still]
+  const e = await write()
+  expect(prompts).toHaveLength(3)
+  expect(e.lines.map((l) => l.newWords)).toEqual([2, 0])
+  expect(e.lines[0].pieces.filter((p) => p.kind === 'new').map((p) => p.base)).toEqual(['猫', '駅'])
+})
+
+it('keeps the story when rewriting fails, too', async () => {
+  replies = [story([HARD, OK]), 500]
+  expect((await write()).lines[0].newWords).toBe(2)
+})
+
+it('asks for the new grammar when the AI left it out', async () => {
+  replies = [story([NO_GRAMMAR, NO_GRAMMAR]), { lines: [{ number: 2, ...OK }] }]
+  const e = await write()
+  expect(prompts[1]).toContain('Nothing uses')
+  expect(e.lines[1].ja).toBe(OK.ja)
+  expect(e.grammar).toMatchObject({ introduced: FIRST, missing: null })
+})
+
+it('admits it when the new grammar never made it in', async () => {
+  replies = [story([NO_GRAMMAR]), { lines: [] }, { lines: [] }]
+  expect((await write()).grammar).toEqual({ introduced: null, missing: FIRST, practised: [] })
+})
+
+it('brings back missed grammar', async () => {
+  const at = Date.now() - 1000
+  store.sync({ resets: {}, rows: {}, events: [{ uid: '1', at, itemId: grammarItemId(FIRST), prompt: 'x', mode: 'story', correct: false, wrong: ['y'] }] })
+  replies = [story([OK]), 500]
+  const e = await write()
+  expect(e.grammar.practised).toEqual([FIRST])
+  expect(e.grammar.introduced).not.toBe(FIRST)
+})
+
+it('reports a failure and can be asked again', async () => {
+  replies = [500, story([OK])]
+  await post()
+  await settled()
+  expect(await state()).toMatchObject({ episodes: [], error: expect.stringContaining('500') })
+  expect((await write()).number).toBe(1)
+})
+
+it('remembers yesterday, and who joined', async () => {
+  const day = 24 * 60 * 60 * 1000
+  const now = Date.now()
+  const stories = new Stories(store)
+  replies = [
+    story([OK, { speaker: 'ユウタ', ja: 'ユウタです。', en: "I'm Yuta." }], { cast: [{ name: 'ユウタ', about: 'the new neighbour' }, { name: '山田', about: 'not in katakana' }] }),
+    story([{ speaker: '', ja: 'ユウタは学校[がっこう]です。', en: 'Yuta is at school.' }]),
+  ]
+  for (const at of [now - day, now]) {
+    stories.write(ai(), { words, upcoming }, at)
+    await vi.waitFor(() => expect(stories.state(at).writing).toBe(false), { timeout: 20_000 })
+  }
+  for (const part of ['Ann found a book.', 'ユウタ: the new neighbour', 'ユウタ: ユウタです。']) expect(prompts[1]).toContain(part)
+  expect(prompts[1]).not.toContain('山田')
+  const [today] = stories.state(now).episodes
+  expect(today.number).toBe(2)
+  expect(store.episode(today.day)!.lines[0]).toMatchObject({ newWords: 0 })
+})
+
+it('needs words', async () => {
+  expect((await post({ words: [], upcoming })).status).toBe(400)
+  expect((await post({ words: 'x' })).status).toBe(400)
+  expect((await fetch(`${base}/api/story/episode?day=2000-01-01`)).status).toBe(404)
+})

@@ -21,13 +21,35 @@ npm test         # unit tests
 
 ## Server
 
-`server/` is plain Node (24+) with no runtime dependencies. The drills work without it, but Sentences
-and syncing don't. Configure it with environment variables, listed in `server/index.ts`. For the
-Sentences tab, point it at any OpenAI-compatible API:
+`server/` is plain Node (24+). Its one dependency is the kuromoji tokenizer, which checks stories. The
+drills work without the server, but Sentences, Story and syncing don't. Configure it with environment variables, listed in `server/index.ts`. For the
+Sentences and Story tabs, point it at any OpenAI-compatible API:
 
 ```sh
 AI_BASE_URL=https://openrouter.ai/api/v1 AI_MODEL=... AI_API_KEY_FILE=~/key npm run server
 ```
+
+### Story
+
+One episode a day, written by the AI with the words on your cards (`server/story.ts`). It gets the cast,
+summaries of the last five episodes and how the last one ended, so the story goes on. The rest is checked,
+not taken on trust:
+
+- **Words.** kuromoji splits each line (`server/tokenizer.ts`), and `server/story-words.ts` looks every word
+  up among your cards: by dictionary form, in kana, and across tokens (お願いします is three). Particles,
+  endings, helper verbs, numbers and the cast's names don't count. A counter does: 三回 is new until you have
+  回. New words should be the next ones in your deck.
+- **Grammar.** `chooseGrammar` picks at most one new point, plus the ones that are due or were missed, from
+  your answers so far. `findGrammar` then has to find the new one in the text.
+- Lines with more than one new word, and a missing new point, go back to the AI, at most twice. What is still
+  wrong after that is kept and said on the page. A point that never made it in isn't counted as introduced.
+
+After reading come questions on the episode's own lines. Only those answers count as progress, under ids like
+`grammar:te-iru`. "I know this already" counts as one right answer, so the point comes back for a check.
+
+Writing takes up to three AI calls of at most two minutes each, so `POST /api/story` only starts it and
+`GET /api/story` says when it's done. The tokenizer needs about 400 MB for a second. It runs in a process of
+its own, because memory freed by a worker thread stayed with the server.
 
 ### Login
 
@@ -137,6 +159,7 @@ the sandbox breaks something or gets looser. It doesn't include a real Kanidm or
 ```
 server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
                         schedule.ts (drill intervals), ai.ts (prompts),
+                        story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         mcp.ts + learner.ts (MCP server and its queries), types.ts (shared)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
@@ -144,6 +167,7 @@ src/
   today/                Today page and how its drill and grammar card are picked
   review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
+  story/                Story tab: reading, word and grammar explanations, questions, grammar so far
   data/                 Quiz data, no UI code
     kana/               Kana chart: types, row builders, hiragana, katakana (+ extended)
     vocab/
@@ -238,6 +262,12 @@ is distributed under the same licence.
 
 Example sentences from [Tatoeba](https://tatoeba.org), © Tatoeba contributors, used under
 [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/).
+
+Words in stories and in the example sentences are split with
+[kuromoji.js](https://github.com/takuyaa/kuromoji.js), © Takuya Asano, under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). It includes the mecab-ipadic (IPADIC)
+dictionary, © Nara Institute of Science and Technology and ICOT, under the terms in its `NOTICE.md`. The
+package ships with both files.
 
 JLPT levels from [open-anki-jlpt-decks](https://github.com/jamsinclair/open-anki-jlpt-decks) (MIT),
 based on Jonathan Waller's [JLPT lists](http://www.tanos.co.uk/jlpt/) (CC BY). Only the levels are
