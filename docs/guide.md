@@ -74,6 +74,18 @@ the only thing agents can change. Set `API_TOKEN` and connect with:
 Without MCP, the same token works for `GET /api/profile?days=30` (weakest items, sentence mistakes, notes) and
 `POST /api/notes` `{"author": "...", "text": "..."}`.
 
+### Mix-ups
+
+The Mix-ups tab draws what you take for what. It goes through the last 180 days of wrong answers: a picked
+meaning or typed English that belongs to another studied word, or romaji that is how another word or kana is
+read. An answer that fits two words counts half for each, and one that fits more or none is left out. Dashed lines are
+guesses: studied words that share a spelling or a meaning or are one kana apart, when Anki has one of them as failed in
+the last 30 days.
+
+Clicking a line plays a duel of 8 questions. Every mix-up adds 1 to a pair and every right duel answer takes 0.25
+off, so a clean duel clears two. Duel answers are stored with mode `duel` and the other word in `against`, and count
+for the word's meaning (kana: reading) like any other drill. Without a server, the map knows only this browser's answers.
+
 ### On a NixOS server
 
 The flake's module runs the trainer. It reads your cards from an official Anki with AnkiConnect on the same
@@ -137,7 +149,7 @@ the sandbox breaks something or gets looser. It doesn't include a real Kanidm or
 ```
 server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
                         schedule.ts (drill intervals), ai.ts (prompts),
-                        mcp.ts + learner.ts (MCP server and its queries),
+                        mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers for the Mix-ups tab),
                         audio.ts (recordings for Listen), types.ts (shared)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
@@ -146,6 +158,8 @@ src/
   review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
   listen/               Listen tab: play a card's recording, type what it was
+  mixups/               Mix-ups tab: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
+                        duel.ts (questions with one right answer), layout.ts (where the map puts words)
   data/                 Quiz data, no UI code
     kana/               Kana chart: types, row builders, hiragana, katakana (+ extended)
     vocab/
