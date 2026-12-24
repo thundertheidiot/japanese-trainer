@@ -1,5 +1,6 @@
 import type {
-  CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse,
+  CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState,
+  StudyEvent, SyncRequest, SyncResponse,
 } from '../../server/types'
 import { history, updateHistory } from './history.svelte'
 import { outbox, updateOutbox } from './outbox.svelte'
@@ -131,6 +132,13 @@ export const review = {
   answer: (s: ReviewState, grade: number) => call<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade }),
   undo: (s: ReviewState) => call<ReviewState>('/api/review/undo', { session: s.session, turn: s.turn }),
   finish: (s: ReviewState) => call<ReviewStatus>('/api/review/finish', { session: s.session }),
+}
+
+export const story = {
+  state: () => call<StoryState>('/api/story'),
+  /** Starts writing; `state` tells when it's done. */
+  write: (req: StoryRequest) => call<StoryState>('/api/story', req),
+  episode: (day: string) => call<StoryEpisode>(`/api/story/episode?day=${day}`),
 }
 
 export async function logout(): Promise<void> {

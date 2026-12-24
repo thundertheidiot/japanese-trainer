@@ -13,7 +13,8 @@ export class AiError extends Error {}
 const TUTOR =
   'You are a patient Japanese tutor for a beginner (around JLPT N5/N4). Reply with a single JSON object and nothing else.'
 
-async function chat(ai: AiOptions, prompt: string): Promise<Record<string, unknown>> {
+/** Asks for a JSON object. */
+export async function chat(ai: AiOptions, prompt: string): Promise<Record<string, unknown>> {
   let res: Response
   try {
     res = await fetch(`${ai.baseUrl.replace(/\/+$/, '')}/chat/completions`, {

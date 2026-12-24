@@ -12,7 +12,8 @@ import { createMcp } from './mcp.ts'
 import { mixupAnswers } from './mixups.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
-import type { CheckRequest, GenerateRequest, ServerConfig, SyncRequest } from './types.ts'
+import { Stories } from './story.ts'
+import type { CheckRequest, GenerateRequest, ServerConfig, StoryRequest, SyncRequest } from './types.ts'
 
 export interface AppOptions {
   store: Store
@@ -106,6 +107,7 @@ export function createApp(opts: AppOptions): Server {
   const { store, ai, auth = null, reviews = null } = opts
   const callAnki = ankiClient(opts.ankiUrl)
   const mcp = createMcp(store, callAnki, reviews?.deck ?? null)
+  const stories = new Stories(store)
   const zipped = new Map<string, Buffer>()
 
   async function anki(req: IncomingMessage) {
@@ -215,6 +217,18 @@ export function createApp(opts: AppOptions): Server {
         // A sentence that was heard is stored as a listening answer by the app. Here it would count as read.
         if (!body.heard) store.addPractice(body, result)
         return result
+      }
+      case 'GET /api/story':
+        return stories.state()
+      case 'POST /api/story': {
+        const body = await readJson<StoryRequest>(req)
+        if (!stories.write(requireAi(), body)) throw new HttpError(400, 'Expected words')
+        return stories.state()
+      }
+      case 'GET /api/story/episode': {
+        const episode = store.episode(url.searchParams.get('day') ?? '')
+        if (!episode) throw new HttpError(404, 'There is no episode for that day')
+        return episode
       }
     }
     throw new HttpError(404, 'Not found')
