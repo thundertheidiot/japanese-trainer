@@ -29,6 +29,14 @@ describe('chunks', () => {
 })
 
 describe('explanations', () => {
+  it('takes でしょう as one and tells the two jobs of の apart', () => {
+    const l = line(['私 名詞 代名詞 known', 'の 助詞 連体化 grammar', '本 名詞 一般 known', 'でしょ 助動詞 * grammar です', 'う 助動詞 * grammar'])
+    expect(breakDown(l).map((r) => ('note' in r ? [r.text, r.note?.short] : r.text))).toEqual(['私', ['の', "links two nouns, like 's"], '本', ['でしょう', 'probably, I suppose']])
+    expect(notesFor(l, chunks(l)[2]).map((n) => n.name)).toEqual(['でしょ'])
+    const asks = line(['誰 名詞 代名詞 known', 'の 名詞 非自立 grammar', 'です 助動詞 * grammar'])
+    expect(notesFor(asks, chunks(asks)[1])[0].short).toContain('explains')
+  })
+
   it('tells what a tapped word is part of', () => {
     const [, wa, , , drinking] = chunks(EATING)
     expect(notesFor(EATING, drinking).map((n) => n.name)).toEqual(['〜ます', '〜ている'])

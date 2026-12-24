@@ -1,18 +1,13 @@
 <script lang="ts">
   import { chooseGrammar, GRAMMAR, grammarItemId, type GrammarPoint } from '../../server/grammar'
-  import { history, recordAnswer, statusOf } from '../lib/history.svelte'
-  import { syncHistory } from '../lib/server.svelte'
+  import { history, statusOf } from '../lib/history.svelte'
   import { settings } from '../lib/settings.svelte'
+  import { markKnown } from './known'
   import PointCard from './PointCard.svelte'
 
   const met = $derived(GRAMMAR.filter((g) => history[grammarItemId(g.id)]))
   const next = $derived(chooseGrammar(history).introduce)
   const STATUS = { new: '', due: 'due', learning: 'learning', known: 'known' }
-
-  function known(point: GrammarPoint) {
-    recordAnswer({ id: grammarItemId(point.id), prompt: point.name, meaning: point.short }, true, { mode: 'known' })
-    void syncHistory()
-  }
 </script>
 
 {#snippet item(point: GrammarPoint, status: string)}
@@ -21,7 +16,7 @@
       <summary><span class="jp name">{point.name}</span> <span class="muted">{point.short}</span> <span class="status" data-status={status}>{status}</span></summary>
       <div class="body">
         <PointCard {point} />
-        {#if status === 'next' && settings.trackProgress}<button class="btn small ghost" onclick={() => known(point)}>I know this already</button>{/if}
+        {#if status === 'next' && settings.trackProgress}<button class="btn small ghost" onclick={() => markKnown(point.id)}>I know this already</button>{/if}
       </div>
     </details>
   </li>

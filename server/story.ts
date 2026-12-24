@@ -95,7 +95,7 @@ ${req.words.map((w) => (w.text === w.reading ? w.text : `${w.text}(${w.reading})
 Rules for the Japanese:
 - Use only those words, the names of the cast, numbers and basic particles and endings. A line may have at most ONE other word, and most lines should have none.
 ${req.upcoming.length ? `- For those other words, choose from what the learner studies next: ${req.upcoming.map((w) => `${w.text}(${w.reading}) ${w.meaning}`).join('; ')}\n` : ''}- Grammar the learner has met: ${met.map((g) => g.name).join('、') || 'nothing yet, apart from 〜です'}. Keep all other grammar simpler than this.
-${introduce ? `- New today, to be used in two or three lines: ${describe(introduce)}\n` : ''}${practise.length ? `- To be used again, each at least once:\n${practise.map((g) => `  ${describe(g)}`).join('\n')}\n` : ''}- Short, natural sentences, one or two per line.
+${introduce ? `- New today, to be used in two or three lines: ${describe(introduce)}\n` : ''}${practise.length ? `- To be used again, each at least once:\n${practise.map((g) => `  ${describe(g)}`).join('\n')}\n` : ''}- Exactly one short, natural sentence per line.
 - Mark the reading of every kanji run in square brackets right after it: 学校[がっこう]へ行[い]きます。`
 
   const reply = await chat(
@@ -109,7 +109,7 @@ ${rules}
 
 Write 8 to 12 lines, a mix of narration and dialogue. You may bring in one new person if the story needs one. Names are always in katakana.
 
-Reply as {"title": "short English title", "lines": [{"speaker": "name from the cast, or empty for the narrator", "ja": "...", "en": "natural English translation"}], "summary": "two or three English sentences on what happened and what is still open, for whoever writes the next episode", "cast": [{"name": "only someone new", "about": "a few English words"}]}`,
+Reply as {"title": "short English title", "lines": [{"speaker": "name from the cast, or empty for the narrator", "ja": "...", "en": "literal English translation that keeps the tense and the grammar, as one sentence"}], "summary": "two or three English sentences on what happened and what is still open, for whoever writes the next episode", "cast": [{"name": "only someone new", "about": "a few English words"}]}`,
   )
   const written = drafts(reply.lines).slice(0, MAX_LINES)
   if (!written.length) throw new AiError("The AI didn't return a story. Try again.")

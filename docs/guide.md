@@ -45,7 +45,8 @@ not taken on trust:
   wrong after that is kept and said on the page. A point that never made it in isn't counted as introduced.
 
 After reading come questions on the episode's own lines. Only those answers count as progress, under ids like
-`grammar:te-iru`. "I know this already" counts as one right answer, so the point comes back for a check.
+`grammar:te-iru`. "I know this already" gives a point the
+schedule of one right answer, without recording an answer, so it counts as met and comes back for a check.
 
 Writing takes up to three AI calls of at most two minutes each, so `POST /api/story` only starts it and
 `GET /api/story` says when it's done. The tokenizer needs about 400 MB for a second. It runs in a process of

@@ -13,6 +13,7 @@ const SMALL: Record<string, string> = {
   な: 'links a describing word to a noun', から: 'from; because', まで: 'until, as far as', や: 'and (among others)', って: 'casual: marks the topic or what is said',
   だけ: 'only', しか: 'nothing but', でも: 'even; or something', けど: 'but', ながら: 'while doing', わ: 'softens the end', ぞ: 'stresses the end',
   て: 'and, and then', ば: 'if', たら: 'if, when', ん: 'explains or stresses', う: "let's, shall", じゃ: 'is (before ない)', じゃあ: 'well then', では: 'well then',
+  でしょ: 'probably, I suppose', だろ: 'probably, I suppose',
   ます: 'polite ending', です: 'is, am, are (polite)', だ: 'is, am, are', た: 'past: did, was', ない: 'not', たい: 'want to', ござる: 'very polite ending', らしい: 'seems',
   いる: 'is doing, or a lasting state', ある: 'has been done', てる: 'is doing, or a lasting state', しまう: 'completely, or by accident', ちゃう: 'completely, or by accident',
   みる: 'try doing', おく: 'do ahead of time', とく: 'do ahead of time', くる: 'come to do, or start to', 来る: 'come to do, or start to', いく: 'go on doing', 行く: 'go on doing',
@@ -67,12 +68,19 @@ export interface Note {
   explain?: string
 }
 
-const smallNote = (line: StoryLine, p: StoryPiece): Note | null => {
+function smallNote(line: StoryLine, p: StoryPiece): Note | null {
   const t = line.tokens[p.from]
+  const next = line.tokens[p.to]
+  let short = SMALL[t.text] ?? SMALL[t.base]
   if (isMark(t.text)) return null
-  const short = t.detail === '数' || /^[一二三四五六七八九]つ$/.test(t.text) ? 'a number' : (SMALL[t.text] ?? SMALL[t.base])
+  if (t.detail === '数' || /^[一二三四五六七八九]つ$/.test(t.text)) short = 'a number'
+  else if (t.pos === 'フィラー' || t.pos === '感動詞') short = 'an exclamation'
+  // 誰のですか, しているの？
+  else if (t.text === 'の' && next?.pos !== '名詞' && next?.pos !== '接頭詞') short = '"the one", or explains'
   return short ? { name: textOf(p), short } : null
 }
+/** The う of でしょう, which means nothing by itself. */
+const isRest = (line: StoryLine, p: StoryPiece) => line.tokens[p.from].text === 'う' && /^(でしょ|だろ)$/.test(line.tokens[p.from - 1]?.text)
 const pointNote = (id: string): Note | null => {
   const g = pointOf(id)
   return g ? { name: g.name, short: g.short, explain: g.explain } : null
@@ -83,7 +91,7 @@ const contains = (g: { from: number; to: number }, p: StoryPiece) => g.from <= p
 export function notesFor(line: StoryLine, chunk: Chunk): Note[] {
   const found = line.grammar.filter((g) => g.from < chunk.to && g.to > chunk.from).sort((a, b) => a.to - a.from - (b.to - b.from))
   const points = [...new Set(found.map((g) => g.id))].map(pointNote)
-  const small = chunk.pieces.filter((p) => p.kind === 'grammar' && !found.some((g) => contains(g, p))).map((p) => smallNote(line, p))
+  const small = chunk.pieces.filter((p) => p.kind === 'grammar' && !isRest(line, p) && !found.some((g) => contains(g, p))).map((p) => smallNote(line, p))
   return [...points, ...small].filter((n) => !!n)
 }
 
@@ -107,7 +115,7 @@ export function breakDown(line: StoryLine): Row[] {
     // A description like 昨日買った本 is about the whole, not about its endings.
     const inner = line.grammar.filter((g) => g.id !== 'relative' && contains(g, p)).sort((a, b) => a.to - a.from - (b.to - b.from))[0]
     // The pieces of one ending go together: て + いる.
-    if (inner && inner === last) rows.at(-1)!.text += text
+    if ((inner && inner === last) || (rows.length && isRest(line, p))) rows.at(-1)!.text += text
     else rows.push({ text, note: (inner && pointNote(inner.id)) ?? smallNote(line, p) })
     last = inner
   }
