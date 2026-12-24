@@ -86,6 +86,8 @@ export interface AiModels {
   /** Used for tasks without a model of their own. */
   standard: string
   chosen: Partial<Record<AiTask, string>>
+  /** The learner's own instructions, by task. New conversations start with them. */
+  instructions: Partial<Record<AiTask, string>>
 }
 
 /** The conversation that sentences and answers go on with. */

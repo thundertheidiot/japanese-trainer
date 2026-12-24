@@ -1,5 +1,6 @@
 import { EventEmitter, once } from 'node:events'
 import { AlbedoError, isGone, type Albedo, type HistoryEntry, type SessionView } from './albedo.ts'
+import { customInstructions, withCustom } from './custom.ts'
 import { GRAMMAR } from './grammar.ts'
 import type { Store } from './store.ts'
 import type { StoryEpisode, TutorChat, TutorMessage, TutorQuestion, TutorQuote } from './types.ts'
@@ -56,7 +57,7 @@ export class Tutor {
 
   async #create(episode: StoryEpisode, model: string): Promise<Session> {
     const id = await this.#albedo.create({
-      name: `Story ${episode.number}: ${episode.title}`, workspace: this.#workspace, ...splitModel(model), system: instructions(episode), mcp: MCP,
+      name: `Story ${episode.number}: ${episode.title}`, workspace: this.#workspace, ...splitModel(model), system: withCustom(instructions(episode), customInstructions(this.#store).tutor), mcp: MCP,
     })
     const session = { id, model }
     this.#remember(episode.day, session)
