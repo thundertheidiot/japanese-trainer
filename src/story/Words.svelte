@@ -67,7 +67,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <span bind:this={row} {onkeydown} onpointerdown={() => (pressed = true)} role="group" aria-label={line.speaker || 'Narrator'}
-  >{#each kept as { before, chunk: c, after }, i (i)}<span class="keep"
+  >{#each kept as { before, chunk: c, after }, i (i)}{#if i}<wbr />{/if}<span class="keep"
       >{before}{#if c}<!-- svelte-ignore a11y_click_events_have_key_events --><span role="button" tabindex={stop(c)} aria-expanded={same(open, c)} onclick={(e) => pick(c, e.currentTarget)}
           >{#each c.pieces as p (p.from)}<span data-piece={p.from} class:new={p.kind === 'new'}><Furigana segments={p.segments} show={settings.story.furigana} /></span>{/each}</span
         >{/if}{after}</span
@@ -80,5 +80,6 @@
   [role='button']:hover, [role='button'][aria-expanded='true'] { background: var(--chip); }
   /* On the left of a column, as furigana is on its right. */
   .new { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 5px; text-underline-position: left; }
+  /* Firefox doesn't break a line between two of these by itself, hence the <wbr>. */
   .keep { white-space: nowrap; }
 </style>

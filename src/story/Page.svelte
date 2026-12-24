@@ -67,7 +67,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div bind:this={page} class="page jp" lang="ja" class:vertical={settings.vertical} class:furigana={settings.story.furigana} class:room={!!open} tabindex={settings.vertical ? 0 : undefined} role="region" aria-label="Story" {onwheel}>
-  {#each lines as l, i (i)}<span class="sentence" data-line={i} class:reading={playing === i} class:picked={!!line && at === i} {@attach follow(() => playing === i)}
+  {#each lines as l, i (i)}{#if i}<wbr />{/if}<span class="sentence" data-line={i} class:reading={playing === i} class:picked={!!line && at === i} {@attach follow(() => playing === i)}
       >{#if l.speaker}<span class="who">{l.speaker}</span>&NoBreak;{/if}<Words line={l} quote={quoted(l)} open={line && at === i ? open : null} onpick={(c, el) => pick(i, c, el)} /></span
     >{/each}
 </div>
@@ -94,16 +94,22 @@
     font-size: 1.4rem; line-height: 1.75; line-break: strict;
   }
   .page.furigana { line-height: 2.05; }
-  .page.vertical { height: clamp(300px, 62dvh, 640px); max-width: 100%; width: fit-content; margin-left: auto; margin-right: auto; padding: 0 6px 12px; overflow-x: auto; }
+  /* Centred without auto margins, which Firefox ignores on columns. */
+  .page.vertical { height: clamp(300px, 62dvh, 640px); max-width: 100%; width: fit-content; position: relative; left: 50%; translate: -50%; padding: 0 6px 12px; overflow-x: auto; }
   /* So the last lines can be scrolled out from under the panel. */
   .page.room { margin-bottom: 46vh; }
   .sentence { border-radius: 6px; }
   .picked { background: color-mix(in srgb, var(--chip) 45%, transparent); }
   .reading { background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .who { font-size: 0.7em; color: var(--muted); margin-left: 0.3em; white-space: nowrap; }
-  /* Leaves the tutor its place beside the text. */
-  aside { position: fixed; left: 0; right: var(--beside, 0); bottom: 0; z-index: 2; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -6px 24px rgb(0 0 0 / 0.14); }
+  aside { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -6px 24px rgb(0 0 0 / 0.14); }
   .inner { max-width: 1000px; margin: 0 auto; padding: 12px 16px max(8px, env(safe-area-inset-bottom)); }
+  /* A card right below the text. It stays in sight at the bottom of the window while a long text is read. */
+  @media (min-width: 1000px) {
+    .page.room { margin-bottom: 14px; }
+    aside { position: sticky; bottom: 16px; margin-bottom: 14px; max-width: 56rem; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 6px 28px rgb(0 0 0 / 0.2); }
+    .inner { max-width: none; padding: 14px 20px 10px; }
+  }
   .scroll { max-height: 34vh; overflow-y: auto; }
   .extra { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   .extra p { margin: 0; }
