@@ -74,6 +74,18 @@ export interface ServerConfig {
   login: { user: string | null } | null
 }
 
+/** What the AI does. Each can have a model of its own. */
+export type AiTask = 'story' | 'sentences'
+
+export interface AiModels {
+  /** Every model the AI service has; empty when it can't say, with the reason in `error`. */
+  models: string[]
+  error: string
+  /** Used for tasks without a model of their own. */
+  standard: string
+  chosen: Partial<Record<AiTask, string>>
+}
+
 export interface ReviewCounts {
   new: number
   learning: number

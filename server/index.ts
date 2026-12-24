@@ -14,7 +14,8 @@ import { Voice } from './voice.ts'
  *   DATA_DIR            where the learner profile lives (./data)
  *   STATIC_DIR          the built web app (./dist)
  *   ANKI_URL            AnkiConnect or the headless bridge (http://127.0.0.1:8765)
- *   AI_BASE_URL, AI_MODEL, AI_API_KEY              any OpenAI-compatible API
+ *   AI_BASE_URL, AI_MODEL, AI_API_KEY              albedo's proxy, or another API with /responses that keeps
+ *                       conversations. AI_MODEL is the standard one; Settings can pick others per task
  *   VOICE_URL           VOICEVOX engine to speak with, e.g. http://127.0.0.1:50021; browsers use their own voice without it
  *   OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET   login; also needs PUBLIC_URL
  *   API_TOKEN           lets AI agents read the learner's data at /mcp and leave notes

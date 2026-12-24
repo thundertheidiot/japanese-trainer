@@ -1,14 +1,16 @@
 <script lang="ts">
   import { logout, server } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
+  import ModelPicker from './ModelPicker.svelte'
 
   /** What applies everywhere, behind one button. */
   let { onvoices }: { onvoices: () => void } = $props()
   let menu: HTMLElement
+  let open = $state(false)
 </script>
 
 <button class="open" popovertarget="settings-menu">Settings</button>
-<div id="settings-menu" popover bind:this={menu}>
+<div id="settings-menu" popover bind:this={menu} ontoggle={(e) => (open = e.newState === 'open')}>
   <label>Theme
     <select bind:value={settings.theme}>
       <option value="system">Same as device</option>
@@ -32,6 +34,7 @@
     <input type="checkbox" bind:checked={settings.vertical} />
     <span>Vertical text<small>Stories, review cards and practice sentences, right to left</small></span>
   </label>
+  {#if open && server.ai}<ModelPicker />{/if}
   {#if server.voice}<button class="btn small ghost" onclick={() => { menu.hidePopover(); onvoices() }}>Voices</button>{/if}
   {#if server.user}<p class="muted">{server.user} <button class="link" onclick={logout}>Log out</button></p>{/if}
 </div>

@@ -24,12 +24,22 @@ npm test         # unit tests
 
 `server/` is plain Node (24+). Its one dependency is the kuromoji tokenizer, which checks stories. The
 drills work without the server, but Sentences, Story and syncing don't. Configure it with environment
-variables, listed in `server/index.ts`. For the Sentences and Story tabs, point it at any
-OpenAI-compatible API:
+variables, listed in `server/index.ts`. For the Sentences and Story tabs, point it at
+albedo's proxy (`albedo proxy`, with the proxy extension on):
 
 ```sh
-AI_BASE_URL=https://openrouter.ai/api/v1 AI_MODEL=... AI_API_KEY_FILE=~/key npm run server
+AI_BASE_URL=http://127.0.0.1:4318/v1 AI_MODEL=claude/claude-sonnet-5-6 AI_API_KEY_FILE=~/.albedo/proxy-key npm run server
 ```
+
+`AI_MODEL` is the standard model. **AI models** under Settings can pick another one for the story, and for sentences and
+answers (`ai-models` in the settings table).
+
+`server/ai.ts` uses the proxy's `/responses`, which keeps conversations: each request names the reply it goes on from and sends
+only what is new, and the provider has the rest cached. Writing sentences and checking answers share one conversation a day
+(`server/practice.ts`), so the AI knows what it wrote and what you got wrong. It starts over after 40 turns, with another
+model, or when the proxy no longer has it, and then gets your latest mistakes and notes again. An episode of the story is a
+conversation of its own, which the rewrites go on with. Another API works too if it has `/responses` with
+`previous_response_id`.
 
 ### Story
 
