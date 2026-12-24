@@ -13,7 +13,11 @@ export async function invoke<T>(url: string, action: string, params: Record<stri
   try {
     res = await fetch(url, { method: 'POST', body: JSON.stringify({ action, version: 6, params }) })
   } catch {
-    throw new AnkiError(`Can't reach AnkiConnect at ${url}. Is Anki running, and does AnkiConnect allow this page (webCorsOriginList)?`)
+    throw new AnkiError(
+      url.startsWith('/')
+        ? "Can't reach the trainer's server, which has your cards."
+        : `Can't reach your cards: there is no connection to the trainer's server, and no AnkiConnect at ${url} that allows this page (webCorsOriginList). Kana and Vocabulary work without them.`,
+    )
   }
   const body = (await res.json()) as { result: T; error: string | null }
   if (body.error) throw new AnkiError(body.error)

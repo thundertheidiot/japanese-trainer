@@ -6,7 +6,7 @@ buildNpmPackage {
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
-      ../index.html ../package.json ../package-lock.json ../public ../server ../src
+      ../index.html ../package.json ../package-lock.json ../public ../server ../src ../offline
       ../svelte.config.js ../tsconfig.json ../tsconfig.app.json ../tsconfig.node.json ../vite.config.ts
     ];
   };

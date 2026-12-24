@@ -20,6 +20,9 @@ npm run check    # type check
 npm test         # unit tests
 ```
 
+`nix develop` gives you a shell with Node and npm. GitHub runs the tests, the type check and the build on every push (`.github/workflows/check.yml`);
+`nix flake check` is only run by hand.
+
 ## Server
 
 `server/` is plain Node (24+). Its one dependency is the kuromoji tokenizer, which checks stories. The
@@ -49,6 +52,26 @@ lasts: an hour after each request with a `claude/` model, as albedo asks for; ot
 
 Another API works too if it has `/responses` with
 `previous_response_id`.
+
+Without a login, the server only answers to IP addresses, names without a dot (`localhost`, `homeserver`) and names ending in `.local`,
+`.lan`, `.internal`, `.home.arpa` or `.localhost`, as a website could otherwise point its own domain at it. To open it at any other name, set `PUBLIC_URL`.
+
+### Backups
+
+Once a day the server copies its database to `DATA_DIR/backups/trainer-<date>.db` and keeps the last 14 copies. They are on the same disk,
+so have your own backup take that directory along. Copying `trainer.db` itself while the server runs can miss the latest answers. With the
+NixOS module it's `/var/lib/japanese-trainer/backups`.
+
+To go back to one, stop the server, delete `trainer.db-wal` and `trainer.db-shm`, put the copy in place of `trainer.db` and start it again.
+
+### Without a connection
+
+After the first visit the browser keeps the app and its word data (about 5 MB), so it opens without a connection: kana and vocabulary drills work,
+while everything with your cards, the AI or the server's voices doesn't. Answers wait on the device and are sent once the server can be reached again.
+Browsers only allow this over https or on `localhost`.
+
+`offline/` holds the service worker and the build step that lists the files for it. With a connection the page always comes from the server, so a new
+version shows up at the next visit. `npm run dev` has no service worker.
 
 ### Story
 
@@ -237,13 +260,15 @@ the sandbox breaks something or gets looser. It doesn't include a real Kanidm or
 
 ```
 server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
-                        schedule.ts (drill intervals), ai.ts (prompts),
+                        schedule.ts (drill intervals), ai.ts (AI requests),
+                        practice.ts (writing and checking sentences), custom.ts (your own instructions), backup.ts (daily copies),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         albedo.ts (client for albedo's daemon), tutor.ts (chats about episodes),
                         mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers for the Mix-ups tab),
                         audio.ts (recordings for Listen), voice.ts + voice-cast.ts (VOICEVOX), progress.ts (XP, garden),
                         types.ts (shared),
                         grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
+offline/                Service worker that keeps the app on the device, and the Vite plugin that builds it
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
 src/
@@ -277,6 +302,7 @@ src/
     settings.svelte.ts  User settings
   sources/              What to quiz on; each source has a setup screen that emits QuizItems
     registry.ts         SOURCES (shown under Practice)
+    Round.svelte        The words up next, to tap or filter, for vocabulary and Anki
     kana/               Kana chart rows
     vocab/              Words/phrases: filters (kana, JLPT, frequency, length, known kanji), smart picking
     anki/               Words + example sentences from your Anki cards via AnkiConnect
@@ -287,7 +313,6 @@ src/
     grid/               Everything on screen at once
     match/              Match words to English meanings on a rolling board (vocab and anki)
     type/               Speed typing: a stream of words typed as romaji, with WPM and accuracy
-    Round.svelte        The words up next, to tap or filter, for vocabulary and Anki
   components/           Shared UI: settings menu, kana rows, mode picker, start bar, prompt (with furigana), results
   App.svelte            Pages + setup → quiz → results flow
   app.css               Colours and the shared buttons, chips and selects
@@ -339,7 +364,8 @@ It has filters of its own, so the ones for All words stay as they are.
 ### XP, streaks and the garden
 
 `server/progress.ts` works everything out from the stored answers, Anki's review log (copied into `anki_log`, so reviews done
-elsewhere count) and finished rounds. Nothing is added up along the way, so devices can't disagree and old answers count too.
+elsewhere count) and finished rounds. No totals are stored, so devices can't disagree and old answers count too. The server remembers in memory
+how far it has counted and only adds what's new; when something arrives late, it counts from the start again.
 
 - An item pays once a study day, and extra when it moves up its schedule, which needs a longer wait each time. Resetting progress
   doesn't let you earn it again. The numbers are at the top of the file and explained on the page itself.
