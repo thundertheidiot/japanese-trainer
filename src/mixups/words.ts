@@ -1,5 +1,5 @@
 import { splitSkill } from '../../server/schedule'
-import type { StudyEvent } from '../../server/types'
+import type { PairWord, StudyEvent } from '../../server/types'
 import { SCRIPTS } from '../data/kana'
 import { findNotes, invoke, type AnkiNote } from '../lib/anki'
 import { alignFurigana, type Segment } from '../lib/japanese/furigana'
@@ -67,8 +67,8 @@ export async function loadStudied(url: string): Promise<{ words: Word[]; failed:
   return { words: wordsOf(notes, fields, (t) => readings.get(t)), failed: new Set(failed.map((id) => `anki:${id}`)) }
 }
 
-/** A word known only from an answer, such as one from the dictionary. */
-function wordFrom(e: StudyEvent, id: string): Word | null {
+/** A word known only from an answer or a pair, such as one from the dictionary. */
+function wordFrom(e: Omit<PairWord, 'id'>, id: string): Word | null {
   const compiled = compileReading(e.reading ?? e.prompt)
   if (!compiled) return null
   return {
@@ -85,16 +85,18 @@ export class WordIndex {
   readonly words: Word[]
   readonly #byId: Map<string, Word>
 
-  constructor(studied: Word[], answers: StudyEvent[]) {
+  /** `paired`: words in pairs you added, which may be on no card and have no answers yet. */
+  constructor(studied: Word[], answers: StudyEvent[], paired: PairWord[] = []) {
     this.#byId = new Map([...kanaWords, ...studied].map((w) => [w.id, w]))
-    for (const e of answers) {
-      const { id } = splitSkill(e.itemId)
+    const add = (id: string, e: Omit<PairWord, 'id'>) => {
       // Whole sentences and grammar points are recorded too, but they aren't words.
-      if (this.#byId.has(id) || !/^(anki|vocab|phrase):/.test(id) || id.endsWith(':sentence') || isHeard(e)) continue
+      if (this.#byId.has(id) || !/^(anki|vocab|phrase):/.test(id) || id.endsWith(':sentence')) return
       const same = studied.filter((w) => w.prompt === e.prompt && (w.reading ?? w.prompt) === (e.reading ?? e.prompt))
       const word = same.length === 1 ? same[0] : wordFrom(e, id)
       if (word) this.#byId.set(id, word)
     }
+    for (const e of answers) if (!isHeard(e)) add(splitSkill(e.itemId).id, e)
+    for (const w of paired) add(w.id, w)
     this.words = [...new Set(this.#byId.values())]
   }
 

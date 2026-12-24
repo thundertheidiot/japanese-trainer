@@ -1,5 +1,5 @@
 import type {
-  AiModels, AiTask, PracticeConversation, CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
+  AiModels, AiTask, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { history, refreshHistory, updateHistory } from './history.svelte'
@@ -213,6 +213,8 @@ export const checkAnswer = (req: CheckRequest) => call<CheckResult>('/api/ai/che
 
 /** Wrong answers and duels of the last months, for the Mix-ups tab. */
 export const mixupAnswers = () => call<{ answers: StudyEvent[] }>('/api/mixups').then((r) => r.answers)
+/** Sends changes to the pairs you added, if any, and gets them all. */
+export const changePairs = (changes: PairChange[]) => call<{ pairs: OwnPair[] }>('/api/mixups/pairs', { changes }).then((r) => r.pairs)
 
 export const review = {
   status: () => call<ReviewStatus>('/api/review'),
