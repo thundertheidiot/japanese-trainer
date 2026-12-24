@@ -3,7 +3,8 @@ import { history, recordAnswer, resetHistory } from '../lib/history.svelte'
 import { server } from '../lib/server.svelte'
 import { outbox } from '../lib/outbox.svelte'
 import { hasLength } from '../lib/quiz/slip'
-import { buildDrill, lengthDrill, studyDay, stuckWords, troubleIds } from './today'
+import { knowWords } from '../mixups/studied.svelte'
+import { buildDrill, findDuel, lengthDrill, studyDay, stuckWords, troubleIds } from './today'
 
 const stat = (misses: number, due: number) => ({ box: 0, due, seen: 5, misses, last: 0 })
 
@@ -88,6 +89,43 @@ it('asks again how a word is read that is failed in Anki too, and for the Japane
   expect(d.meaning.map((i) => i.id)).toEqual(['anki:6'])
   expect(d.reading.map((i) => i.id)).toEqual(['anki:6'])
   expect(d.production.map((i) => i.id)).toEqual(['anki:3'])
+})
+
+const right = (id: string, at: number) => recordAnswer({ id, prompt: '' }, true, { now: at, mode: 'meaning' })
+
+it('asks from English: due words first, then new ones whose meaning you know', async () => {
+  fakeAnki({ 'rated:2:1': [6], 'nid:3,4': [3, 4], 'nid:4,3': [3, 4], 'nid:1': [1], 'nid:': [1, 3, 4, 6], 'prop:ivl>=7': [2, 3, 6] })
+  right('anki:3#meaning', 5)
+  right('anki:4#meaning', 5)
+  right('anki:4#meaning', 5 + 3 * 24 * 60 * 60 * 1000)
+  // Failed in Anki just now, so its meaning comes first.
+  right('anki:6#meaning', 5)
+  const d = await buildDrill('x')
+  // 猫 is known better than 犬, and 聞く only from Anki.
+  expect(d.production.map((i) => i.id)).toEqual(['anki:4', 'anki:3', 'anki:2'])
+  expect(d.again).toBe(0)
+  miss('anki:1#production')
+  const next = await buildDrill('x')
+  expect(next.production[0].id).toBe('anki:1')
+  expect(next.again).toBe(1)
+  // Asked once, it isn't new any more, and not due either.
+  right('anki:4#production', Date.now())
+  expect((await buildDrill('x')).production.map((i) => i.id)).not.toContain('anki:4')
+})
+
+it('finds the mix-up that most needs a duel, as long as it needs one', async () => {
+  fakeAnki({ '-is:new': [3, 4, 6] })
+  outbox.events = []
+  await knowWords(Infinity)
+  expect(await findDuel()).toBeNull()
+  const answer = (id: string, prompt: string, wrong: string, now = Date.now()) => recordAnswer({ id: `${id}#meaning`, prompt }, false, { mode: 'meaning', wrong: [wrong], now })
+  answer('anki:3', '犬', 'cat')
+  expect(await findDuel()).toMatchObject({ a: { id: 'anki:3' }, b: { id: 'anki:4' }, kind: 'real' })
+  for (let i = 0; i < 4; i++) recordAnswer({ id: 'anki:3#meaning', prompt: '犬' }, true, { mode: 'duel', against: 'anki:4' })
+  expect(await findDuel()).toBeNull()
+  outbox.events = []
+  answer('anki:3', '犬', 'cat', Date.now() - 40 * 24 * 60 * 60 * 1000)
+  expect(await findDuel()).toBeNull()
 })
 
 it('drills long vowels and っ, starting with where they went wrong', async () => {

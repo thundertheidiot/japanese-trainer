@@ -191,6 +191,12 @@ export function ownPairs(saved: OwnPair[], index: WordIndex, tallies: Map<string
   return [...out.values()]
 }
 
+/** The pair most worth a duel: the one mixed up most and not made up for, else one you added and never played. */
+export function openPair(tallies: Map<string, Tally>, own: Pair[]): Pair | null {
+  const [first] = pickPairs(tallies, [], own).filter((p) => p.kind === 'real' && !p.own?.blocked).sort((a, b) => b.strength - a.strength || b.mixed - a.mixed)
+  return first ?? own.find((p) => p.kind === 'own' && !p.own!.blocked && !p.own!.right) ?? null
+}
+
 /** What goes on the map: your own pairs, which are always there, then real mix-ups, then guesses, strongest first, while there's room for the words. */
 export function pickPairs(tallies: Map<string, Tally>, likely: Pair[], own: Pair[] = [], now = Date.now(), maxWords = MAX_WORDS): Pair[] {
   const added = new Set(own.map((p) => p.key))

@@ -11,14 +11,19 @@ class Known {
 export const known = new Known()
 
 let loadedAt = -Infinity
+let loading: Promise<void> | null = null
 
 /** Looks the studied words up, unless that was done lately. Without Anki, only kana are known. */
-export async function knowWords(now = Date.now()): Promise<void> {
-  if (now - loadedAt < KEEP_MS) return
-  loadedAt = now
+export function knowWords(now = Date.now()): Promise<void> {
+  if (now - loadedAt < KEEP_MS) return Promise.resolve()
+  return (loading ??= load(now).finally(() => (loading = null)))
+}
+
+async function load(now: number): Promise<void> {
   try {
     known.words = [...kanaWords, ...(await loadStudied(await ankiUrl())).words]
+    loadedAt = now
   } catch {
-    loadedAt = -Infinity
+    // The next one to ask tries again.
   }
 }

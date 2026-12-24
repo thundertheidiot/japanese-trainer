@@ -19,6 +19,7 @@ import { AnkiLog, GOALS, progress } from './progress.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import { Stories } from './story.ts'
+import { addDone } from './today.ts'
 import { cleanQuestion, type Tutor } from './tutor.ts'
 import type { AiModels, AiTask, CheckRequest, GenerateRequest, ServerConfig, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, voiceOf } from './voice-cast.ts'
@@ -59,6 +60,8 @@ const HEARTBEAT = 20_000
 const MAX_BODY = 8 * 1024 * 1024
 const MAX_WORDS = 60
 const MAX_SENTENCES = 10
+/** Far more than a day has. */
+const MAX_STEPS = 20
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -362,6 +365,12 @@ export function createApp(opts: AppOptions): Server {
         if (!GOALS.includes(goal)) throw new HttpError(400, `goal must be one of ${GOALS.join(', ')}`)
         store.setSetting('goal', goal)
         return { goal }
+      }
+      case 'POST /api/today': {
+        const { day, done } = await readJson<{ day?: unknown; done?: unknown }>(req)
+        const steps = Array.isArray(done) && done.length <= MAX_STEPS && done.every((s) => typeof s === 'string' && /^[a-z]{1,20}$/.test(s))
+        if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day) || !steps) throw new HttpError(400, 'Expected a day and what was done')
+        return addDone(store, { day, done })
       }
       case 'GET /api/voice':
         return voiceState()

@@ -15,8 +15,8 @@
   import type { Plant } from '../server/types'
   import Celebrate from './progress/Celebrate.svelte'
   import ProgressPage from './progress/ProgressPage.svelte'
-  import { buildDrill, itemsFor, lengthDrill, type Drill } from './today/today'
-  import { planSession, type Planned } from './today/session'
+  import { buildDrill, findDuel, itemsFor, lengthDrill, type Drill } from './today/today'
+  import { planSession, REPLANS, type Planned } from './today/session'
   import SessionBar from './today/SessionBar.svelte'
   import { knowWords } from './mixups/studied.svelte'
   import { ankiUrl, server, serverReady, syncHistory } from './lib/server.svelte'
@@ -25,12 +25,15 @@
   import { getMode, MODES, resolveOptions } from './modes/registry'
   import SentencesPage from './sentences/SentencesPage.svelte'
   import { SOURCES, getSource } from './sources/registry'
-  import TodayPage, { doneToday, markDone, type Step } from './today/TodayPage.svelte'
+  import TodayPage from './today/TodayPage.svelte'
+  import { doneToday, markDone, type Step } from './today/done.svelte'
+  import type { Pair } from './mixups/pairs'
+  import Duel from './mixups/Duel.svelte'
 
   /** Words in one go from the garden. */
   const WATER = 15
 
-  type Phase = 'setup' | 'quiz' | 'results' | 'review' | 'progress' | 'wait'
+  type Phase = 'setup' | 'quiz' | 'results' | 'review' | 'progress' | 'duel' | 'wait'
 
   let phase = $state<Phase>('setup')
   let items = $state<QuizItem[]>([])
@@ -45,7 +48,7 @@
   /** Set when Today sends you to the Listen or Story tab. */
   let autostart = $state(false)
   /** The day's session, when one is under way, and which of its steps this is. */
-  let session = $state.raw<{ plan: Planned[]; at: number; drill: Drill } | null>(null)
+  let session = $state.raw<{ plan: Planned[]; at: number; drill: Drill; pair: Pair | null } | null>(null)
   /** Its current step is finished; what comes next waits for you. */
   let stepDone = $state(false)
   /** Goes up whenever something is opened, so that what was still being looked up doesn't take its place. */
@@ -105,8 +108,8 @@
     stepDone = !!session
   }
 
-  function startSession(plan: Planned[], drill: Drill) {
-    session = { plan, at: 0, drill }
+  function startSession(plan: Planned[], drill: Drill, pair: Pair | null) {
+    session = { plan, at: 0, drill, pair }
     runStep()
   }
 
@@ -121,9 +124,10 @@
     sentences = null
     settings.sourceId = 'today'
     window.scrollTo({ top: 0 })
-    if (what === 'review') phase = 'review'
+    if (what === 'review' || what === 'duel') phase = what
     else if (what === 'drill') start(drill.meaning.slice(0, count), 'meaning')
     else if (what === 'readings') start(drill.reading.slice(0, count), 'single')
+    else if (what === 'production') start(drill.production.slice(0, count), 'produce')
     else {
       phase = 'setup'
       if (what === 'listen') autostart = true
@@ -136,7 +140,7 @@
   function nextStep() {
     if (!session) return
     step = null
-    if (session.plan[session.at].step === 'review') return void afterReviews()
+    if (REPLANS.includes(session.plan[session.at].step)) return void replan()
     advance()
   }
 
@@ -147,16 +151,23 @@
     runStep()
   }
 
-  /** What was just failed in the reviews belongs in the drills, which may not have had any words before. */
-  async function afterReviews() {
+  /** What was just failed in the reviews belongs in the drills, and what was just mixed up in the duel. There may have been neither before. */
+  async function replan() {
     const mine = session!
+    const { plan, at } = mine
     stepDone = false
     phase = 'wait'
-    const drill = await ankiUrl().then(buildDrill).catch(() => mine.drill)
+    const [drill, pair] = await Promise.all([
+      plan[at].step === 'review' ? ankiUrl().then(buildDrill).catch(() => mine.drill) : mine.drill,
+      findDuel().catch(() => mine.pair),
+    ])
     if (session !== mine) return
-    const planned = (what: Planned['step']) => mine.plan.find((p) => p.step === what)?.count ?? 0
-    const rest = planSession({ review: 0, drill: drill.meaning.length, readings: drill.reading.length, listen: planned('listen'), sentences: planned('sentences') }, doneToday)
-    session = { plan: [mine.plan[0], ...rest], at: 0, drill }
+    const planned = (what: Planned['step']) => plan.find((p) => p.step === what)?.count ?? 0
+    const there = {
+      review: 0, drill: drill.meaning.length, duel: pair ? 1 : 0, readings: drill.reading.length, production: drill.production.length,
+      listen: planned('listen'), sentences: planned('sentences'),
+    }
+    session = { plan: [...plan.slice(0, at + 1), ...planSession(there, doneToday, plan[at].step)], at, drill, pair }
     advance()
   }
 
@@ -250,6 +261,8 @@
     <Login />
   {:else if phase === 'review'}
     <ReviewPage onclose={session ? nextStep : toSetup} limit={session?.plan[session.at].count} onfinish={session ? finishStep : undefined} onsettling={(yes) => (settling = yes)} />
+  {:else if phase === 'duel' && session?.pair}
+    <div class="narrow"><Duel a={session.pair.a} b={session.pair.b} onclose={endSession} onfinish={finishStep} /></div>
   {:else if phase === 'wait'}
     <p class="muted" role="status">Picking your words…</p>
   {:else if phase === 'progress'}
@@ -279,7 +292,7 @@
       />
     {:else if settings.sourceId === 'sentences'}
       {#key sentences}
-        <div class="narrow"><SentencesPage grammar={sentences?.grammar} count={sentences?.count} autostart={!!sentences} onfinish={finishStep} /></div>
+        <div class="narrow"><SentencesPage grammar={sentences?.grammar} count={sentences?.count} both={!!session} autostart={!!sentences} onfinish={finishStep} /></div>
       {/key}
     {:else if settings.sourceId === 'listen'}
       <div class="narrow"><ListenPage {autostart} count={session?.plan[session.at].count} onfinish={finishStep} /></div>

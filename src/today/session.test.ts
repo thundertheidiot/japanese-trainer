@@ -1,16 +1,21 @@
 import { expect, it } from 'vitest'
-import { minutesFor, planSession, stepName } from './session'
+import { minutesFor, MOST, planSession, stepName } from './session'
 
-const plenty = { review: 59, drill: 15, readings: 15, listen: 3, sentences: 2 }
+const plenty = { review: 59, drill: 15, duel: 1, readings: 15, production: 9, listen: 30, sentences: Infinity }
 
 it('takes some of everything, within a quarter of an hour', () => {
   const plan = planSession(plenty, () => false)
-  expect(plan.map(stepName)).toEqual(['20 reviews', '10 trouble words', '5 readings', '3 recordings', '2 sentences'])
+  expect(Object.fromEntries(plan.map((p) => [p.step, p.count]))).toEqual(MOST)
+  expect(plan.map(stepName).slice(0, 3)).toEqual(['15 reviews', '10 trouble words', '1 duel'])
   expect(minutesFor(plan)).toBeGreaterThanOrEqual(10)
   expect(minutesFor(plan)).toBeLessThanOrEqual(15)
 })
 
 it('leaves out what is done or not there', () => {
-  expect(planSession({ ...plenty, readings: 0, sentences: 0, review: 1 }, (s) => s === 'drill').map(stepName)).toEqual(['1 review', '3 recordings'])
+  expect(planSession({ ...plenty, readings: 0, sentences: 0, duel: 0, production: 0, review: 1 }, (s) => s === 'drill').map(stepName)).toEqual(['1 review', '3 recordings'])
   expect(planSession(plenty, () => true)).toEqual([])
+})
+
+it("doesn't go back to a step before the one it goes on from, such as a skipped one", () => {
+  expect(planSession(plenty, () => false, 'drill').map((p) => p.step)).toEqual(['duel', 'readings', 'production', 'listen', 'sentences'])
 })
