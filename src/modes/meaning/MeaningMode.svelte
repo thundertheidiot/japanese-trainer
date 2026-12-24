@@ -11,7 +11,7 @@
   import { shuffle } from '../../lib/quiz/shuffle'
   import { promptSize } from '../../lib/quiz/size'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
-  import { speakItem } from '../../lib/speech.svelte'
+  import { prepareItems, speakItem } from '../../lib/speech.svelte'
   import type { QuizItem } from '../../lib/quiz/types'
   import type { QuizModeProps } from '../types'
 
@@ -32,6 +32,9 @@
   let inputEl: HTMLInputElement | undefined = $state()
 
   $effect(() => inputEl?.focus())
+  $effect(() => {
+    if (current) prepareItems([current, ...queue])
+  })
 
   async function advance() {
     input = ''

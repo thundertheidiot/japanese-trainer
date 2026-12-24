@@ -7,7 +7,7 @@
   import { queueRound } from '../lib/outbox.svelte'
   import { syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
-  import { speakItem } from '../lib/speech.svelte'
+  import { prepareItems, speakItem } from '../lib/speech.svelte'
   import { makeDuel, optionText, sameSpelling } from './duel'
   import SentenceText from './SentenceText.svelte'
   import { isKana, type Word } from './words'
@@ -44,6 +44,8 @@
   const readings = $derived(!!picked || settings.mixups.furigana)
   const shown = (w: Word): Word => (readings ? w : { ...w, segments: undefined })
   const missed = $derived(!!picked && picked !== q?.target)
+
+  $effect(() => prepareItems(questions.slice(index).map((x) => x.target)))
 
   function pick(w: Word) {
     if (done || picked) return

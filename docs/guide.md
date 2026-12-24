@@ -443,6 +443,8 @@ the browser's. **Voices** under Settings picks who reads drills, the story's nar
 intonation and pauses. The choice is stored on the server, for all devices. If the engine can't be reached, the browser speaks.
 
 - A line is made once and kept in `DATA_DIR/voice` (up to 300 MB, those not heard for longest go first).
+- Making a line takes a moment, so drills ask for the current word and the next two ahead (`prepareItems` in `lib/speech.svelte.ts`). If a word
+  still comes late and you're already typing the next answer, it's skipped.
 - The engine guesses readings and gets some wrong (方, 一日, 何). `server/voice.ts` compares its reading with the furigana and gives it
   only the words it got wrong in kana, so the rest keeps its melody.
 - People who join the story get a voice by their name (`server/voice-cast.ts`), so it stays the same.

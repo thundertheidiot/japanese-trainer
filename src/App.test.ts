@@ -119,6 +119,28 @@ describe('from step to step', () => {
     expect(fake.done).toContain('drill')
   })
 
+  it("doesn't wait for a server that never says what is done, but listens when it does", async () => {
+    fake.done = ['duel']
+    const reply = fake.hold('/api/today')
+    await openApp(fake)
+    expect(planned()).toContain('duel')
+    expect(button('Continue today')).toBeUndefined()
+    reply.release()
+    await quiet()
+    expect(planned()).not.toContain('duel')
+    expect(button('Continue today')).toBeDefined()
+  })
+
+  it('has every other sentence translated into Japanese', async () => {
+    fake.recordings = false
+    fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    await openApp(fake)
+    expect(planned()).toEqual(['sentences'])
+    await press('Start today')
+    await play()
+    expect(fake.requests.filter((r) => r.path === '/api/ai/check').map((r) => (r.body as { direction: string }).direction)).toEqual(['ja-en', 'en-ja'])
+  })
+
   it('goes on when the server fails to keep what is done', async () => {
     fake.due = cards('雪')
     fake.broken.add('/api/today')
