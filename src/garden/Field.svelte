@@ -42,8 +42,9 @@
     height: 134px; margin: 0 0 10px; padding: 0; border: 0; font: inherit; color: inherit;
     background: linear-gradient(to top, var(--soil) var(--ground), transparent var(--ground));
   }
-  .spot > :global(svg) { width: 80px; height: 92px; flex: none; }
-  .name { height: var(--ground); line-height: var(--ground); max-width: 100%; padding: 0 8px; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* On seeds-only fields the drawing reaches into the row above, whose taps it mustn't take. */
+  .spot > :global(svg) { width: 80px; height: 92px; flex: none; pointer-events: none; }
+  .name { flex: 0 0 var(--ground); line-height: var(--ground); max-width: 100%; padding: 0 3px; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   button.spot { cursor: pointer; }
   button.spot:hover { background: linear-gradient(to top, var(--soil-dark) var(--ground), transparent var(--ground)); }
   .spot[aria-pressed='true'], .spot[aria-pressed='true']:hover { background: linear-gradient(to top, var(--accent) var(--ground), transparent var(--ground)); }

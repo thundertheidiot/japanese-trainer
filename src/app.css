@@ -135,7 +135,7 @@ main { --pad: max(clamp(14px, 4vw, 48px), calc((100vw - 1120px) / 2)); padding-i
 .chip:hover { background: var(--line); }
 /* Filters can all be on at once, so they only get an outline; the one mode that's chosen is filled. */
 .chip.on, .chip[aria-pressed='true'] { background: var(--card); box-shadow: inset 0 0 0 2px var(--accent); }
-.chip[aria-checked='true'] { background: var(--accent); color: var(--accent-fg); }
+.chip:has(input[type='radio']:checked) { background: var(--accent); color: var(--accent-fg); }
 .chip.disabled { opacity: 0.45; cursor: not-allowed; }
 .chip input { position: absolute; opacity: 0; pointer-events: none; }
 .chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -148,6 +148,12 @@ select, .text-input {
   font: inherit; min-height: 40px; max-width: 100%; padding: 6px 10px; border-radius: 12px; border: 0; background: var(--chip); color: var(--fg);
 }
 select:disabled { opacity: 0.5; }
+
+/* A question or a short form: wide lines and far-off buttons don't help either. */
+.narrow { width: 100%; max-width: 720px; margin-inline: auto; }
+
+/* About keys that phones don't have. */
+@media (max-width: 560px), (pointer: coarse) { .keys { display: none; } }
 
 /* Japanese in columns, read from top to bottom and right to left. */
 .vertical { writing-mode: vertical-rl; }

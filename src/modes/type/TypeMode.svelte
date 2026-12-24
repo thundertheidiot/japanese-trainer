@@ -54,7 +54,6 @@
   const liveWpm = $derived(Math.round(wpm(typedChars(done), elapsed)))
   const rawWpm = $derived(Math.round(wpm(typedChars(done, true), elapsed)))
   const acc = $derived(Math.round(accuracy(goodKeys, keys)))
-  const correctWords = $derived(done.filter((w) => w.correct).length)
   /** Untimed runs show everything; timed ones only a little past the current word. */
   const visible = $derived(finished ? slots.slice(0, index) : run.timed ? slots.slice(0, index + 60) : slots)
 
@@ -167,24 +166,23 @@
   }
 </script>
 
-<div class="bar">
-  <button class="link" onclick={onquit}>← {finished ? 'Back' : 'Quit'}</button>
-  <span class="timer">{run.timed ? fmt(TIME_LIMIT - elapsed, true) : fmt(elapsed)}</span>
-  {#if !run.timed}<span class="muted">{index} / {slots.length}</span>{/if}
-  <span class="spacer"></span>
-  <span><strong>{liveWpm}</strong> <span class="muted">wpm</span></span>
-  <span><strong>{acc}%</strong> <span class="muted">acc</span></span>
-  {#if !finished && startedAt !== null}
-    <button class="btn small" onclick={finish}>Finish</button>
-  {/if}
-</div>
+{#if !finished}
+  <div class="bar">
+    <button class="link" onclick={onquit}>← Quit</button>
+    <span class="timer">{run.timed ? fmt(TIME_LIMIT - elapsed, true) : fmt(elapsed)}</span>
+    {#if !run.timed}<span class="muted">{index} / {slots.length}</span>{/if}
+    <span class="spacer"></span>
+    <span><strong>{liveWpm}</strong> <span class="muted">wpm</span></span>
+    <span><strong>{acc}%</strong> <span class="muted">acc</span></span>
+    {#if startedAt !== null}<button class="btn small" onclick={finish}>Finish</button>{/if}
+  </div>
+{/if}
 
 {#if finished}
   <div class="stats">
     <div><span class="big">{liveWpm}</span><span class="muted">wpm</span></div>
     <div><span class="big">{acc}%</span><span class="muted">accuracy</span></div>
     <div><span class="big">{rawWpm}</span><span class="muted">raw wpm</span></div>
-    <div><span class="big">{correctWords}/{index}</span><span class="muted">words</span></div>
     <div><span class="big">{(elapsed / 1000).toFixed(1)}s</span><span class="muted">time</span></div>
   </div>
 {/if}
@@ -201,7 +199,7 @@
       {#if finished && slot.state !== 'ok'}<span class="expected">{slot.item.answers[0]}</span>{/if}
     </span>
   {/each}
-  {#if !focused && !finished}<div class="focus-hint">Click here or press any key to type</div>{/if}
+  {#if !focused && !finished}<div class="focus-hint">Tap here to type</div>{/if}
 </div>
 
 {#if current?.item.shared}
@@ -211,7 +209,7 @@
   <p class="below"><span class="jp">{previous.item.prompt}</span> {previous.item.meaning}</p>
 {/if}
 
-<input
+{#if !finished}<input
   class="sink"
   bind:this={inputEl}
   value={input}
@@ -223,7 +221,7 @@
   autocapitalize="off"
   spellcheck="false"
   aria-label="Type the romaji"
-/>
+/>{/if}
 
 <svelte:window
   onkeydown={(e) => {
@@ -232,12 +230,12 @@
   }}
 />
 
-<p class="hint">
-  Type the romaji, Space to move on (in sentences, Space moves on once the sentence is complete; Enter
-  gives up on it). Backspace on an empty word goes back to fix a mistake, which then counts as right. A word you
-  break off by accident is a slip: it costs speed but doesn't count as missed. Esc quits.
-  {run.timed ? 'The clock starts on your first key.' : ''}
-</p>
+{#if !finished}<p class="hint">
+  Type the romaji, Space to move on. {run.timed ? 'The clock starts on your first key.' : ''}
+  <span class="keys">(In sentences, Space moves on once the sentence is complete; Enter
+  gives up on it.) Backspace on an empty word goes back to fix a mistake, which then counts as right. A word you
+  break off by accident is a slip: it costs speed but doesn't count as missed. Esc quits.</span>
+</p>{/if}
 
 <style>
   .bar {

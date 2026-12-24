@@ -107,10 +107,13 @@
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
+        enterkeyhint="go"
       />
-      <div class="feedback">{missed ? answerLabel(current) : ''}</div>
+      <div role="status">{#if missed}<p class="feedback">Correct: <strong>{answerLabel(current)}</strong></p>{/if}</div>
       {#if missed && normalize(input)}<div class="diff"><AnswerDiff item={current} typed={input} /></div>{/if}
       {#if missed && current.meaning}<div class="meaning">{current.meaning}</div>{/if}
+      <!-- Pressing it leaves the focus where it is, so a phone keeps its keyboard open. -->
+      <button class="btn small act" class:ghost={!missed && !input.trim()} onmousedown={(e) => e.preventDefault()} onclick={submit}>{missed ? 'Next' : input.trim() ? 'Check' : "I don't know"}</button>
     </div>
     {#if hasMeanings && !missed}<LastWord item={last} empty="The meaning shows up after your answer." />{/if}
       {#snippet ground()}
@@ -118,7 +121,7 @@
           <span class="ok">✓ {tracker.firstTryCorrect}</span>
           <span class="bad">✗ {tracker.misses}</span>
         </div>
-        <p class="hint">Enter or Space to submit (in sentences Space types a space until the sentence is complete). After a miss, press it again to continue.</p>
+        <p class="hint keys">Enter or Space to submit (in sentences Space types a space until the sentence is complete). After a miss, press it again to continue.</p>
       {/snippet}
     </Scene>
   {/if}
@@ -138,9 +141,10 @@
   }
   .answer:focus { border-color: var(--accent); }
   .card.bad .answer { border-color: var(--bad); color: var(--bad); }
-  .feedback { min-height: 1.6em; margin-top: 10px; font-weight: 600; color: var(--bad); }
+  .feedback { margin: 10px 0 0; }
+  .feedback strong { font-size: 1.5rem; }
+  .act { min-height: 44px; margin-top: 14px; }
   .diff { margin-top: 8px; }
   .score { display: flex; justify-content: center; gap: 22px; font-weight: 700; font-size: 1.1rem; }
   .hint { font-size: 0.85rem; margin: 6px auto 0; max-width: 60ch; }
-  @media (max-width: 560px) { .hint { display: none; } }
 </style>

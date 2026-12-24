@@ -111,7 +111,7 @@
   const reviewText = $derived.by(() => {
     if (due === null) return loading ? 'Checking…' : 'Unavailable while Anki is'
     if (allReviewed) return `All caught up, ${reviewed} reviewed today`
-    const what = deck ? `${deck.counts.new} new, ${deck.counts.learning} learning, ${deck.counts.review} to review in ${server.reviewDeck}` : `${due} due. Do these in the Anki app, then sync it`
+    const what = deck ? `${server.reviewDeck}: ${deck.counts.new} new, ${deck.counts.learning} learning, ${deck.counts.review} due` : `${due} due. Do these in the Anki app, then sync it`
     return `${what}. ${reviewed} reviewed today`
   })
 
@@ -131,8 +131,9 @@
   {#if p}
     <button onclick={onprogress} aria-label="Level {p.level}, {p.today.xp} of {p.today.goal} XP today, {p.streak.days} days in a row. Show all words and badges.">
       <span>Level {p.level} <span class="jp" lang="ja">{p.rank.ja}</span></span>
-      <span class="xp"><span class="bar" class:full={p.today.xp >= p.today.goal}><i style:width="{Math.min(100, (p.today.xp / p.today.goal) * 100)}%"></i></span>{p.today.xp} / {p.today.goal} XP</span>
+      <span class="xp">Today <span class="bar" class:full={p.today.xp >= p.today.goal}><i style:width="{Math.min(100, (p.today.xp / p.today.goal) * 100)}%"></i></span>{p.today.xp} / {p.today.goal} XP</span>
       <span>{p.streak.days} {p.streak.days === 1 ? 'day' : 'days'} in a row{p.streak.days && !p.streak.safe ? ', not counted yet today' : ''}</span>
+      <span class="open">Words and badges</span>
     </button>
   {/if}
 </div>
@@ -161,8 +162,8 @@
   />
   {#if drill?.reading.length}
     <Bed
-      title="Misread" text="{drill.reading.length} to read again" done={isDone('readings')} items={planted(drill.reading, isDone('readings'))}
-      action={isDone('readings') ? 'Again' : 'Read'} onclick={() => ondrill(drill!.reading, 'reading')}
+      title="Reading mistakes" text="{drill.reading.length} to read again" done={isDone('readings')} items={planted(drill.reading, isDone('readings'))}
+      action={isDone('readings') ? 'Again' : 'Practice readings'} onclick={() => ondrill(drill!.reading, 'reading')}
     />
   {/if}
   <Bed
@@ -207,6 +208,7 @@
   .day p { margin: 0; color: var(--muted); }
   .day button { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 22px; min-height: 44px; padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
   .day button:hover { color: var(--accent); }
+  .open { color: var(--accent); font-weight: 700; }
   .xp { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
   .bar { width: 90px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
   .bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); transition: width 0.6s; }

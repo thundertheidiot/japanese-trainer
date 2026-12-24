@@ -36,6 +36,8 @@
     busy = false
   }
   const planted = $derived(sorted.slice(0, limit).map((g) => ({ id: g.id, prompt: g.prompt, stage: g.stage, thirsty: !!g.thirsty.length, title: `${g.meaning ?? ''} (${STAGES[g.stage]}${g.thirsty.length ? ', due' : ''})` })))
+  let day = $state<string | null>(null)
+  const dateOf = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
   const weekday = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'narrow' })
 </script>
 
@@ -62,7 +64,7 @@
     {:else if !p.garden.length}
       <p>Nothing here yet. Words you practice show up by themselves.</p>
     {/if}
-    <p class="about" role="status">
+    <p class="about" class:shown={!!plant} role="status">
       {#if plant}<span class="jp" lang="ja">{plant.prompt}{plant.reading ? ` ${plant.reading}` : ''}</span>{plant.meaning ? `: ${plant.meaning}` : ''}, {STAGES[plant.stage]}{plant.thirsty.length ? `. Due: ${plant.thirsty.join(', ')}` : ''}{/if}
     </p>
     <Field items={planted} picked={new Set(picked ? [picked] : [])} onpick={(id) => (picked = picked === id ? null : id)} />
@@ -71,11 +73,14 @@
 
   <section>
     <h2>Last two weeks</h2>
-    <div class="days" role="img" aria-label={p.days.map((d) => `${d.day}: ${d.xp} XP`).join(', ')}>
+    <div class="days" role="group" aria-label="XP by day">
       {#each p.days as d (d.day)}
-        <div title="{d.day}: {d.xp} XP"><span class="col" class:hit={d.xp >= p.today.goal} style:height="{Math.max(d.xp ? 4 : 1, (d.xp / most) * 84)}px"></span><span class="muted small">{weekday(d.day)}</span></div>
+        <button aria-pressed={day === d.day} aria-label="{dateOf(d.day)}: {d.xp} XP" onclick={() => (day = day === d.day ? null : d.day)}>
+          <span class="col" class:hit={d.xp >= p.today.goal} style:height="{Math.max(d.xp ? 4 : 1, (d.xp / most) * 84)}px"></span><span class="small">{weekday(d.day)}</span>
+        </button>
       {/each}
     </div>
+    <p class="muted" role="status">{#each p.days.filter((d) => d.day === day) as d (d.day)}{dateOf(d.day)}: {d.xp} XP{:else}Tap a day to see its XP. Green ones reached the goal.{/each}</p>
     <div class="goals" role="group" aria-label="Daily goal">
       <span class="muted">Daily goal</span>
       {#each GOALS as g (g.xp)}
@@ -116,10 +121,13 @@
   .bad { color: var(--bad); }
   p { margin: 0 0 12px; }
   .about { min-height: 1.5em; margin: 12px 0 6px; }
+  /* Comes along, so it can be read wherever the tapped word is. */
+  .about.shown { position: sticky; top: 0; z-index: 1; padding: 10px 0; background: var(--bg); font-size: 1.1rem; }
   .water { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
   .count { opacity: 0.75; font-variant-numeric: tabular-nums; }
-  .days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; align-items: end; height: 110px; margin-bottom: 14px; }
-  .days div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; align-items: end; height: 116px; margin-bottom: 8px; }
+  .days button { height: 100%; min-width: 0; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; font: inherit; color: var(--muted); background: none; border: 0; border-radius: 8px; cursor: pointer; }
+  .days button:hover, .days button[aria-pressed='true'] { background: var(--chip); color: var(--fg); }
   .col { width: 100%; max-width: 28px; border-radius: 4px 4px 0 0; background: var(--warn); }
   .col.hit { background: var(--ok); }
   .goals { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

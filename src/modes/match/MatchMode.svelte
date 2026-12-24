@@ -170,7 +170,7 @@
     <span class="ok-t">✓ {tracker.firstTryCorrect}</span>
     <span class="bad-t">✗ {tracker.misses}</span>
   </div>
-  <p class="hint">Click, or use <kbd>1</kbd>–<kbd>5</kbd> for words and <kbd>A</kbd>–<kbd>J</kbd> for meanings. Esc to quit.</p>
+  <p class="hint keys">Click, or use <kbd>1</kbd>–<kbd>5</kbd> for words and <kbd>A</kbd>–<kbd>J</kbd> for meanings. Esc to quit.</p>
 </div>
 
 <style>

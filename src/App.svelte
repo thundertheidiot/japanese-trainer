@@ -173,10 +173,10 @@
       <TodayPage onreview={() => (phase = 'review')} ondrill={(items, skill) => { step = skill === 'meaning' ? 'drill' : 'readings'; start(items, skill === 'meaning' ? 'meaning' : null) }} onsentences={practice} onopen={open} ontab={openTab} onprogress={() => { phase = 'progress'; window.scrollTo({ top: 0 }) }} />
     {:else if settings.sourceId === 'sentences'}
       {#key sentences}
-        <SentencesPage grammar={sentences?.grammar} autostart={!!sentences} onfinish={finishStep} />
+        <div class="narrow"><SentencesPage grammar={sentences?.grammar} autostart={!!sentences} onfinish={finishStep} /></div>
       {/key}
     {:else if settings.sourceId === 'listen'}
-      <ListenPage {autostart} onfinish={finishStep} />
+      <div class="narrow"><ListenPage {autostart} onfinish={finishStep} /></div>
     {:else if settings.sourceId === 'story'}
       <!-- May come late, when another step is under way already. -->
       <StoryPage {autostart} onfinish={() => markDone('story')} />
@@ -219,5 +219,7 @@
   .practice { gap: 20px; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
   .practice button { font-size: 1rem; border-bottom: 3px solid transparent; }
   .practice button[aria-current='true'] { border-color: var(--accent); }
+  /* All six in sight, rather than some of them off to the side. */
+  @media (max-width: 560px) { .practice { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 12px; } .practice button { justify-self: start; } }
   footer { padding: 28px 0 16px; text-align: center; font-size: 0.8rem; color: var(--muted); }
 </style>

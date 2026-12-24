@@ -143,9 +143,19 @@
     else ended = true
   }
 
+  /** The grades appear where Show answer was: the second half of a double tap isn't a grade. */
+  const DOUBLE_TAP_MS = 300
+  let revealedAt = 0
+  function tapGrade(e: MouseEvent, n: number) {
+    // `detail` is 0 when a key pressed the button.
+    if (e.detail && performance.now() - revealedAt < DOUBLE_TAP_MS) return
+    void grade(n)
+  }
+
   function reveal() {
     if (!view?.card || busy) return
     revealed = true
+    revealedAt = performance.now()
     if (card && settings.reviewAudio) play([card.wordAudio, card.sentenceAudio])
   }
 
@@ -183,7 +193,7 @@
   <div class="error-box" role="alert">
     <p>{error}</p>
     {#if ended}
-      <div class="row"><button class="btn small" onclick={start}>Start again</button><button class="btn small ghost" onclick={onclose}>Back to Today</button></div>
+      <div class="row"><button class="btn small" onclick={start}>Start again</button><button class="btn small ghost" onclick={onclose}>Back to the garden</button></div>
     {/if}
   </div>
 {/if}
@@ -202,7 +212,7 @@
           <div class="sound">
             {#if files[card.wordAudio]}<button class="link" onclick={() => play([card!.wordAudio])}>▶ Word</button>{/if}
             {#if files[card.sentenceAudio]}<button class="link" onclick={() => play([card!.sentenceAudio])}>▶ Sentence</button>{/if}
-            <label class="muted"><input type="checkbox" bind:checked={settings.reviewAudio} /> Play by itself</label>
+            <label class="muted"><input type="checkbox" bind:checked={settings.reviewAudio} /> Autoplay audio</label>
           </div>
           {#if files[card.picture]}<img src={files[card.picture]} alt="" />{/if}
           {#if card.notes}<p class="muted notes">{card.notes}</p>{/if}
@@ -217,7 +227,7 @@
       <div class="answers">
         {#if revealed}
           {#each view!.card!.intervals as t, i (i)}
-            <button class="grade" disabled={busy} onclick={() => grade(i + 1)}><strong>{GRADES[i]}</strong><span>{t}</span></button>
+            <button class="grade" disabled={busy} onclick={(e) => tapGrade(e, i + 1)}><strong>{GRADES[i]}</strong><span>{t}</span></button>
           {/each}
         {:else}
           <button class="btn show" disabled={busy} onclick={reveal}>Show answer</button>
@@ -231,7 +241,7 @@
     <p class="muted" role="status">
       {synced === 'yes' ? 'Saved and synced. Sync your other devices before reviewing there.' : synced === 'syncing' ? 'Syncing…' : 'Your answers are saved in Anki but not synced yet.'}
     </p>
-    <button class="btn" disabled={synced === 'syncing'} onclick={onclose}>Back to Today</button>
+    <button class="btn" disabled={synced === 'syncing'} onclick={onclose}>Back to the garden</button>
   </div>
 {:else if !error}
   <p class="muted" role="status">Syncing Anki…</p>
@@ -239,13 +249,15 @@
 
 <style>
   .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .top .link { min-width: 60px; min-height: 44px; }
   .link:disabled { opacity: 0.4; cursor: default; }
   .counts { display: flex; gap: 12px; font-weight: 700; }
   .new { color: var(--hiragana); }
   .learning { color: var(--bad); }
   .due { color: var(--ok); }
   article p { margin: 0 0 6px; }
-  .word { font-size: clamp(3.2rem, 14vw, 6.4rem); line-height: 1.55; }
+  /* Long words shrink to stay on one line, down to a size that can still be read. */
+  .word { font-size: min(clamp(3.2rem, 14vw, 6.4rem), max(1.7rem, calc(88vw / var(--n)))); line-height: 1.55; }
   .sentence { font-size: clamp(1.25rem, 3.2vw, 1.6rem); line-height: 2; }
   .sentence b { color: var(--accent); }
   /* The word is the right column and its sentence the next. Long words shrink to one column. */

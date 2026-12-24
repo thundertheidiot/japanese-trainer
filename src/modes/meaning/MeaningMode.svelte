@@ -121,7 +121,9 @@
           <p class="reading">{#if current.reading}<span class="jp">{current.reading}</span>{/if} {answerLabel(current)}</p>
         {/if}
       </div>
-      <div class="actions">
+      <!-- Pressing one leaves the focus where it is, so a phone keeps its keyboard open. -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="actions" onmousedown={(e) => e.preventDefault()}>
         {#if missed}
           {#if input.trim()}<button class="btn small ghost" onclick={wasRight}>I was right</button>{/if}
           <button class="btn small" onclick={next}>Next</button>
@@ -136,7 +138,7 @@
           <span class="ok">✓ {tracker.firstTryCorrect}</span>
           <span class="bad">✗ {tracker.misses}</span>
         </div>
-        <p class="hint">One meaning is enough. Enter to check, and again to continue after a miss. If a miss was fair, choose “I was right”. Esc to quit.</p>
+        <p class="hint keys">One meaning is enough. Enter to check, and again to continue after a miss. If a miss was fair, choose “I was right”. Esc to quit.</p>
       {/snippet}
     </Scene>
   {/if}
@@ -158,8 +160,7 @@
   .meaning { margin: 12px 0 0; font-size: 1.15rem; font-weight: 600; }
   .reading { margin: 4px 0 0; color: var(--muted); }
   .actions { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
-  .actions .btn { min-height: 40px; }
+  .actions .btn { min-height: 44px; }
   .score { display: flex; justify-content: center; gap: 22px; font-weight: 700; font-size: 1.1rem; }
   .hint { font-size: 0.85rem; margin: 6px auto 0; max-width: 60ch; }
-  @media (max-width: 560px) { .hint { display: none; } }
 </style>

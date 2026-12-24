@@ -16,12 +16,19 @@
   const mode = $derived(getMode(currentModeId(), settings.sourceId))
   const modeOpts = $derived(resolveOptions(mode, settings.modeOptions[mode.id]))
 
+  /** Scrolling to something, such as what Tab moves to, stops clear of the bar. */
+  let height = $state(0)
+  $effect(() => {
+    document.documentElement.style.scrollPaddingBottom = `${height + 12}px`
+    return () => document.documentElement.style.removeProperty('scroll-padding-bottom')
+  })
+
   function setModeOption(key: string, value: boolean) {
     settings.modeOptions[mode.id] = { ...settings.modeOptions[mode.id], [key]: value }
   }
 </script>
 
-<div class="bar bleed">
+<div class="bar bleed" bind:offsetHeight={height}>
   <span class="count"><strong>{count.toLocaleString()} {unit}</strong></span>
   <details>
     <summary>Options</summary>
