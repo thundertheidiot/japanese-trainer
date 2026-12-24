@@ -80,11 +80,12 @@
   h3 { margin: 0; font-size: 1rem; font-weight: 500; color: var(--muted); }
   .title { color: var(--script-color); }
   .quick { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
-  .group-head { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 4px; }
+  .group-head { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 4px; }
   .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 8px; }
   .row { display: flex; min-height: 42px; padding: 0; border: 0; border-radius: 12px; font: inherit; font-family: var(--font-jp); color: var(--fg); background: var(--chip); cursor: pointer; overflow: hidden; }
   .kana { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-  .kana > :global(svg) { width: 100%; max-width: 56px; height: 52px; }
+  /* Narrow ones are drawn smaller, so less than their whole height is left out. */
+  .kana > :global(svg) { width: 100%; max-width: 56px; height: 52px; margin-top: calc(var(--bare) * -52px); }
   .name { width: 100%; height: 38px; line-height: 38px; text-align: center; font-size: 1.15rem; white-space: nowrap; }
   .row:hover { background: var(--line); }
   .plants .row { background: none; border-radius: 0; padding-top: 6px; }

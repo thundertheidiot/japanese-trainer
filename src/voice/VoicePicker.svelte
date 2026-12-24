@@ -128,7 +128,7 @@
     .tone { grid-template-columns: 5.5em 1fr; }
     .tone span { display: none; }
   }
-  .small { font-size: 0.85rem; margin: 14px 0 0; }
+  .small:not(.btn) { font-size: 0.85rem; margin: 14px 0 0; }
   .bad { color: var(--bad); }
   .link:disabled { opacity: 0.4; cursor: default; }
 </style>

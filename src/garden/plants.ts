@@ -4,6 +4,9 @@ import { history } from '../lib/history.svelte'
 /** How far a word has grown, by the answers this browser knows of. `id` is without the skill. */
 export const stageById = (id: string): number => stageOf(SKILLS.reduce((n, s) => n + growth(id, history[skillId(id, s)]?.box ?? 0), 0))
 
+/** How much of a drawing is empty above the plant, by stage, of its height of 1. Rows use it to be only as tall as what grows in them. */
+export const BARE = [76, 50, 32, 0, 0].map((y) => y / 92)
+
 const DAYS: Record<string, number> = { d: 1, mo: 30, y: 365 }
 
 /** How far an Anki card has grown, by how long Anki would wait after "Good", e.g. "<10m", "4d" or "1.2mo". */

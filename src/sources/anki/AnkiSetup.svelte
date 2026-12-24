@@ -242,5 +242,5 @@
   .roles { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 6px; }
   .roles label { display: flex; flex-direction: column; gap: 5px; }
   .roles select { max-width: 13em; }
-  .small { font-size: 0.88rem; }
+  .small:not(.btn) { font-size: 0.88rem; }
 </style>

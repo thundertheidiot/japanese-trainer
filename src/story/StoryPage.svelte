@@ -172,5 +172,5 @@
   summary { cursor: pointer; padding: 6px 0; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
-  .link { font-size: 1rem; text-align: left; padding: 6px 0; }
+  .link { font-size: 1rem; text-align: left; padding: 6px 0; margin: 0; }
 </style>

@@ -135,10 +135,10 @@
   h1 .muted { font-size: 1rem; font-weight: 400; }
   h2 { font-size: 1.35rem; margin: 0 0 6px; }
   section { margin: 12px 0 28px; }
-  .small { font-size: 0.8rem; font-weight: 400; }
+  .small:not(.btn) { font-size: 0.8rem; font-weight: 400; }
   .bad { color: var(--bad); }
   p { margin: 0 0 12px; }
-  .water { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+  .water { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
   .count { opacity: 0.75; font-variant-numeric: tabular-nums; }
   .days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; align-items: end; height: 116px; margin-bottom: 8px; }
   .days button { height: 100%; min-width: 0; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; font: inherit; color: var(--muted); background: none; border: 0; border-radius: 8px; cursor: pointer; }
