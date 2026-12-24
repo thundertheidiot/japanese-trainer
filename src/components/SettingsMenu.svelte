@@ -16,6 +16,18 @@
       <option value="dark">Dark</option>
     </select>
   </label>
+  <div>
+    <label>Japanese font
+      <select bind:value={settings.font}>
+        <option value="standard">Standard</option>
+        <option value="textbook">Textbook</option>
+        <option value="print">Book print</option>
+        <option value="rounded">Rounded</option>
+      </select>
+    </label>
+    <!-- Kana that look most different from one font to the next, or most like each other. -->
+    <p class="sample jp" lang="ja">レ ソ ン シ ツ さ き ふ り</p>
+  </div>
   <label class="check">
     <input type="checkbox" bind:checked={settings.vertical} />
     <span>Vertical text<small>Stories, review cards and practice sentences, right to left</small></span>
@@ -35,6 +47,7 @@
   label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .check { justify-content: flex-start; align-items: flex-start; cursor: pointer; }
   .check input { width: 18px; height: 18px; margin: 3px 0 0; }
+  .sample { margin-top: 10px; font-size: 1.5rem; }
   small { display: block; color: var(--muted); font-size: 0.85rem; }
   p { margin: 0; display: flex; justify-content: space-between; align-items: center; }
 </style>
