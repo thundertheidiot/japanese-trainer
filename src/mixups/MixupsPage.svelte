@@ -150,9 +150,10 @@
   li { display: grid; }
   .pair {
     display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; width: 100%; padding: 10px 14px; text-align: left;
-    background: var(--card); color: var(--fg); border: 1px dashed var(--muted); border-radius: 12px; font: inherit; cursor: pointer;
+    background: var(--card); color: var(--fg); border: 1px dashed var(--muted); border-radius: 16px; font: inherit; cursor: pointer;
   }
-  .pair.real { border: 1px solid var(--line); border-left: 4px solid var(--bad); }
+  /* Guesses are only outlined. */
+  .pair.real { border: 1px solid transparent; }
   .pair:hover { border-color: var(--accent); }
   .words { display: grid; gap: 2px; overflow-wrap: anywhere; }
   .words .jp { font-size: 1.2rem; font-weight: 700; margin-right: 4px; }

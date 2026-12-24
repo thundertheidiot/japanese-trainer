@@ -368,7 +368,7 @@
   .play { flex: 1 1 8em; min-height: 76px; font-size: 1.2rem; }
   .play.playing { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 2px; }
   .warn { margin: 12px 0 0; }
-  .result { margin-top: 14px; padding-left: 12px; border-left: 4px solid var(--verdict, var(--line)); }
+  .result { margin-top: 14px; padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--verdict, var(--line)) 14%, var(--card)); }
   .result strong { color: var(--verdict, var(--fg)); }
   .result p { margin: 4px 0; }
   .result .said { font-size: 1.5rem; line-height: 2; }

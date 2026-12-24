@@ -270,14 +270,14 @@
   .word {
     height: var(--row); max-width: 100%; overflow: hidden;
     display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-    padding: 0 6px 4px; border-radius: 8px; border-bottom: 3px solid transparent;
+    padding: 0 6px 4px; border-radius: 14px;
   }
   .board.done .word { height: auto; justify-content: flex-start; }
   .jp-word { font-size: 1.7rem; line-height: 1.6; white-space: nowrap; }
   .typed { min-height: 1.3em; font-size: 0.95rem; font-family: ui-monospace, monospace; white-space: pre; }
   .expected { font-size: 0.8rem; font-family: ui-monospace, monospace; color: var(--muted); }
 
-  .word.current { background: var(--chip); border-bottom-color: var(--accent); }
+  .word.current { background: var(--soil); }
   .word.current .typed { color: var(--fg); }
   .word.current .wrong { color: var(--bad); text-decoration: underline wavy; text-underline-offset: 3px; }
   .word.ok .jp-word { opacity: 0.55; }
