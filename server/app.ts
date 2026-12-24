@@ -9,6 +9,7 @@ import { AnkiCallError, ankiClient } from './anki.ts'
 import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
 import { createMcp } from './mcp.ts'
+import { mixupAnswers } from './mixups.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import type { CheckRequest, GenerateRequest, ServerConfig, SyncRequest } from './types.ts'
@@ -191,6 +192,8 @@ export function createApp(opts: AppOptions): Server {
         if (!(days > 0)) throw new HttpError(400, 'days must be a positive number')
         return store.profile(days)
       }
+      case 'GET /api/mixups':
+        return { answers: mixupAnswers(store) }
       case 'POST /api/notes': {
         const { author, text } = await readJson<{ author?: unknown; text?: unknown }>(req)
         if (typeof text !== 'string' || !text.trim()) throw new HttpError(400, 'Expected text')
