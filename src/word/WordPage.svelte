@@ -227,14 +227,14 @@
 <style>
   .back { min-height: 44px; }
   .head { display: flex; align-items: flex-end; gap: 20px; margin-bottom: 20px; }
-  .plant { flex: none; width: 96px; background: linear-gradient(to top, var(--soil) 14px, transparent 14px); }
+  .plant { flex: none; width: 96px; padding-bottom: 14px; background: linear-gradient(to top, var(--soil) 14px, transparent 14px); }
   h1 { font-size: clamp(2.2rem, 9vw, 3.6rem); font-weight: 500; line-height: 1.7; margin: 0; outline: none; overflow-wrap: anywhere; }
   h2 { font-size: 1.35rem; margin: 0 0 8px; }
   section { margin: 0 0 28px; }
   p { margin: 0 0 6px; }
   .meaning { font-size: 1.2rem; font-weight: 700; }
   .stuck { color: var(--bad); font-weight: 700; margin-left: 10px; }
-  .small { font-size: 0.88rem; }
+  .small:not(.btn) { font-size: 0.88rem; }
   dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 24px; }
   dt { font-weight: 700; }
   dd { margin: 0; }

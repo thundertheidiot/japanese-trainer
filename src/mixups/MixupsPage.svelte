@@ -146,7 +146,7 @@
     {#if adding}
       <PairForm {studied} added={new Set(mine.map((p) => p.key))} onadd={add} onclose={() => (adding = false)} />
     {:else}
-      <p><button class="btn small ghost" onclick={() => { news = ''; adding = true }}>Add a pair</button></p>
+      <p class="add"><button class="btn small ghost" onclick={() => { news = ''; adding = true }}>Add a pair</button></p>
     {/if}
     {#if !pairs.length}
       <div class="panel">
@@ -185,9 +185,11 @@
 {/if}
 
 <style>
-  .small { font-size: 0.85rem; }
+  .small:not(.btn) { font-size: 0.85rem; }
   .error { color: var(--bad); font-weight: 600; }
   .news { color: var(--ok); font-weight: 600; outline: none; }
+  /* Margins add up here instead of overlapping. */
+  .add { display: flex; margin-bottom: 0; }
   .panel { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
   .panel p { margin: 0 0 6px; }
   .panel.map { padding: 6px; }
@@ -199,7 +201,7 @@
   .about { margin: 2px 0 10px; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 8px; }
   li { display: grid; position: relative; }
-  .remove { position: absolute; right: 8px; bottom: 5px; }
+  .remove { position: absolute; right: 12px; bottom: 5px; }
   .pair {
     display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; width: 100%; padding: 10px 14px; text-align: left;
     background: var(--card); color: var(--fg); border: 1px dashed var(--muted); border-radius: 16px; font: inherit; cursor: pointer;

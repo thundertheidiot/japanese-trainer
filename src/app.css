@@ -134,6 +134,8 @@ main { --pad: max(clamp(14px, 4vw, 48px), calc((100vw - 1120px) / 2)); padding-i
   font-size: 0.9rem;
   font-weight: 700;
   padding: 4px;
+  /* Only there to be easier to hit: the text lines up with what's around it. */
+  margin-inline: -4px;
 }
 .link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
 

@@ -357,7 +357,7 @@
 {/if}
 
 <style>
-  .small { font-size: 0.85rem; }
+  .small:not(.btn) { font-size: 0.85rem; }
   .error { color: var(--bad); font-weight: 600; }
   .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
   select, textarea {

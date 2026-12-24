@@ -16,5 +16,5 @@
 
 <style>
   div { display: flex; flex-wrap: wrap; gap: 0 14px; }
-  .link { padding: 6px 0; }
+  .link { padding: 6px 0; margin: 0; }
 </style>

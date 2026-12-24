@@ -21,6 +21,6 @@
 
 <style>
   p { margin: 0; }
-  button { padding: 6px 0; }
+  button { padding: 6px 0; margin: 0; }
   button[aria-disabled='true'] { color: var(--muted); cursor: default; text-decoration: none; }
 </style>

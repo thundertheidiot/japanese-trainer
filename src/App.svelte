@@ -338,6 +338,8 @@
   nav button:hover { color: var(--fg); }
   nav button[aria-current='true'] { color: var(--fg); font-weight: 700; }
   .practice { gap: 20px; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
+  /* Every tab starts at the same height, with text or without. */
+  .practice + :global(p), .practice + :global(.narrow) > :global(p:first-child) { margin-top: 0; }
   .practice button { font-size: 1rem; border-bottom: 3px solid transparent; }
   .practice button[aria-current='true'] { border-color: var(--accent); }
   /* All six in sight, rather than some of them off to the side. */

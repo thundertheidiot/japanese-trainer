@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { seedOf } from './plants'
+  import { BARE, seedOf } from './plants'
 
   /** A plant from seed (0) to flower (4). `name` decides its colour and shape. Thirsty ones hang their heads. */
   let { stage, name = '', thirsty = false }: { stage: number; name?: string; thirsty?: boolean } = $props()
@@ -20,7 +20,7 @@
   }
 </script>
 
-<svg viewBox="0 0 80 92" preserveAspectRatio="xMidYMax" class:thirsty aria-hidden="true">
+<svg viewBox="0 0 80 92" preserveAspectRatio="xMidYMax" class:thirsty style:--bare={BARE[stage]} aria-hidden="true">
   <path class="mound" d="M27 92q13-8 26 0z" />
   {#if stage === 0}
     <ellipse class="seed" cx="40" cy="87" rx="4.5" ry="3.2" />
