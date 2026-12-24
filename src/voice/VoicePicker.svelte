@@ -4,7 +4,7 @@
   import { DEFAULT_VOICES, TONES, voiceOf } from '../../server/voice-cast'
   import { hush, speak } from '../lib/speech.svelte'
   import { NAMES, STYLES } from './names'
-  import { changeVoice, credits, loadVoice, voice } from './voice.svelte'
+  import { changeVoice, credits, loadVoice, saveVoice, voice } from './voice.svelte'
 
   /** Which voice reads what, and how. */
   let { onclose }: { onclose: () => void } = $props()
@@ -23,7 +23,10 @@
   onMount(() => {
     dialog.showModal()
     void loadVoice(true)
-    return hush
+    return () => {
+      hush()
+      void saveVoice()
+    }
   })
 
   const s = $derived(voice.info?.settings)
@@ -33,7 +36,7 @@
           { id: 'main', label: 'Drills and sentences', style: s.main, set: (v: number) => changeVoice({ main: v }) },
           { id: 'narrator', label: 'Story: narrator', style: s.narrator, set: (v: number) => changeVoice({ narrator: v }) },
           ...voice.info.cast.map((name) => ({
-            id: `cast-${name}`, label: `Story: ${name}`, style: voiceOf(name, s), set: (v: number) => changeVoice({ cast: { ...s.cast, [name]: v } }),
+            id: `cast-${name}`, label: `Story: ${name}`, style: voiceOf(name, s), set: (v: number) => changeVoice({ cast: { [name]: v } }),
           })),
         ]
       : [],
@@ -41,14 +44,17 @@
   const normal = $derived(!!s && TONE_LABELS.every(({ key }) => s[key] === TONES[key].normal))
   const both = (ja: string, en: string | undefined) => (en ? `${ja} (${en})` : ja)
 
+  let run = 0
+
   async function preview(row: { id: string; style: number }) {
+    const mine = ++run
     if (trying === row.id) {
       trying = ''
       return hush()
     }
     trying = row.id
     await speak(SAMPLE, { force: true, style: row.style })
-    if (trying === row.id) trying = ''
+    if (mine === run) trying = ''
   }
 
   function pick(row: (typeof rows)[number], style: number) {
@@ -58,13 +64,15 @@
   }
 </script>
 
-<dialog bind:this={dialog} {onclose} aria-labelledby="voice-title" onclick={(e) => e.target === dialog && dialog.close()}>
+<!-- Keys pressed in here aren't meant for the page behind it. -->
+<dialog bind:this={dialog} {onclose} onkeydown={(e) => e.stopPropagation()} aria-labelledby="voice-title" onclick={(e) => e.target === dialog && dialog.close()}>
   <div class="inner">
     <header>
       <h2 id="voice-title">Voices</h2>
       <button class="link" onclick={() => dialog.close()}>Close</button>
     </header>
-    {#if voice.error}<p class="bad" role="alert">{voice.error} {#if !voice.info}The browser's own voice is used meanwhile. <button class="link" onclick={() => loadVoice(true)}>Try again</button>{/if}</p>{/if}
+    {#if voice.error}<p class="bad" role="alert">{voice.error} The browser's own voice is used meanwhile. <button class="link" onclick={() => loadVoice(true)}>Try again</button></p>{/if}
+    {#if voice.unsaved}<p class="bad" role="alert">{voice.unsaved}</p>{/if}
     {#if voice.info && s}
       {#each rows as row (row.id)}
         <div class="row">
@@ -92,7 +100,7 @@
       {/each}
       <button class="link" disabled={normal} onclick={() => changeVoice({ speed: 1, pitch: 0, intonation: 1, pause: 1 })}>Back to normal</button>
       {#if s.main !== DEFAULT_VOICES.main || s.narrator !== DEFAULT_VOICES.narrator || Object.keys(s.cast).length}
-        · <button class="link" onclick={() => changeVoice({ main: DEFAULT_VOICES.main, narrator: DEFAULT_VOICES.narrator, cast: {} })}>Original voices</button>
+        · <button class="link" onclick={() => changeVoice({ main: DEFAULT_VOICES.main, narrator: DEFAULT_VOICES.narrator, cast: null })}>Original voices</button>
       {/if}
       <p class="muted small">The same on all your devices. A voice you haven't used yet takes a moment to start. {credits().join(', ')}</p>
     {:else if !voice.error}

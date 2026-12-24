@@ -172,8 +172,8 @@ it('still asks about reviews the story left out', async () => {
   replies = [story([NO_GRAMMAR])]
   const { grammar, lines } = await write()
   expect(grammar).toMatchObject({ introduced: null, practised: [] })
-  expect(grammar.planned.toSorted()).toEqual(shaky.toSorted())
-  expect(grammarQuestions(lines, grammar.planned, 5)).toHaveLength(3)
+  expect(grammar.planned!.toSorted()).toEqual(shaky.toSorted())
+  expect(grammarQuestions(lines, grammar.planned!, 5)).toHaveLength(3)
 })
 
 it('takes one rewrite per line, however many the AI sends', async () => {

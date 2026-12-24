@@ -16,7 +16,8 @@ const isList = (parts: string[]) => parts.slice(1).some((p) => /\betc\b|\S (and|
 
 /** Every way to say one of the meanings: brackets may be left out or, like the "not" of "(not) very", said. */
 function phrasings(meaning: string | undefined): string[] {
-  const senses = (meaning ?? '').split(/;(?![^(]*\))/).flatMap((s) => {
+  // Long glosses are cut off, sometimes inside a remark.
+  const senses = (meaning ?? '').replace(/\([^)]*$/, '').split(/;(?![^(]*\))/).flatMap((s) => {
     const parts = s.split(/,(?![^(]*\))/)
     return isList(parts) ? [s] : parts
   })
@@ -38,7 +39,7 @@ function bare(s: string): string {
 const known = new Map<string, string[]>()
 function accepted(meaning = ''): string[] {
   let out = known.get(meaning)
-  if (!out) known.set(meaning, (out = [...new Set(phrasings(meaning).flatMap((g) => [g, ...g.split('/')]).map(bare))].filter((g) => g && g !== 'etc')))
+  if (!out) known.set(meaning, (out = [...new Set(phrasings(meaning).flatMap((g) => [g, ...(/\band\/or\b/i.test(g) ? [] : g.split('/'))]).map(bare))].filter((g) => g && g !== 'etc')))
   return out
 }
 

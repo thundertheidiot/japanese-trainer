@@ -8,6 +8,7 @@
   import { pointOf } from './explain'
   import { markKnown } from './known'
   import Line from './Line.svelte'
+  import Page from './Page.svelte'
   import PointCard from './PointCard.svelte'
   import Quiz from './Quiz.svelte'
 
@@ -21,7 +22,7 @@
   const hasNew = $derived(episode.lines.some((l) => l.newWords))
 
   const QUESTIONS = 5
-  const ask = () => grammarQuestions(episode.lines, [g.introduced, ...g.planned].filter((id) => id !== null), QUESTIONS)
+  const ask = () => grammarQuestions(episode.lines, [g.introduced, ...(g.planned ?? g.practised)].filter((id) => id !== null), QUESTIONS)
   /** Reviews the story left out are asked with an example. There may be nothing to ask. */
   let questions = $state.raw(ask())
 
@@ -37,24 +38,31 @@
   let playing = $state(-1)
   const segments = (i: number) => episode.lines[i].pieces.flatMap((p) => p.segments)
 
+  /** Goes up with every start and stop, so an earlier reading can't touch the state of a later one. */
+  let run = 0
+
   async function playAll() {
     if (playing >= 0) return stop()
+    const mine = ++run
     for (let i = 0; i < episode.lines.length; i++) {
       playing = i
       const heard = speak(segments(i), { force: true, speaker: episode.lines[i].speaker })
       const next = episode.lines[i + 1]
       if (next) prepare(segments(i + 1), { speaker: next.speaker })
       // Anything else that speaks, or leaving, ends it.
-      if (!(await heard)) break
+      const finished = await heard
+      if (mine !== run) return
+      if (!finished) break
     }
     playing = -1
   }
 
   function stop() {
+    run++
     playing = -1
     hush()
   }
-  onDestroy(hush)
+  onDestroy(stop)
 
   function go(next: typeof phase) {
     stop()
@@ -81,14 +89,19 @@
 {:else if phase === 'read'}
   <div class="bar" class:playing={playing >= 0}>
     <label class="muted"><input type="checkbox" bind:checked={settings.story.furigana} /> Furigana</label>
+    <label class="muted"><input type="checkbox" bind:checked={() => settings.story.view === 'lines', (on) => (settings.story.view = on ? 'lines' : 'page')} /> Line by line</label>
     {#if canSpeak()}<button class="link" onclick={playAll}>{playing >= 0 ? 'Stop' : 'Listen to it all'}</button>{/if}
     <span class="muted">Tap a word to see what it does.{#if hasNew}{' '}<span class="dotted">Dotted</span> words are new.{/if}</span>
   </div>
   {#if missing}<p class="muted">Today's new grammar was to be <span class="jp">{missing.name}</span>, but the story ended up without it. It gets another chance next time.</p>{/if}
   {#if over}<p class="muted">{over === 1 ? 'One line has' : `${over} lines have`} more than one new word.</p>{/if}
-  <ol class="card">
-    {#each episode.lines as line, i (i)}<Line {line} words={episode.words} reading={playing === i} />{/each}
-  </ol>
+  {#if settings.story.view === 'page'}
+    <Page lines={episode.lines} words={episode.words} {playing} />
+  {:else}
+    <ol class="card">
+      {#each episode.lines as line, i (i)}<Line {line} words={episode.words} reading={playing === i} />{/each}
+    </ol>
+  {/if}
   <details>
     <summary>Who's who</summary>
     <ul>{#each episode.cast as p (p.name)}<li><span class="jp">{p.name}</span>{#if p.about}: {p.about}{/if}</li>{/each}</ul>

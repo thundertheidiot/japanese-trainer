@@ -1,6 +1,6 @@
 import type {
   CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState,
-  StudyEvent, SyncRequest, SyncResponse, VoiceRequest, VoiceSettings, VoiceState,
+  StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { history, updateHistory } from './history.svelte'
 import { outbox, updateOutbox } from './outbox.svelte'
@@ -96,7 +96,7 @@ async function exchange(): Promise<void> {
   if (!server.online || server.loginNeeded) return
   if (!outbox.seeded)
     updateOutbox(() => {
-      for (const [id, s] of Object.entries(history)) outbox.dirty[id] ??= s.last
+      for (const [id, s] of Object.entries(history)) if (!(id in outbox.known)) outbox.dirty[id] ??= s.last
       outbox.seeded = true
     })
   const dirty = { ...$state.snapshot(outbox.dirty) }
@@ -153,9 +153,9 @@ export const story = {
 
 export const voiceApi = {
   state: () => call<VoiceState>('/api/voice'),
-  save: (s: VoiceSettings) => call<VoiceState>('/api/voice/settings', s),
-  async speak(req: VoiceRequest): Promise<Blob> {
-    const res = await fetch('/api/voice/speak', { method: 'POST', body: JSON.stringify(req) })
+  save: (s: VoiceChange) => call<VoiceState>('/api/voice/settings', s),
+  async speak(req: VoiceRequest, signal: AbortSignal): Promise<Blob> {
+    const res = await fetch('/api/voice/speak', { method: 'POST', body: JSON.stringify(req), signal })
     if (res.status === 401) server.loginNeeded = true
     if (!res.ok) throw new ServerError(res.status, (await res.json().catch(() => null))?.error ?? `The trainer's server answered ${res.status}.`)
     return res.blob()

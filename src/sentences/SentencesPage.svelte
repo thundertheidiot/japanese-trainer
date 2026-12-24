@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import type { CheckResult, Direction, PracticeSentence, StudyWord } from '../../server/types'
   import { skillId } from '../../server/schedule'
   import Prompt from '../components/Prompt.svelte'
@@ -7,7 +8,7 @@
   import type { QuizItem } from '../lib/quiz/types'
   import { ankiUrl, checkAnswer, generateSentences, server, serverReady, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
-  import { canSpeak, speak } from '../lib/speech.svelte'
+  import { canSpeak, hush, speak } from '../lib/speech.svelte'
   import { parseAnkiFurigana } from '../sources/anki/notes'
   import { findWords, WINDOWS } from '../sources/anki/words'
 
@@ -89,7 +90,14 @@
     }
   }
 
+  // A late answer shouldn't be read out on another page.
+  onDestroy(() => {
+    round++
+    hush()
+  })
+
   function quit() {
+    hush()
     round++
     checking = false
     phase = 'setup'

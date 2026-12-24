@@ -12,9 +12,11 @@ export interface Question {
   options: [Word, Word]
 }
 
-/** "to hear" and "hear" are one answer, and so are "(not) very" and "not very". */
-const plain = (g: string) =>
-  g.replace(/\((not|no|never)\)/g, '$1').replace(/\s+/g, ' ').trim().replace(/^(to|a|an|the) (?=\S)/, '')
+/** "to hear" and "hear" are one answer, and so are "(not) very" and "not very". Other remarks may tell words apart. */
+function plain(gloss: string): string {
+  const g = gloss.replace(/\((not|no|never|none|nothing|nobody|cannot|can't|hardly|without)\)/g, '$1').replace(/\s+/g, ' ').trim()
+  return g.replace(/\b(to|a|an|the) (?=[^()]*(\(|$))/g, '').trim() || g
+}
 
 /** Glosses with their remarks kept, as in "to give (to me)", since that may be all that tells two words apart. */
 const fullGlosses = (meaning = '') =>

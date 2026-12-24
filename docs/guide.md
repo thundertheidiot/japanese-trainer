@@ -159,7 +159,7 @@ the secret to the world-readable store. They are read at start, so restart the s
 AnkiConnect answers any program on the same machine, with or without the trainer's login. Keep it on
 127.0.0.1.
 
-`voicevox.enable = true` runs a VOICEVOX engine only the trainer can reach. Its runtime is free of charge but not free software, so
+`voicevox.enable = true` runs a VOICEVOX engine, reachable from this machine only (by any program on it, like AnkiConnect). Its runtime is free of charge but not free software, so
 it has to be allowed:
 
 ```nix

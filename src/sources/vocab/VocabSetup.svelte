@@ -61,13 +61,19 @@
   const historyIds = (list: VocabEntry[]) => list.flatMap((e) => SKILLS.map((s) => skillId(e.id, s)))
   const hasProgress = $derived(historyIds(matching).some((id) => id in history))
 
+  let resetting = $state(false)
+
   async function resetProgress() {
-    if (!entries) return
+    if (!entries || resetting) return
+    // What was confirmed, whatever the filters say by the time the server has answered.
+    const ids = matching.map((e) => e.id)
     const scope = matching.length < entries.length ? `the ${matching.length.toLocaleString()} matching words` : 'all words'
     if (!confirm(`Forget your progress on ${scope}, in every skill? This can't be undone.`)) return
     // Other devices may have added progress on more words.
+    resetting = true
     await syncHistory()
-    resetHistory(matching.map((e) => e.id))
+    resetting = false
+    resetHistory(ids)
     void syncHistory()
   }
 
@@ -179,7 +185,7 @@
     {#each Object.entries(counts) as [status, n] (status)}
       <span class="stat" data-status={status}><i></i>{n.toLocaleString()} {status}</span>
     {/each}
-    {#if hasProgress}<button class="link" onclick={resetProgress}>Reset progress</button>{/if}
+    {#if hasProgress}<button class="link" disabled={resetting} onclick={resetProgress}>Reset progress</button>{/if}
     {#if !settings.trackProgress}<span class="paused">tracking off</span>{/if}
   </div>
 {/if}

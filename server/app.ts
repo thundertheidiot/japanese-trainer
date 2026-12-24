@@ -13,8 +13,8 @@ import { mixupAnswers } from './mixups.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import { Stories } from './story.ts'
-import type { CheckRequest, GenerateRequest, ServerConfig, StoryRequest, SyncRequest, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
-import { cleanVoices } from './voice-cast.ts'
+import type { CheckRequest, GenerateRequest, ServerConfig, StoryRequest, SyncRequest, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import { cleanVoices, voiceOf } from './voice-cast.ts'
 import { VoiceError, type Voice } from './voice.ts'
 
 export interface AppOptions {
@@ -135,12 +135,18 @@ export function createApp(opts: AppOptions): Server {
     return voice
   }
 
-  async function voiceState(change?: Partial<VoiceSettings>): Promise<VoiceState> {
+  async function voiceState(change?: VoiceChange): Promise<VoiceState> {
     const voices = await requireVoice().voices()
     const styles = new Set(voices.flatMap((v) => v.styles.map((s) => s.id)))
-    const settings = cleanVoices(change ?? store.setting<VoiceSettings>('voices'), (id) => styles.has(id))
+    const stored = store.setting<VoiceSettings>('voices')
+    // Only what was changed, so two devices don't undo each other's choices.
+    const merged = { ...stored, ...change, cast: change?.cast === null ? {} : { ...stored?.cast, ...change?.cast } }
+    const settings = cleanVoices(merged, (id) => styles.has(id), voices[0]?.styles[0].id)
     if (change) store.setSetting('voices', settings)
-    return { voices, settings, cast: stories.cast() }
+    const cast = stories.cast()
+    // An engine with fewer voices may lack somebody's.
+    const missing = cast.filter((name) => !styles.has(voiceOf(name, settings))).map((name) => [name, settings.main])
+    return { voices, settings: { ...settings, cast: { ...settings.cast, ...Object.fromEntries(missing) } }, cast }
   }
 
   /** Who is asking, or an error. */
@@ -238,7 +244,7 @@ export function createApp(opts: AppOptions): Server {
       case 'GET /api/voice':
         return voiceState()
       case 'POST /api/voice/settings':
-        return voiceState(await readJson<Partial<VoiceSettings>>(req))
+        return voiceState(await readJson<VoiceChange>(req))
       case 'GET /api/story':
         return stories.state()
       case 'POST /api/story': {
@@ -280,7 +286,9 @@ export function createApp(opts: AppOptions): Server {
 
   async function serveVoice(req: IncomingMessage, res: ServerResponse) {
     requireLogin(req, 'POST /api/voice/speak')
-    const data = await requireVoice().speak(await readJson<Partial<VoiceRequest>>(req))
+    const gone = new AbortController()
+    res.on('close', () => res.writableFinished || gone.abort())
+    const data = await requireVoice().speak(await readJson<Partial<VoiceRequest>>(req), gone.signal)
     if (!data) throw new HttpError(400, 'Expected parts and a style that exists')
     sendMedia(res, 'audio/wav', data)
   }

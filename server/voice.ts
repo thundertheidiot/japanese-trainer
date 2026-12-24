@@ -5,6 +5,8 @@ import type { VoiceCharacter, VoicePart, VoiceRequest } from './types.ts'
 import { cleanTone } from './voice-cast.ts'
 
 export class VoiceError extends Error {}
+/** Nobody was waiting for it any more. */
+class Abandoned extends VoiceError {}
 
 const MAX_CHARS = 300
 const MAX_PARTS = 120
@@ -26,8 +28,8 @@ export class Voice {
   #dir: string
   #retry: number[]
   #voices: VoiceCharacter[] | null = null
-  /** Being made right now, so asking twice makes it once. */
-  #making = new Map<string, Promise<Buffer>>()
+  /** Being made or waiting for its turn, so asking twice makes it once. */
+  #making = new Map<string, { waiting: number; done: Promise<Buffer> }>()
   /** One at a time: the machine has other things to do as well. */
   #last: Promise<unknown> = Promise.resolve()
   #made = 0
@@ -41,7 +43,7 @@ export class Voice {
   /** Voices that can talk; some only sing. */
   async voices(): Promise<VoiceCharacter[]> {
     if (this.#voices) return this.#voices
-    const all = (await (await this.#call('GET', '/speakers')).json()) as { name: string; styles: { id: number; name: string; type?: string }[] }[]
+    const all = (await this.#json('GET', '/speakers')) as { name: string; styles: { id: number; name: string; type?: string }[] }[]
     const voices = all
       .map((v) => ({ name: v.name, styles: v.styles.filter((s) => (s.type ?? 'talk') === 'talk').map(({ id, name }) => ({ id, name })) }))
       .filter((v) => v.styles.length)
@@ -52,13 +54,13 @@ export class Voice {
     return (await this.voices()).some((v) => v.styles.some((s) => s.id === style))
   }
 
-  /** A WAV of the text, or null when the request makes no sense. */
-  async speak(raw: Partial<VoiceRequest>): Promise<Buffer | null> {
+  /** A WAV of the text, or null when the request makes no sense. What `signal` gives up on isn't made. */
+  async speak(raw: Partial<VoiceRequest>, signal?: AbortSignal): Promise<Buffer | null> {
     const parts = cleanParts(raw.parts)
-    if (!parts) return null
+    const { style } = raw
+    if (!parts || typeof style !== 'number') return null
     const tone = cleanTone(raw)
-    const style = Number(raw.style)
-    const key = createHash('sha256').update(JSON.stringify([1, parts, style, tone.speed, tone.pitch, tone.intonation, tone.pause])).digest('hex')
+    const key = createHash('sha256').update(JSON.stringify([2, parts, style, tone.speed, tone.pitch, tone.intonation, tone.pause])).digest('hex')
     const path = join(this.#dir, `${key}.wav`)
     try {
       const data = await readFile(path)
@@ -68,20 +70,26 @@ export class Voice {
     } catch {
       /* not said yet */
     }
-    if (!(await this.has(raw.style))) return null
+    if (!(await this.has(style))) return null
     let job = this.#making.get(key)
     if (!job) {
-      job = this.#inTurn(async () => {
+      const mine = { waiting: 0, done: this.#inTurn(async () => {
+        if (!mine.waiting) throw new Abandoned('Not needed any more')
         const query = await this.#read(parts, style)
         Object.assign(query, { speedScale: tone.speed, pitchScale: tone.pitch, intonationScale: tone.intonation, pauseLengthScale: tone.pause })
-        const data = Buffer.from(await (await this.#call('POST', `/synthesis?speaker=${style}`, query)).arrayBuffer())
+        const data = await this.#call('POST', `/synthesis?speaker=${style}`, query)
         // Speaking matters more than keeping it, as when the disk is full.
         await this.#keep(path, data).catch((e) => console.error(e))
         return data
-      }).finally(() => this.#making.delete(key))
-      this.#making.set(key, job)
+      }).finally(() => this.#making.delete(key)) }
+      this.#making.set(key, (job = mine))
     }
-    return job
+    const wanted = job
+    if (!signal?.aborted) {
+      wanted.waiting++
+      signal?.addEventListener('abort', () => wanted.waiting--, { once: true })
+    }
+    return wanted.done
   }
 
   #inTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -96,33 +104,54 @@ export class Voice {
    */
   async #read(parts: VoicePart[], style: number): Promise<Query> {
     const ask = async (p: VoicePart[]) =>
-      (await (await this.#call('POST', `/audio_query?speaker=${style}&text=${encodeURIComponent(p.map((x) => x.text).join(''))}`)).json()) as Query
+      (await this.#json('POST', `/audio_query?speaker=${style}&text=${encodeURIComponent(p.map((x) => x.text).join(''))}`)) as Query
     let said = parts
     let query = await ask(said)
+    // Goes from left to right, so everything before a word is right already, and the word's place is known.
+    let at: number | null = 0
+    let from = 0
     for (const [i, part] of parts.entries()) {
-      if (!part.ruby || sound(query.kana).includes(sound(part.ruby))) continue
-      const inKana = said.with(i, { text: part.ruby })
-      const other = await ask(inKana)
-      // は in kana may be taken for the particle, "wa"; then the kanji was the better guess.
-      if (sound(other.kana).includes(sound(part.ruby))) [said, query] = [inKana, other]
+      const want = sound((parts[i - 1]?.ruby ?? parts[i - 1]?.text ?? '') + (part.ruby ?? part.text)).slice(sound(parts[i - 1]?.ruby ?? parts[i - 1]?.text ?? '').length)
+      if (!part.ruby) {
+        // Kanji without furigana, or digits: no telling how long they are.
+        if (/[\p{Script=Han}\p{N}a-z]/iu.test(part.text)) at = null
+        else if (at !== null) at += want.length
+        if (at !== null) from = at
+        continue
+      }
+      const place = (q: Query): number => (at === null ? sound(q.kana).indexOf(want, from) : sound(q.kana).startsWith(want, at) ? at : -1)
+      let found = place(query)
+      if (found < 0) {
+        const inKana = said.with(i, { text: part.ruby })
+        const other = await ask(inKana)
+        // は in kana may be taken for the particle, "wa"; then the kanji was the better guess.
+        found = place(other)
+        if (found >= 0) [said, query] = [inKana, other]
+      }
+      at = found >= 0 ? found + want.length : null
+      if (at !== null) from = at
     }
     return query
   }
 
-  async #call(method: string, path: string, body?: unknown): Promise<Response> {
+  async #json(method: string, path: string): Promise<unknown> {
+    return JSON.parse((await this.#call(method, path)).toString())
+  }
+
+  async #call(method: string, path: string, body?: unknown): Promise<Buffer> {
     for (let attempt = 0; ; attempt++) {
-      let res: Response
       try {
-        res = await fetch(this.#url + path, {
+        const res = await fetch(this.#url + path, {
           method, body: body === undefined ? undefined : JSON.stringify(body), headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS),
         })
+        const data = Buffer.from(await res.arrayBuffer())
+        if (res.ok) return data
+        throw new VoiceError(`VOICEVOX answered ${res.status}: ${data.toString().slice(0, 200)}`)
       } catch (e) {
+        if (e instanceof VoiceError) throw e
         if (attempt >= this.#retry.length || (e as Error).name === 'TimeoutError') throw new VoiceError("The trainer's server can't reach VOICEVOX. Is it running?")
         await new Promise((r) => setTimeout(r, this.#retry[attempt]))
-        continue
       }
-      if (!res.ok) throw new VoiceError(`VOICEVOX answered ${res.status}: ${(await res.text()).slice(0, 200)}`)
-      return res
     }
   }
 

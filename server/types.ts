@@ -195,7 +195,7 @@ export interface StoryEpisode {
   /** Studied and upcoming cards whose words are in it. */
   words: StudyWord[]
   /** Grammar point ids. `missing` was meant to be introduced, but the AI didn't use it. Of the `planned` reviews, `practised` are in the story. */
-  grammar: { introduced: string | null; missing: string | null; practised: string[]; planned: string[] }
+  grammar: { introduced: string | null; missing: string | null; practised: string[]; planned?: string[] }
 }
 
 export interface StoryRequest {
@@ -237,6 +237,9 @@ export interface VoiceSettings extends VoiceTone {
   /** By the name of the person in the story; the others get one by themselves. */
   cast: Record<string, number>
 }
+
+/** Some settings to change; `cast` adds to the others, and null gives everybody their first voice back. */
+export type VoiceChange = Partial<Omit<VoiceSettings, 'cast'>> & { cast?: Record<string, number> | null }
 
 export interface VoiceCharacter {
   name: string

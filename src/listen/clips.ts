@@ -2,6 +2,7 @@ import { skillId } from '../../server/schedule'
 import type { ItemStat } from '../../server/types'
 import type { VocabEntry } from '../data/vocab/types'
 import { findNotes, type AnkiNote } from '../lib/anki'
+import { hasMeaning } from '../lib/quiz/meaning'
 import { shuffle } from '../lib/quiz/shuffle'
 import type { ListenSettings } from '../lib/settings.svelte'
 import { settings } from '../lib/settings.svelte'
@@ -27,7 +28,7 @@ export function clipOf(note: AnkiNote, s: Pick<ListenSettings, 'what' | 'answer'
   const file = noteAudio(note, map)[s.what]
   const { entries } = noteToEntries(note, map, 0, lookup)
   const entry = entries.find((e) => e.kind === s.what)
-  if (!file || !entry || (s.answer === 'meaning' && !entry.meaning)) return null
+  if (!file || !entry || (s.answer === 'meaning' && !(s.what === 'word' ? hasMeaning(entry.meaning) : entry.meaning))) return null
   return { noteId: note.noteId, file, entry, word: entries.find((e) => e.kind === 'word') ?? null }
 }
 

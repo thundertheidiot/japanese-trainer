@@ -262,7 +262,8 @@ const BLANKS: Record<string, (s: Spot) => Blank> = {
     // 本が読みたい and 日本語が話せる are right too, and ドアが開く is what the door does.
     if (/^(できる|出来る|開く)$/.test(verb.base) || couldBeCan(verb.base) || t.slice(to).some((k) => /^(たい|れる|られる|せる|させる|ほしい|欲しい)$/.test(k.base) || /^(好き|大好き|嫌い|上手|下手)$/.test(k.text))) return null
     if (/^(これ|それ|あれ|どれ|何)$/.test(at(t, from - 1).text) && verb.base === 'する') return null
-    return swap(s, 'に', 'が', 'へ')
+    // 紙が切れます is right in its own way, and many verbs in -eru have such a double.
+    return /[えけせてねべめれげ]る$/.test(verb.base) ? swap(s, 'に', 'で', 'へ') : swap(s, 'に', 'が', 'へ')
   },
   yori: (s) => (/\b(than|prefer|to)\b/.test(s.low) ? swap(s, 'から', 'まで', 'を') : null),
   kudasai: (s) => {

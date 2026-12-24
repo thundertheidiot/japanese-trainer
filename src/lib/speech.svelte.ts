@@ -30,10 +30,22 @@ let audio: HTMLAudioElement | null = null
 /** Goes up with everything said, so a clip that arrives late doesn't talk over the next. */
 let turn = 0
 let settle: ((finished: boolean) => void) | null = null
+let waiting: AbortController | null = null
+
+/** Clips take a moment to arrive, by when a phone has forgotten the tap that asked for them. So the first tap anywhere plays nothing, which counts. */
+function unlock() {
+  if (!server.voice || audio) return
+  const silence = Uint8Array.from('RIFF\x26\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x02\0\0\0\0\0', (c) => c.charCodeAt(0))
+  audio = new Audio(URL.createObjectURL(new Blob([silence], { type: 'audio/wav' })))
+  audio.play().catch(() => {})
+}
+if (typeof window !== 'undefined') for (const type of ['pointerup', 'keydown']) window.addEventListener(type, unlock, { capture: true })
 
 /** Stops whatever is being said. */
 export function hush(): void {
   turn++
+  waiting?.abort()
+  waiting = null
   audio?.pause()
   if (inBrowser) speechSynthesis.cancel()
   settle?.(false)
@@ -50,8 +62,9 @@ export async function speak(what: string | Segment[], { force = false, ...manner
   if (!force && !settings.speak) return false
   hush()
   const mine = turn
+  waiting = new AbortController()
   const parts: VoicePart[] = typeof what === 'string' ? [{ text: what }] : what.map(({ text, ruby }) => (ruby ? { text, ruby } : { text }))
-  const url = await clip(parts, manner).catch(() => null)
+  const url = await clip(parts, manner, waiting.signal).catch(() => null)
   if (mine !== turn) return false
   return new Promise((resolve) => {
     settle = resolve
@@ -60,13 +73,13 @@ export async function speak(what: string | Segment[], { force = false, ...manner
       settle = null
       resolve(finished)
     }
-    if (!url) return sayInBrowser(parts, !!manner.slow, end)
+    const instead = () => mine === turn && sayInBrowser(parts, !!manner.slow, end)
+    if (!url) return void instead()
     audio ??= new Audio()
     audio.onended = () => end(true)
-    audio.onerror = () => end(false)
     audio.src = url
-    // Browsers may block sound that no tap asked for.
-    audio.play().catch(() => end(false))
+    // Blocked or broken: the browser's own voice may still do.
+    audio.play().catch((e: Error) => e.name !== 'AbortError' && instead())
   })
 }
 
