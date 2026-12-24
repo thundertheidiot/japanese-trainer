@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CheckResult, Direction, PracticeSentence, StudyWord } from '../../server/types'
+  import { skillId } from '../../server/schedule'
   import Prompt from '../components/Prompt.svelte'
   import { recordAnswer } from '../lib/history.svelte'
   import { shuffle } from '../lib/quiz/shuffle'
@@ -74,7 +75,7 @@
       const r = await checkAnswer({ sentence, words, direction: s.direction, answer: answer.trim(), grammar: topic.trim() || undefined })
       if (settings.trackProgress) {
         for (const w of words)
-          recordAnswer({ id: w.id, prompt: w.text, reading: w.reading, meaning: w.meaning }, !r.missedIds.includes(w.id), { mode: 'sentences' })
+          recordAnswer({ id: skillId(w.id, 'meaning'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !r.missedIds.includes(w.id), { mode: 'sentences' })
         void syncHistory()
       }
       if (mine !== round) return

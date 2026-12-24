@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { answerLabel, isCorrect } from '../lib/quiz/answer'
+  import type { Skill } from '../../server/schedule'
+  import { answerLabel } from '../lib/quiz/answer'
   import AnswerDiff from './AnswerDiff.svelte'
   import Prompt from './Prompt.svelte'
   import type { QuizResult } from '../lib/quiz/types'
@@ -7,7 +8,7 @@
   let {
     result,
     showMissed = true,
-    choiceAnswers = false,
+    skill = 'reading',
     onretry,
     onagain,
     onback,
@@ -15,8 +16,8 @@
     result: QuizResult
     /** Hide the missed list when the mode already shows its own review. */
     showMissed?: boolean
-    /** Attempts are picked options (e.g. meanings), shown as-is rather than diffed as rōmaji. */
-    choiceAnswers?: boolean
+    /** Meanings given are shown as they are, not compared letter by letter like rōmaji. */
+    skill?: Skill
     onretry: () => void
     onagain: () => void
     onback: () => void
@@ -43,21 +44,24 @@
 
 <section class="results">
   <div class="summary">
-    <div class="pct">{pct}%</div>
-    <div class="muted">{firstTry} of {total} right on the first try</div>
+    {#if total}
+      <div class="pct">{pct}%</div>
+      <div class="muted">{firstTry} of {total} right on the first try</div>
+    {:else}
+      <div class="muted">Nothing to count this time.</div>
+    {/if}
   </div>
 
   {#if showMissed && missed.length}
     <h3>Missed</h3>
     <div class="missed">
       {#each missed as r (r.item.id)}
-        {@const wrong = r.attempts.filter((a) => a && (choiceAnswers ? a !== r.item.meaning : !isCorrect(r.item, a)))}
         <div class="m" data-script={r.item.script}>
           <div class="k"><Prompt item={r.item} /></div>
           <div class="r">{answerLabel(r.item)}</div>
           {#if r.item.meaning}<div class="r">{r.item.meaning}</div>{/if}
-          {#if wrong.length && choiceAnswers}<div class="you picked">not “{wrong[0]}”</div>
-          {:else if wrong.length}<div class="you"><AnswerDiff item={r.item} typed={wrong[0]} compact /></div>{/if}
+          {#if r.wrong.length && skill === 'meaning'}<div class="you picked">not “{r.wrong[0]}”</div>
+          {:else if r.wrong.length}<div class="you"><AnswerDiff item={r.item} typed={r.wrong[0]} compact /></div>{/if}
         </div>
       {/each}
     </div>
