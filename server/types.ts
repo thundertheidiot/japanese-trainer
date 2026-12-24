@@ -57,9 +57,13 @@ export interface SyncRequest {
   known?: Record<string, number>
   events: StudyEvent[]
   rounds?: StudyRound[]
+  /** `cursor` of the last reply, to get only what changed since. Without it, or when the server no longer knows it, everything comes. */
+  since?: string
 }
 export interface SyncResponse {
+  /** Changed since `since`, and every item the request was about. */
   rows: Record<string, HistoryRow>
+  cursor: string
 }
 
 export interface ServerConfig {

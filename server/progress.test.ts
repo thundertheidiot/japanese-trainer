@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { AnkiCallError, type AnkiCall } from './anki.ts'
 import { AnkiLog, levelOf, progress, streakOf, xpFor } from './progress.ts'
@@ -98,6 +101,36 @@ it('counts Anki reviews from its log: a card once a day, when it is finally righ
   // Anki being away changes nothing.
   await new AnkiLog(s, async () => { throw new AnkiCallError('gone') }).update(NOW)
   expect(progress(s, true, NOW).xp).toBe(7)
+})
+
+it('comes to the same whether it counts bit by bit or all at once, also when things arrive late', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'trainer-')), 'trainer.db')
+  const s = new Store(path)
+  const seen: number[] = []
+  const check = () => {
+    const now = progress(s, true, NOW)
+    // Another store on the same file has counted nothing yet.
+    expect(progress(new Store(path), true, NOW)).toEqual(now)
+    seen.push(now.xp)
+  }
+  const send = (events: StudyEvent[], rounds: object[] = []) => s.sync({ resets: {}, rows: {}, events, rounds: rounds as never })
+  const round = (uid: string, mode: string, at: number) => ({ uid, mode, at, source: 'x', items: 8, correct: 8, seconds: 1 })
+  send([answer('anki:1', NOW - 5 * DAY), answer('anki:2', NOW - 5 * DAY, { correct: false })], [round('a', 'story', NOW - 5 * DAY)])
+  check()
+  check()
+  send([answer('anki:1', NOW - 2 * DAY), answer('anki:3', NOW - 2 * DAY)], [round('b', 'single', NOW), round('c', 'duel', NOW)])
+  s.addPractice({ sentence: { ja: '', en: '', wordIds: [] }, words: [], direction: 'ja-en', answer: '' }, { verdict: 'correct', feedback: '', missedIds: [] }, NOW)
+  s.addAnkiLog([{ id: NOW - DAY, card: 1, ease: 1 }, { id: NOW, card: 1, ease: 3 }])
+  check()
+  // From a phone that was offline: before what's counted already.
+  send([answer('anki:1', NOW - 4 * DAY), answer('anki:2', NOW - 3 * DAY)])
+  check()
+  s.addAnkiLog([{ id: NOW - DAY + 1, card: 1, ease: 3 }])
+  check()
+  s.addAnkiLog([{ id: NOW - 3 * DAY, card: 2, ease: 3 }, { id: NOW + 1, card: 2, ease: 3 }])
+  check()
+  expect(seen[1]).toBe(seen[0])
+  expect(new Set(seen).size).toBe(seen.length - 1)
 })
 
 it('grows a plant by all three skills, and shows which are due', () => {

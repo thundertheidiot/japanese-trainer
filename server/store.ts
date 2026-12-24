@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { backup, DatabaseSync } from 'node:sqlite'
 import { afterAnswer } from './schedule.ts'
 import type { CheckRequest, CheckResult, HistoryRow, ItemStat, StoryEpisode, StoryState, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
 
@@ -9,6 +10,13 @@ const DAY = 24 * 60 * 60 * 1000
 /** Everything the trainer and the AI know about the learner, in one SQLite file. */
 export class Store {
   #db: DatabaseSync
+  /**
+   * When each history row last changed, counted since the server started. Kept in memory only: after a restart, which may
+   * come with a restored backup, every device gets everything once.
+   */
+  #changed = new Map<string, number>()
+  #changes = 0
+  #started = randomUUID()
 
   constructor(path: string) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
@@ -57,7 +65,7 @@ export class Store {
   }
 
   /**
-   * Merge a device's changes and return the full history. Answers are applied to the server's own
+   * Merge a device's changes and return the history, or just what's new to that device. Answers are applied to the server's own
    * schedule, so a device that hadn't caught up yet doesn't replace months of progress with one answer.
    */
   sync(req: SyncRequest): SyncResponse {
@@ -72,7 +80,10 @@ export class Store {
       const r = get.get(id)
       return r ? { last: r.last as number, stat: r.stat ? (JSON.parse(r.stat as string) as ItemStat) : null, resetAt: r.reset_at as number } : null
     }
-    const save = (id: string, stat: ItemStat | null, resetAt: number) => set.run(id, stat?.last ?? resetAt, stat && JSON.stringify(stat), resetAt)
+    const save = (id: string, stat: ItemStat | null, resetAt: number) => {
+      set.run(id, stat?.last ?? resetAt, stat && JSON.stringify(stat), resetAt)
+      this.#changed.set(id, ++this.#changes)
+    }
 
     // Older versions of the app sent a reset as a row without progress.
     const resets = { ...req.resets }
@@ -119,9 +130,25 @@ export class Store {
       throw e
     }
     const rows: Record<string, HistoryRow> = {}
+    const cursor = `${this.#started}:${this.#changes}`
+    const [started, seen] = String(req.since ?? '').split(':')
+    if (started === this.#started && Number(seen) >= 0) {
+      const ids = new Set([...Object.keys(resets), ...Object.keys(req.known ?? {}), ...Object.keys(req.rows), ...req.events.map((e) => e.itemId)])
+      for (const [id, change] of this.#changed) if (change > Number(seen)) ids.add(id)
+      for (const id of ids) {
+        const mine = load(id)
+        if (mine) rows[id] = { last: mine.last, stat: mine.stat }
+      }
+      return { rows, cursor }
+    }
     for (const r of this.#db.prepare('SELECT id, last, stat FROM history').all())
       rows[r.id as string] = { last: r.last as number, stat: r.stat ? (JSON.parse(r.stat as string) as ItemStat) : null }
-    return { rows }
+    return { rows, cursor }
+  }
+
+  /** A complete copy in a new file, also while the database is in use. */
+  async copyTo(path: string): Promise<void> {
+    await backup(this.#db, path)
   }
 
   addPractice(req: CheckRequest, result: CheckResult, now = Date.now()): void {

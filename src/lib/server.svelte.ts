@@ -2,8 +2,8 @@ import type {
   AiModels, AiTask, PracticeConversation, CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
-import { history, updateHistory } from './history.svelte'
-import { outbox, updateOutbox } from './outbox.svelte'
+import { history, refreshHistory, updateHistory } from './history.svelte'
+import { outbox, refreshOutbox, updateOutbox } from './outbox.svelte'
 import { settings } from './settings.svelte'
 
 /** The trainer's own server (server/). The app also works without it, minus syncing and AI. */
@@ -31,22 +31,39 @@ export class ServerError extends Error {
   }
 }
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response
+  let text: string
   try {
-    res = await fetch(path, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) })
+    res = await fetch(path, body === undefined ? { signal } : { method: 'POST', body: JSON.stringify(body), signal })
+    // The connection can still break off here.
+    text = await res.text()
   } catch {
     throw new Error("Can't reach the trainer's server.")
   }
-  const data = await res.json().catch(() => null)
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {
+    /* below */
+  }
   if (res.status === 401) server.loginNeeded = true
   if (!res.ok || !data) throw new ServerError(res.status, data?.error ?? `The trainer's server answered ${res.status}.`)
   return data as T
 }
 
-/** Resolves once we know whether there is a server. A static host answers this path with a 404 or a page. */
-export const serverReady: Promise<void> = call<ServerConfig>('/api/config').then(
+/** Longest the page waits for the server before it opens without. */
+const PATIENCE = 6000
+/** The same for a sync, which may have a lot to send over a slow connection. */
+const SYNC_PATIENCE = 60_000
+const RETRY = 30_000
+/** Whether there may be a server that can't be reached now. A static host answers with a 404 or a page. */
+let unreachable = false
+let retry: ReturnType<typeof setTimeout> | undefined
+
+const connect = (): Promise<void> => call<ServerConfig>('/api/config', undefined, AbortSignal.timeout(PATIENCE)).then(
   (c) => {
+    unreachable = false
     if (c.app !== 'japanese-trainer') return
     server.online = true
     server.ai = c.ai
@@ -57,8 +74,30 @@ export const serverReady: Promise<void> = call<ServerConfig>('/api/config').then
     server.user = c.login?.user ?? null
     server.loginNeeded = server.hasLogin && !server.user
   },
-  () => {},
+  (e) => {
+    unreachable = mayPass(e)
+    if (unreachable) retryLater()
+  },
 )
+
+/** Whether it may work later: no connection, or a proxy without the server behind it. */
+const mayPass = (e: unknown) => !(e instanceof ServerError) || e.status >= 500
+
+function retryLater(): void {
+  clearTimeout(retry)
+  retry = setTimeout(reconnect, RETRY)
+}
+
+/** Resolves once we know whether there is a server. */
+export const serverReady: Promise<void> = connect()
+
+/** The app also opens without a connection. Once there is one, what was answered meanwhile is sent. */
+async function reconnect(): Promise<void> {
+  clearTimeout(retry)
+  if (unreachable) await connect()
+  if (server.online) void syncHistory()
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => void reconnect())
 
 /** Where to reach AnkiConnect: through the server when there is one, else straight from this browser. */
 export async function ankiUrl(): Promise<string> {
@@ -97,43 +136,67 @@ export function syncHistory(): Promise<void> {
   return running
 }
 
+/** Whether this page got everything once. After that, only what's new is asked for. */
+let whole = false
+/** Tabs seldom get in each other's way more than once. */
+const TRIES = 5
+
 async function exchange(): Promise<void> {
   await serverReady
   if (!server.online || server.loginNeeded) return
+  try {
+    for (let i = 0; i < TRIES; i++) if (await exchangeOnce()) return void (server.syncError = '')
+    retryLater()
+  } catch (e) {
+    server.syncError = e instanceof Error ? e.message : String(e)
+    if (mayPass(e)) retryLater()
+  }
+}
+
+/** False when another tab took over a reply meanwhile. This one may be older, and bring back what was reset since, so it's dropped. */
+async function exchangeOnce(): Promise<boolean> {
+  // In this order: answers are stored in the history first, so it has everything the outbox speaks of.
+  refreshOutbox()
+  refreshHistory()
   if (!outbox.seeded)
     updateOutbox(() => {
       for (const [id, s] of Object.entries(history)) if (!(id in outbox.known)) outbox.dirty[id] ??= s.last
       outbox.seeded = true
     })
+  const { synced } = outbox
   const dirty = { ...$state.snapshot(outbox.dirty) }
   const resets = { ...$state.snapshot(outbox.resets) }
   const known = { ...$state.snapshot(outbox.known) }
   const events = $state.snapshot(outbox.events)
   const rounds = $state.snapshot(outbox.rounds)
   const rows: SyncRequest['rows'] = {}
-  for (const [id, last] of Object.entries(dirty)) rows[id] = { last, stat: $state.snapshot(history[id]) ?? null }
-  try {
-    const res = await call<SyncResponse>('/api/sync', { resets, rows, known, events, rounds } satisfies SyncRequest)
-    updateOutbox(() => {
-      // Keep whatever was answered while the request was under way.
-      for (const [id, at] of Object.entries(dirty)) if (outbox.dirty[id] === at) delete outbox.dirty[id]
-      for (const [id, at] of Object.entries(resets)) if (outbox.resets[id] === at) delete outbox.resets[id]
-      for (const [id, at] of Object.entries(known)) if (outbox.known[id] === at) delete outbox.known[id]
-      const sent = new Set([...events, ...rounds].map((e) => e.uid))
-      outbox.events = outbox.events.filter((e) => !sent.has(e.uid))
-      outbox.rounds = outbox.rounds.filter((r) => !sent.has(r.uid))
-    })
-    updateHistory(() => {
-      const pending = { ...outbox.dirty, ...outbox.resets, ...outbox.known }
-      // The server may have had real answers for these, even if older ones.
-      for (const id of Object.keys(known)) if (!(id in pending) && res.rows[id]) delete history[id]
-      mergeRows(history, res.rows, pending)
-    })
-    server.syncError = ''
-    if (events.length || rounds.length) for (const f of onSynced) f()
-  } catch (e) {
-    server.syncError = e instanceof Error ? e.message : String(e)
-  }
+  // Only progress that goes with the outbox. Without any, the server would take it for a reset. And if it's newer, another tab is
+  // just queueing an answer that is in there already, and would count twice. The answers sent along are enough then.
+  for (const [id, last] of Object.entries(dirty)) if (history[id]?.last === last) rows[id] = { last, stat: $state.snapshot(history[id]) }
+  const since = whole && synced ? synced : undefined
+  const res = await call<SyncResponse>('/api/sync', { resets, rows, known, events, rounds, since } satisfies SyncRequest, AbortSignal.timeout(SYNC_PATIENCE))
+  refreshOutbox()
+  // What was sent stays in the outbox then, and is sent again: it counts once, and its rows come along.
+  if (outbox.synced !== synced) return false
+  updateOutbox(() => {
+    outbox.synced = res.cursor
+    // Keep whatever was answered while the request was under way.
+    for (const [id, at] of Object.entries(dirty)) if (outbox.dirty[id] === at) delete outbox.dirty[id]
+    for (const [id, at] of Object.entries(resets)) if (outbox.resets[id] === at) delete outbox.resets[id]
+    for (const [id, at] of Object.entries(known)) if (outbox.known[id] === at) delete outbox.known[id]
+    const sent = new Set([...events, ...rounds].map((e) => e.uid))
+    outbox.events = outbox.events.filter((e) => !sent.has(e.uid))
+    outbox.rounds = outbox.rounds.filter((r) => !sent.has(r.uid))
+  })
+  updateHistory(() => {
+    const pending = { ...outbox.dirty, ...outbox.resets, ...outbox.known }
+    // The server may have had real answers for these, even if older ones.
+    for (const id of Object.keys(known)) if (!(id in pending) && res.rows[id]) delete history[id]
+    mergeRows(history, res.rows, pending)
+  })
+  whole = true
+  if (events.length || rounds.length) for (const f of onSynced) f()
+  return true
 }
 
 export const generateSentences = (req: GenerateRequest) =>

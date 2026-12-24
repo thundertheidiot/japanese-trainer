@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterAnswer } from '../../server/schedule'
+import type { HistoryRow, SyncRequest, SyncResponse } from '../../server/types'
+
+const stat = (last: number, box = 1) => ({ box, due: last, seen: 1, misses: 0, last })
+
+/** The server's own store. By a name TypeScript doesn't follow, as the app is checked without Node's types. */
+const STORE = '../../server/store.ts'
+let store: { sync(req: SyncRequest): SyncResponse }
+let asked: SyncRequest[]
+/** Answers a request instead of the server, or holds it up. */
+let instead: ((path: string) => Promise<Response> | Response | null) | null
+/** How often something was written to localStorage. */
+let writes: number
+
+const nothing: SyncRequest = { resets: {}, rows: {}, events: [] }
+const put = (id: string, row: HistoryRow) => store.sync({ ...nothing, rows: { [id]: row } })
+const onServer = () => store.sync(nothing).rows
+function sync(req: SyncRequest): SyncResponse {
+  asked.push(req)
+  return store.sync(req)
+}
+
+/** The app's modules once more, as another tab has them. They share what is stored. */
+async function openTab() {
+  vi.resetModules()
+  const [server, history, outbox] = await Promise.all([import('./server.svelte'), import('./history.svelte'), import('./outbox.svelte')])
+  await server.serverReady
+  return { ...server, ...history, ...outbox }
+}
+
+beforeEach(async () => {
+  store = new (await import(/* @vite-ignore */ STORE)).Store(':memory:')
+  writes = 0
+  asked = []
+  instead = null
+  const stored = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void (stored.set(k, v), writes++) })
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    const reply = path === '/api/sync' ? sync(JSON.parse(init.body as string)) : { app: 'japanese-trainer' }
+    return (await instead?.(path)) ?? Response.json(reply)
+  })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+it('gets everything once, then only what is new', async () => {
+  put('a', { last: 1, stat: stat(1) })
+  const tab = await openTab()
+  await tab.syncHistory()
+  put('b', { last: 2, stat: stat(2) })
+  await tab.syncHistory()
+  expect(asked.map((r) => r.since)).toEqual([undefined, expect.stringMatching(/:1$/)])
+  expect(Object.keys(tab.history)).toEqual(['a', 'b'])
+})
+
+it('does not let a slow reply in one tab bring back what another has reset since', async () => {
+  put('x', { last: 1, stat: stat(1) })
+  const a = await openTab()
+  await a.syncHistory()
+  const b = await openTab()
+  let arrive = () => {}
+  instead = () => {
+    instead = null
+    return new Promise((r) => (arrive = () => r(null as never)))
+  }
+  const slow = b.syncHistory()
+  await vi.waitFor(() => expect(asked).toHaveLength(2))
+  // Answered in the slow tab after its request went out, so it isn't lost either.
+  b.recordAnswer({ id: 'y', prompt: 'y' }, true, { now: 5, mode: 'single' })
+  a.resetHistory(['x'])
+  await a.syncHistory()
+  arrive()
+  await slow
+  // Not even until the next sync.
+  a.updateHistory(() => {})
+  expect(Object.keys(a.history)).toEqual(['y'])
+  await a.syncHistory()
+  await b.syncHistory()
+  for (const tab of [a, b]) {
+    tab.updateHistory(() => {})
+    tab.updateOutbox(() => {})
+    expect(Object.keys(tab.history)).toEqual(['y'])
+    expect(tab.outbox).toMatchObject({ events: [], dirty: {}, resets: {} })
+  }
+  expect(onServer()).toMatchObject({ x: { stat: null }, y: { stat: { seen: 1 } } })
+})
+
+it('sends an answer another tab just gave with its progress, not as a reset', async () => {
+  const a = await openTab()
+  await a.syncHistory()
+  const b = await openTab()
+  b.recordAnswer({ id: 'y', prompt: 'y' }, true, { now: 5, mode: 'single' })
+  // Nothing has told this tab yet.
+  await a.syncHistory()
+  expect(asked.at(-1)!.rows.y.stat).not.toBeNull()
+  expect(onServer().y.stat).toMatchObject({ seen: 1, box: 1 })
+  await b.syncHistory()
+  expect(b.history.y.seen).toBe(1)
+})
+
+it('counts an answer once when another tab has stored its progress, but not queued it yet', async () => {
+  const a = await openTab()
+  await a.syncHistory()
+  const b = await openTab()
+  a.recordAnswer({ id: 'y', prompt: 'y' }, true, { now: 5, mode: 'single' })
+  // What recordAnswer does, with a sync of the other tab in the middle.
+  b.updateHistory(() => (b.history.y = afterAnswer(b.history.y, false, 6)))
+  await a.syncHistory()
+  b.queueEvent({ at: 6, itemId: 'y', prompt: 'y', mode: 'single', correct: false, wrong: [] })
+  await b.syncHistory()
+  await a.syncHistory()
+  expect(onServer().y.stat).toMatchObject({ seen: 2, misses: 1, last: 6 })
+  for (const tab of [a, b]) {
+    tab.refreshHistory()
+    expect(tab.history.y).toMatchObject({ seen: 2, misses: 1, last: 6 })
+  }
+})
+
+it('writes nothing to storage before it has a reply, as that could cross an answer in another tab', async () => {
+  const tab = await openTab()
+  await tab.syncHistory()
+  instead = () => Promise.reject(new TypeError('offline'))
+  const before = writes
+  await tab.syncHistory()
+  expect(writes).toBe(before)
+})
+
+it.each([
+  ['the connection breaks', () => Promise.reject(new TypeError('offline'))],
+  ['the server is down behind its proxy', () => new Response('bad gateway', { status: 502 })],
+])('sends answers later by itself when %s', async (_, fail) => {
+  const tab = await openTab()
+  vi.useFakeTimers()
+  tab.recordAnswer({ id: 'a', prompt: 'a' }, true, { now: 5, mode: 'single' })
+  instead = fail
+  await tab.syncHistory()
+  expect(tab.server.syncError).not.toBe('')
+  expect(tab.outbox.events).toHaveLength(1)
+  instead = null
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(tab.outbox.events).toHaveLength(0)
+  expect(tab.server.syncError).toBe('')
+  const n = asked.length
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(asked).toHaveLength(n)
+})
+
+it('does not keep asking when the server refuses', async () => {
+  const tab = await openTab()
+  vi.useFakeTimers()
+  instead = () => Response.json({ error: 'Log in first' }, { status: 401 })
+  await tab.syncHistory()
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(asked).toHaveLength(1)
+})
+
+it.each([
+  ['cut off', () => new Response(new ReadableStream({ start: (c) => c.error(new Error('cut off')) })), true],
+  ['a page from a static host', () => new Response('<p>hi'), false],
+])('tries again when the first reply was %s: %#', async (_, reply, retries) => {
+  vi.useFakeTimers()
+  instead = reply
+  const tab = await openTab()
+  expect(tab.server.online).toBe(false)
+  instead = null
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(tab.server.online).toBe(retries)
+})

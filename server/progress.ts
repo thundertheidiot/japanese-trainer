@@ -68,8 +68,47 @@ interface Totals {
   cards: number
 }
 
+/** What has been counted so far, and up to where. Everything is only ever added to the tables it comes from. */
+interface Counted extends Totals {
+  /** By item, going by the answers alone: forgetting progress to earn it again doesn't pay. */
+  stats: Map<string, { stat: ItemStat | null; rightOn: string; wrongOn: string; known: boolean }>
+  /** The day each card was last seen, and whether it was right then. */
+  seen: Map<number, string>
+  event: number
+  lastAnswer: number
+  practice: number
+  round: number
+  card: number
+  /** How many reviews were counted. */
+  reviews: number
+}
+const nothing = (): Counted => ({
+  days: new Map(), known: 0, listened: 0, grammar: 0, duels: 0, stories: 0, cards: 0,
+  stats: new Map(), seen: new Map(), event: 0, lastAnswer: -Infinity, practice: 0, round: 0, card: 0, reviews: 0,
+})
+
+/** Years of answers take a while to go through, and this is asked for after every drill. */
+const counted = new WeakMap<Store, Counted>()
+
 function tallies(store: Store): Totals {
-  const days = new Map<string, Tally>()
+  const before = counted.get(store)
+  // Not kept if it fails halfway.
+  counted.delete(store)
+  const now = (before && countNew(store, before)) ?? countNew(store, nothing())!
+  counted.set(store, now)
+  return now
+}
+
+/** Adds what was stored since. Null, with nothing changed, when some of it belongs before what was counted already. */
+function countNew(store: Store, c: Counted): Counted | null {
+  // The index on `at` helps with all of them, but would be gone through from start to end to find the few new ones.
+  const answers = store.all(`SELECT rowid AS row, at, item_id, mode, correct FROM events ${c.event ? 'NOT INDEXED' : ''} WHERE rowid > ? ORDER BY at, rowid`, c.event)
+  if (answers.length && (answers[0].at as number) < c.lastAnswer) return null
+  // Reviews are numbered by their time, so a late one from another device has a lower number.
+  const reviews = store.all('SELECT id, card, ease FROM anki_log WHERE id > ? ORDER BY id', c.card)
+  if (c.reviews + reviews.length !== store.all('SELECT COUNT(*) AS n FROM anki_log')[0].n) return null
+
+  const { days, stats, seen } = c
   // Answers come in order, so nearly all are on the same day as the one before.
   let same = { from: 0, to: 0, day: '' }
   const dayOf = (at: number) => {
@@ -85,11 +124,10 @@ function tallies(store: Store): Totals {
     if (!t) days.set(day, (t = { xp: 0, right: {}, steps: 0, cards: 0, sentences: 0, story: false, cleanDuel: false }))
     return [t, day]
   }
-  const totals: Totals = { days, known: 0, listened: 0, grammar: 0, duels: 0, stories: 0, cards: 0 }
 
-  // Goes by the answers alone: forgetting progress to earn it again doesn't pay.
-  const stats = new Map<string, { stat: ItemStat | null; rightOn: string; wrongOn: string; known: boolean }>()
-  for (const e of store.all('SELECT at, item_id, mode, correct FROM events ORDER BY at')) {
+  for (const e of answers) {
+    c.event = Math.max(c.event, e.row as number)
+    c.lastAnswer = e.at as number
     const [t, day] = on(e.at)
     const id = e.item_id as string
     const mode = e.mode as string
@@ -106,7 +144,7 @@ function tallies(store: Store): Totals {
       s.rightOn = day
       t.xp += RIGHT[mode] ?? 1
       t.right[mode] = (t.right[mode] ?? 0) + 1
-      if (mode === 'listen' || mode === 'dictation') totals.listened++
+      if (mode === 'listen' || mode === 'dictation') c.listened++
     }
     if (s.stat.box > before) {
       t.steps++
@@ -114,42 +152,46 @@ function tallies(store: Store): Totals {
       if (s.stat.box >= KNOWN_BOX && !s.known) {
         s.known = true
         t.xp += KNOWN
-        totals.known++
-        if (id.startsWith('grammar:')) totals.grammar++
+        c.known++
+        if (id.startsWith('grammar:')) c.grammar++
       }
     }
   }
-  for (const p of store.all('SELECT at, verdict FROM practice')) {
+  for (const p of store.all('SELECT id, at, verdict FROM practice WHERE id > ? ORDER BY id', c.practice)) {
+    c.practice = p.id as number
     const [t] = on(p.at)
     t.sentences++
     t.xp += SENTENCE[p.verdict as string] ?? 0
   }
-  for (const r of store.all("SELECT at, mode, items, correct FROM rounds WHERE mode IN ('story', 'duel')")) {
+  for (const r of store.all('SELECT rowid AS row, at, mode, items, correct FROM rounds WHERE rowid > ? ORDER BY rowid', c.round)) {
+    c.round = r.row as number
+    if (r.mode !== 'duel' && r.mode !== 'story') continue
     const [t] = on(r.at)
     if (r.mode === 'duel') {
-      totals.duels++
+      c.duels++
       if (r.items === r.correct) t.cleanDuel = true
     } else if (!t.story) {
       t.story = true
-      totals.stories++
+      c.stories++
       t.xp += STORY
     }
   }
-  const seen = new Map<number, string>()
-  for (const c of store.all('SELECT id, card, ease FROM anki_log ORDER BY id')) {
-    const [t, day] = on(c.id)
-    const card = c.card as number
+  for (const r of reviews) {
+    c.card = r.id as number
+    c.reviews++
+    const [t, day] = on(r.id)
+    const card = r.card as number
     // A card comes back until it's right; it counts when it is, or once for trying.
     if (seen.get(card) === `${day} right`) continue
-    const right = (c.ease as number) > 1
+    const right = (r.ease as number) > 1
     if (right) {
       t.cards++
-      totals.cards++
+      c.cards++
       t.xp += CARD
     } else if (seen.get(card) !== day) t.xp += TRIED
     seen.set(card, right ? `${day} right` : day)
   }
-  return totals
+  return c
 }
 
 /** Days in a row. Every 7th earns a charm (お守り), which is used up on a missed day instead of the streak. */
@@ -250,15 +292,15 @@ export function progress(store: Store, ai: boolean, now = Date.now()): ProgressS
     if (done.length === tasks.length) store.addAward('quests', day)
   }
   let quests = 0
+  const bonus = new Map<string, number>()
   for (const { id, day } of store.awards()) {
     if (id !== 'quests' && !id.startsWith('quest:')) continue
     if (id !== 'quests') quests++
-    const t = totals.days.get(day)
-    if (t) t.xp += id === 'quests' ? ALL_QUESTS : QUEST
+    if (totals.days.has(day)) bonus.set(day, (bonus.get(day) ?? 0) + (id === 'quests' ? ALL_QUESTS : QUEST))
   }
 
-  const xpOn = (day: string) => totals.days.get(day)?.xp ?? 0
-  const xp = [...totals.days.values()].reduce((n, t) => n + t.xp, 0)
+  const xpOn = (day: string) => (totals.days.get(day)?.xp ?? 0) + (bonus.get(day) ?? 0)
+  const xp = [...totals.days.keys()].reduce((n, day) => n + xpOn(day), 0)
   const level = levelOf(xp)
   const first = [...totals.days.keys()].reduce((a, b) => (a < b ? a : b), today)
   const { best, ...streak } = streakOf((day) => xpOn(day) >= DAY_COUNTS, first, today)

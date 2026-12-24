@@ -23,6 +23,8 @@ const store = sharedState<Record<string, ItemStat>>('japanese:history:v1', {})
 export const history = store.state
 /** Change the history only in here. */
 export const updateHistory = store.update
+/** Takes over what other tabs just stored. */
+export const refreshHistory = store.refresh
 
 /** Fold one finished run into the history of the skill it tested. */
 export function recordRun(result: QuizResult, now = Date.now(), mode = 'single', skill: Skill = 'reading'): void {
