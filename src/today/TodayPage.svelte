@@ -2,7 +2,7 @@
   import { persisted } from '../lib/persisted.svelte'
   import { studyDay } from './today'
 
-  export type Step = 'drill' | 'sentences' | 'grammar'
+  export type Step = 'drill' | 'sentences' | 'grammar' | 'listen' | 'story'
   const progress = persisted<{ day: string; done: Step[] }>('japanese:today:v1', { day: '', done: [] })
 
   export function markDone(step: Step) {
@@ -19,7 +19,9 @@
   import { ankiUrl, logout, review, server, syncHistory } from '../lib/server.svelte'
   import { buildDrill, grammarOfTheDay, type Drill, type GrammarPoint } from './today'
 
-  let { onreview, ondrill, onsentences }: { onreview: () => void; ondrill: (items: QuizItem[]) => void; onsentences: (grammar?: string) => void } = $props()
+  let { onreview, ondrill, onsentences, onopen }: {
+    onreview: () => void; ondrill: (items: QuizItem[]) => void; onsentences: (grammar?: string) => void; onopen: (tab: 'listen' | 'story') => void
+  } = $props()
 
   let day = $state(studyDay())
   let loading = $state(true)
@@ -136,6 +138,22 @@
       <p>{server.ai ? 'Translate a few new sentences made from your recent words.' : 'Needs an AI model set up on the server.'}</p>
     </div>
     <button class="btn small" disabled={!server.ai} onclick={() => onsentences()}>Practise</button>
+  </li>
+
+  <li class:done={isDone('listen')}>
+    <div class="text">
+      <h2>Listening</h2>
+      <p>Hear your words and their sentences without the text.</p>
+    </div>
+    <button class="btn small" onclick={() => onopen('listen')}>Listen</button>
+  </li>
+
+  <li class:done={isDone('story')}>
+    <div class="text">
+      <h2>Story</h2>
+      <p>{server.ai ? "Today's episode, written with the words you know." : 'Needs an AI model set up on the server.'}</p>
+    </div>
+    <button class="btn small" disabled={!server.ai} onclick={() => onopen('story')}>Read</button>
   </li>
 
   {#if grammar}

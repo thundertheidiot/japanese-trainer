@@ -37,10 +37,10 @@ export function recordRun(result: QuizResult, now = Date.now(), mode = 'single',
 export function recordAnswer(
   item: Pick<QuizItem, 'id' | 'prompt' | 'reading' | 'meaning'>,
   correct: boolean,
-  { now = Date.now(), mode, wrong = [] }: { now?: number; mode: string; wrong?: string[] },
+  { now = Date.now(), mode, wrong = [], against }: { now?: number; mode: string; wrong?: string[]; against?: string },
 ): void {
   updateHistory(() => (history[item.id] = afterAnswer(history[item.id], correct, now)))
-  queueEvent({ at: now, itemId: item.id, prompt: item.prompt, reading: item.reading, meaning: item.meaning, mode, correct, wrong })
+  queueEvent({ at: now, itemId: item.id, prompt: item.prompt, reading: item.reading, meaning: item.meaning, mode, correct, wrong, against })
 }
 
 export function statusOf(id: string, now = Date.now()): ItemStatus {
