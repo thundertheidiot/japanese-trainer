@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Skill } from '../../server/schedule'
+  import { kanaToRomaji } from '../lib/japanese/romaji'
   import { answerLabel } from '../lib/quiz/answer'
+  import { isLength, nameSlip, slipsIn } from '../lib/quiz/slip'
   import AnswerDiff from './AnswerDiff.svelte'
   import Prompt from './Prompt.svelte'
-  import type { QuizResult } from '../lib/quiz/types'
+  import type { QuizItem, QuizResult } from '../lib/quiz/types'
 
   let {
     result,
@@ -12,6 +14,8 @@
     onretry,
     onagain,
     onback,
+    onlength,
+    onnext,
   }: {
     result: QuizResult
     /** Hide the missed list when the mode already shows its own review. */
@@ -21,11 +25,27 @@
     onretry: () => void
     onagain: () => void
     onback: () => void
+    /** Starts the drill on long vowels and っ, offered after a slip in one, with the words it was in. */
+    onlength?: (slipped: QuizItem[]) => Promise<void>
+    /** Goes on with the day's session, instead of with this set. */
+    onnext?: () => void
   } = $props()
 
   const total = $derived(result.items.length)
   const firstTry = $derived(result.items.filter((r) => r.firstTry).length)
   const missed = $derived(result.items.filter((r) => !r.firstTry))
+  /** Named by the first answer, as that's the one that counted. */
+  const slips = $derived(new Map(skill === 'meaning' ? [] : missed.filter((r) => r.wrong.length).map((r) => [r, slipsIn(r.item, kanaToRomaji(r.wrong[0]))] as const)))
+  const held = $derived([...slips].filter(([, s]) => isLength(s)).map(([r]) => r.item))
+  let busy = $state(false)
+  let error = $state('')
+
+  async function practiceLength() {
+    busy = true
+    error = ''
+    await onlength!(held).catch((e) => (error = e instanceof Error ? e.message : String(e)))
+    busy = false
+  }
   const pct = $derived(total ? Math.round((firstTry / total) * 100) : 0)
 
   // The Enter that answered the last kana is still bubbling when this mounts; ignore it.
@@ -36,7 +56,7 @@
     // Let Enter activate whatever button the user has focused themselves.
     if (document.activeElement instanceof HTMLButtonElement) return
     e.preventDefault()
-    onagain()
+    ;(onnext ?? onagain)()
   }
 </script>
 
@@ -61,16 +81,21 @@
           <div class="r">{answerLabel(r.item)}</div>
           {#if r.item.meaning}<div class="r">{r.item.meaning}</div>{/if}
           {#if r.wrong.length && skill === 'meaning'}<div class="you picked">not “{r.wrong[0]}”</div>
-          {:else if r.wrong.length}<div class="you"><AnswerDiff item={r.item} typed={r.wrong[0]} compact /></div>{/if}
+          {:else if r.wrong.length}<div class="you"><AnswerDiff item={r.item} typed={kanaToRomaji(r.wrong[0])} compact /></div>{/if}
+          {#if slips.get(r)?.length}<div class="r">{nameSlip(slips.get(r)!)}</div>{/if}
         </div>
       {/each}
     </div>
   {/if}
 
+  {#if error}<p role="alert">{error}</p>{/if}
   <div class="actions">
-    {#if missed.length}<button class="btn" onclick={onretry}>Retry missed ({missed.length})</button>{/if}
-    <button class="btn ghost" onclick={onagain}>Same set again <kbd class="keys">Enter</kbd></button>
-    <button class="btn ghost" onclick={onback}>Change set</button>
+    {#if missed.length}<button class="btn" class:ghost={!!onnext} onclick={onretry}>Retry missed ({missed.length})</button>{/if}
+    {#if onlength && held.length}<button class="btn ghost" disabled={busy} onclick={practiceLength}>Practice long vowels and っ</button>{/if}
+    {#if !onnext}
+      <button class="btn ghost" onclick={onagain}>Same set again <kbd class="keys">Enter</kbd></button>
+      <button class="btn ghost" onclick={onback}>Change set</button>
+    {/if}
   </div>
 </section>
 

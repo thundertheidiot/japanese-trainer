@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { history, recordAnswer, resetHistory } from '../lib/history.svelte'
-import { buildDrill, studyDay, troubleIds } from './today'
+import { server } from '../lib/server.svelte'
+import { outbox } from '../lib/outbox.svelte'
+import { hasLength } from '../lib/quiz/slip'
+import { buildDrill, lengthDrill, studyDay, stuckWords, troubleIds } from './today'
 
 const stat = (misses: number, due: number) => ({ box: 0, due, seen: 5, misses, last: 0 })
 
@@ -27,11 +30,14 @@ const NOTES: Record<number, string[]> = {
   3: ['犬', 'いぬ', 'dog', '<b>犬</b>です。'],
   4: ['猫', 'ねこ', 'cat', '<b>猫</b>です。'],
   5: ['ち', '', '', ''],
+  6: ['大丈夫', 'だいじょうぶ', 'alright', ''],
 }
+let stuckCards: number[] = []
 /** Answers searches from `found`, by a part of the query. */
 const fakeAnki = (found: Record<string, number[]>) =>
-  vi.stubGlobal('fetch', async (_: string, init: { body: string }) => {
-    const { action, params } = JSON.parse(init.body)
+  vi.stubGlobal('fetch', async (path: string, init?: { body: string }) => {
+    if (path === '/api/anki/stuck') return { ok: true, status: 200, text: async () => JSON.stringify({ cards: stuckCards }) }
+    const { action, params } = JSON.parse(init!.body)
     const result =
       action === 'findNotes'
         ? (Object.entries(found).find(([q]) => params.query.includes(q))?.[1] ?? [])
@@ -42,7 +48,10 @@ const fakeAnki = (found: Record<string, number[]>) =>
     return { json: async () => ({ result, error: null }) }
   })
 beforeEach(() => resetHistory())
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  server.online = false
+})
 const miss = (id: string) => recordAnswer({ id, prompt: '' }, false, { now: 5, mode: 'single' })
 
 it('asks for the meaning of failed words, and the reading of misread ones', async () => {
@@ -58,6 +67,50 @@ it('asks for the meaning of failed words, and the reading of misread ones', asyn
   expect(d.meaning[0]).toMatchObject({ shared: true, context: { before: '母に', word: '聞いて', after: '。' } })
   expect(d.meaning[1].shared).toBeUndefined()
   expect(history['anki:1']).toBeUndefined()
+})
+
+it('starts with words that keep failing, worst first, and counts them once', async () => {
+  fakeAnki({ 'cid:60,30': [6, 3], 'rated:2:1': [1, 6] })
+  stuckCards = [60, 30]
+  expect((await buildDrill('x')).stuck).toBe(0)
+  server.online = true
+  const d = await buildDrill('x')
+  expect(d.meaning.map((i) => i.id)).toEqual(['anki:6', 'anki:3', 'anki:1'])
+  expect(d).toMatchObject({ stuck: 2, failed: 1, trouble: 0 })
+  expect(await stuckWords('x', 1)).toMatchObject([{ id: 'anki:6' }])
+})
+
+it('asks again how a word is read that is failed in Anki too, and for the Japanese', async () => {
+  fakeAnki({ 'rated:2:1': [6], 'nid:6': [6], 'nid:3': [3] })
+  miss('anki:6')
+  miss('anki:3#production')
+  const d = await buildDrill('x')
+  expect(d.meaning.map((i) => i.id)).toEqual(['anki:6'])
+  expect(d.reading.map((i) => i.id)).toEqual(['anki:6'])
+  expect(d.production.map((i) => i.id)).toEqual(['anki:3'])
+})
+
+it('drills long vowels and っ, starting with where they went wrong', async () => {
+  fakeAnki({ '-is:new': [1, 3, 6] })
+  outbox.events = []
+  recordAnswer({ id: 'anki:6', prompt: '大丈夫' }, false, { mode: 'single', wrong: ['daijobu'] })
+  recordAnswer({ id: 'anki:3', prompt: '犬' }, false, { mode: 'single', wrong: ['ino'] })
+  const items = await lengthDrill('x')
+  expect(items).toHaveLength(10)
+  expect(items[0].id).toBe('anki:6')
+  expect(items.every((i) => hasLength(i) && i.reading && !i.segments)).toBe(true)
+  // Just now, and perhaps not stored anywhere.
+  const now = { ...items[5], segments: [{ text: 'x' }] }
+  expect((await lengthDrill('x', [now])).slice(0, 2).map((i) => [i.id, i.segments])).toEqual([[now.id, undefined], ['anki:6', undefined]])
+})
+
+it('drills a dictionary word that is on no card, and is not put off by a sentence stored for a word', async () => {
+  outbox.events = []
+  recordAnswer({ id: 'vocab:一致|いっち', prompt: '一致' }, false, { mode: 'single', wrong: ['ichi'] })
+  recordAnswer({ id: 'anki:6#listening', prompt: '今日は本当に大丈夫ですか。' }, false, { mode: 'dictation', wrong: ['kyowahontounidajoubudesuka'] })
+  expect((await lengthDrill(null))[0].id).toBe('vocab:一致|いっち')
+  fakeAnki({ '-is:new': [6] })
+  expect((await lengthDrill('x')).map((i) => i.id)).toContain('vocab:一致|いっち')
 })
 
 it("falls back to this week's words", async () => {

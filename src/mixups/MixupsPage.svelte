@@ -1,8 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import type { OwnPair, StudyEvent } from '../../server/types'
-  import { outbox } from '../lib/outbox.svelte'
-  import { ankiUrl, mixupAnswers, server, serverReady, syncHistory } from '../lib/server.svelte'
+  import { ankiUrl, server, serverReady } from '../lib/server.svelte'
+  import { wrongAnswers } from './answers.svelte'
   import { DUEL_SIZE } from './duel'
   import Duel from './Duel.svelte'
   import MixupMap from './MixupMap.svelte'
@@ -40,17 +40,7 @@
   ].filter((g) => g.pairs.length))
 
   async function loadAnswers() {
-    serverError = ''
-    await syncHistory()
-    let sent: StudyEvent[] = []
-    try {
-      if (server.online) sent = await mixupAnswers()
-    } catch (e) {
-      serverError = message(e)
-    }
-    // Without a server, or when it can't be reached, this browser still has its own answers.
-    const have = new Set(sent.map((e) => e.uid))
-    answers = [...sent, ...$state.snapshot(outbox.events).filter((e) => !have.has(e.uid))]
+    ;({ answers, error: serverError } = await wrongAnswers())
   }
 
   async function loadWords() {

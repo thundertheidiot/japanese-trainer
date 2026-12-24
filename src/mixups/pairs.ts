@@ -60,7 +60,7 @@ const same = (s: string | undefined) => (s ?? '').toLowerCase().trim()
 type Fits = { picked: Word[]; right: Word[]; near: Word[] }
 export type FitCache = Map<string, Fits>
 
-function fits(words: Word[], word: Word, given: string, english: boolean): Fits {
+function fits(words: Word[], word: Word, given: string, english: boolean, typed = given): Fits {
   const pool = words.filter((w) => isKana(w) === isKana(word) && (!isKana(w) || w.script === word.script))
   if (english) {
     const grade = grader(given)
@@ -73,22 +73,30 @@ function fits(words: Word[], word: Word, given: string, english: boolean): Fits 
     return out
   }
   // "o" is the usual spelling of お, though を accepts it too.
-  return { picked: [], right: pool.filter((w) => w.answers.includes(given) && (!isKana(w) || w.answers[0] === given)), near: pool.filter((w) => isCorrect(w, given)) }
+  return { picked: [], right: pool.filter((w) => w.prompt === typed || (w.answers.includes(given) && (!isKana(w) || w.answers[0] === given))), near: pool.filter((w) => isCorrect(w, given)) }
 }
 
-/** The words a wrong answer belongs to, if it is clear which. */
-export function mixedWith(answer: StudyEvent, word: Word, words: Word[], given: string, cache: FitCache = new Map()): Word[] {
-  // Boards and any skill but reading are answered in English, unless you wrote down what you heard.
-  const picked = answer.mode === 'match'
-  const english = !isKana(word) && answer.mode !== 'dictation' && (picked || splitSkill(answer.itemId).skill !== 'reading')
+/** The words a wrong answer belongs to, if it is clear which. `picked`: chosen from meanings on screen, not typed. */
+export function wordsMeant(word: Word, words: Word[], given: string, { english, picked = false, cache = new Map() }: { english: boolean; picked?: boolean; cache?: FitCache }): Word[] {
   const text = english ? given : kanaToRomaji(given.trim()).toLowerCase()
   if (!text || (english ? gradeMeaning(word.meaning, text) !== 'wrong' : isCorrect(word, text))) return []
   const key = `${english} ${isKana(word) && word.script} ${text}`
   let f = cache.get(key)
-  if (!f) cache.set(key, (f = fits(words, word, text, english)))
+  if (!f) cache.set(key, (f = fits(words, word, text, english, given.trim())))
   // A picked meaning belongs to one word, though others may share a gloss with it.
   const found = [picked ? f.picked : [], f.right, f.near].map((l) => l.filter((w) => w.id !== word.id)).find((l) => l.length) ?? []
   return found.length <= MAX_SHARE ? found : []
+}
+
+/** Whether an answer about a word was in Japanese. Boards and drills of what something means take English, unless you wrote down what you heard. */
+export function typedJapanese({ mode, itemId }: Pick<StudyEvent, 'mode' | 'itemId'>): boolean {
+  const { skill } = splitSkill(itemId)
+  return mode === 'dictation' || (mode !== 'match' && (skill === 'reading' || skill === 'production'))
+}
+
+/** The same for a stored answer. */
+export function mixedWith(answer: StudyEvent, word: Word, words: Word[], given: string, cache?: FitCache): Word[] {
+  return wordsMeant(word, words, given, { english: !isKana(word) && !typedJapanese(answer), picked: answer.mode === 'match', cache })
 }
 
 /** Go through the answers in time order and add up each pair. */

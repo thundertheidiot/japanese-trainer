@@ -109,7 +109,7 @@
   })
   const chosen = $derived(built.all.filter((e) => (e.kind === 'sentence' ? a.kinds.sentence && !mode.noSentences : a.kinds.word)))
   /** Without English there is nothing to ask for. */
-  const matching = $derived(mode.skill === 'meaning' ? chosen.filter((e) => hasMeaning(e.meaning)) : chosen)
+  const matching = $derived(mode.skill === 'meaning' || mode.skill === 'production' ? chosen.filter((e) => hasMeaning(e.meaning)) : chosen)
   const smart = $derived(settings.trackProgress && a.order === 'smart')
   const COUNTS = [10, 20, 50, 100, 0]
 

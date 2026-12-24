@@ -10,7 +10,15 @@
   import { stageOfInterval } from '../garden/plants'
   import { kaishiCard, type Marked } from './card'
 
-  let { onclose }: { onclose: () => void } = $props()
+  let { onclose, limit = 0, onfinish, onsettling }: {
+    onclose: () => void
+    /** Stop after this many answers; 0 goes on until nothing is left. */
+    limit?: number
+    /** Enough was answered, nothing is left, or you stopped after some. Syncing comes after this. */
+    onfinish?: () => void
+    /** Whether an answer or the sync at the end is under way, which should be waited for. */
+    onsettling?: (yes: boolean) => void
+  } = $props()
 
   /** How long the rain on a remembered word is seen at least; Anki often answers sooner. */
   const POUR_MS = 420
@@ -25,6 +33,14 @@
   let ended = $state(false)
   let synced = $state<'no' | 'syncing' | 'yes'>('no')
   let answered = $state(0)
+  /** Had as many as asked for, whatever is left. */
+  const enough = $derived(limit > 0 && answered >= limit)
+  /** The server was told to end the session, so nothing can be answered or undone in it any more. */
+  let closed = $state(false)
+  const canUndo = $derived(!!view?.canUndo && !busy && !ended && !closed)
+  /** This page was left, by its own buttons or not. What arrives later is nobody's business. */
+  let gone = false
+  $effect(() => onsettling?.(!!view && (busy || synced === 'syncing')))
 
   const card = $derived(view?.card ? kaishiCard(view.card) : null)
 
@@ -40,8 +56,11 @@
     files = {}
   }
   onDestroy(() => {
+    gone = true
     loading++
     drop()
+    // Skipped: the answers given, one still under way too, are synced all the same.
+    if (view && !closed && !ended && (answered || busy)) review.finish(view).then(() => refreshProgress(true), () => {})
   })
 
   async function load(names: string[]) {
@@ -82,7 +101,9 @@
     busy = true
     error = ''
     try {
-      show(await fn())
+      const next = await fn()
+      if (gone) return false
+      show(next)
       return true
     } catch (e) {
       error = e instanceof Error ? e.message : String(e)
@@ -96,6 +117,7 @@
   function start() {
     view = null
     ended = false
+    closed = false
     synced = 'no'
     void run(review.start)
   }
@@ -103,7 +125,7 @@
 
   async function grade(n: number) {
     const s = view
-    if (!s?.card || !revealed || ended) return
+    if (!s?.card || !revealed || ended || closed) return
     // Sending it again after a failure is safe: the server counts each turn once.
     if (busy) return
     pour = n > 1 && !calm
@@ -115,18 +137,22 @@
     }
     if (await run(answer)) answered++
     pour = false
+    if (enough && !closed && !gone) void finish()
   }
 
   async function undo() {
     const s = view
-    if (!s?.canUndo) return
+    if (!s || !canUndo) return
     if (await run(() => review.undo(s))) answered = Math.max(0, answered - 1)
   }
 
   async function finish() {
     if (!view || synced === 'syncing') return
     synced = 'syncing'
+    closed = true
     error = ''
+    // At once: leaving while it syncs doesn't make it undone.
+    if (answered || !view.card) onfinish?.()
     try {
       const r = await review.finish(view)
       synced = r.syncError ? 'no' : 'yes'
@@ -139,7 +165,8 @@
   }
 
   async function leave() {
-    if (view?.card && !ended) await finish()
+    if (view?.card && !ended && !closed) await finish()
+    if (gone) return
     if (!error) onclose()
     else ended = true
   }
@@ -153,7 +180,7 @@
   }
 
   function reveal() {
-    if (!view?.card || busy) return
+    if (!view?.card || busy || closed) return
     revealed = true
     changedAt = performance.now()
     if (card && settings.reviewAudio) play([card.wordAudio, card.sentenceAudio])
@@ -186,19 +213,19 @@
       <span class="due" title="To review">{view.counts.review}</span>
     </span>
   {/if}
-  <button class="link" onclick={undo} disabled={!view?.canUndo || busy || ended || synced !== 'no'}>Undo</button>
+  <button class="link" onclick={undo} disabled={!canUndo}>Undo</button>
 </div>
 
 {#if error}
   <div class="error-box" role="alert">
     <p>{error}</p>
     {#if ended}
-      <div class="row"><button class="btn small" onclick={start}>Start again</button><button class="btn small ghost" onclick={onclose}>Back to the garden</button></div>
+      <div class="row">{#if !enough}<button class="btn small" onclick={start}>Start again</button>{/if}<button class="btn small ghost" onclick={onclose}>{onfinish ? 'Go on' : 'Back to the garden'}</button></div>
     {/if}
   </div>
 {/if}
 
-{#if view?.card && !ended}
+{#if view?.card && !ended && !enough}
   <Scene stage={stageOfInterval(view.card.intervals[2])} name={card?.word ?? ''} thirsty {pour}>
     <article>
       {#if card}
@@ -235,13 +262,14 @@
       </div>
     {/snippet}
   </Scene>
-{:else if view && !view.card && !ended}
+{:else if view && !ended}
   <div class="done">
     <h2>{answered ? 'Done for now' : 'Nothing to review right now'}</h2>
     <p class="muted" role="status">
       {synced === 'yes' ? 'Saved and synced. Sync your other devices before reviewing there.' : synced === 'syncing' ? 'Syncing…' : 'Your answers are saved in Anki but not synced yet.'}
     </p>
-    <button class="btn" disabled={synced === 'syncing'} onclick={onclose}>Back to the garden</button>
+    {#if enough && view.card}<p class="muted">The rest stay due, in the Reviews bed.</p>{/if}
+    {#if !onfinish}<button class="btn" disabled={synced === 'syncing'} onclick={onclose}>Back to the garden</button>{/if}
   </div>
 {:else if !error}
   <p class="muted" role="status">Syncing Anki…</p>

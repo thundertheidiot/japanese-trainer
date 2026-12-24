@@ -7,7 +7,7 @@ Japanese study drills: hiragana / katakana recognition, plus vocabulary and sent
 text-to-speech. Svelte 5 + TypeScript + Vite.
 
 It has three pages. **Garden** is the day's work: your Anki reviews, which you can do right here, a drill of the meanings of words you failed,
-listening, the story, a few AI-written sentences using your recent words, and one grammar card. **Practice** has everything you choose
+listening, the story, a few AI-written sentences using your recent words, and the story's grammar that is due. **Start today** goes through reviews, trouble words, recordings and sentences in one go. **Practice** has everything you choose
 yourself: kana, vocabulary, your Anki cards, sentences, listening and mix-ups. **Read** is the daily story. Everything you answer goes into one learner profile on
 the server, shared by all your devices and readable by any AI you study with.
 
@@ -277,7 +277,8 @@ offline/                Service worker that keeps the app on the device, and the
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
 src/
-  today/                Garden page (`today` in the code) and how its drill and grammar card are picked
+  today/                Garden page (`today` in the code), how its drills are picked, and the day's session (session.ts)
+  word/                 The page of one word: about.ts finds what is on it
   garden/               The look: plants, fields of words, and the scene around one word at a time
   review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
@@ -298,7 +299,7 @@ src/
       types.ts          VocabEntry, VocabKind
   lib/
     japanese/           Kana tokenizing, reading → romaji matcher, furigana alignment (+ tests)
-    quiz/               Mode-agnostic: QuizItem/QuizResult, answer checking, ResultTracker
+    quiz/               Mode-agnostic: QuizItem/QuizResult, answer checking, naming mistakes (slip.ts), ResultTracker
     anki.ts             Read-only AnkiConnect client
     server.svelte.ts    Connection to server/: history sync, AI calls
     outbox.svelte.ts    Results waiting to be synced
@@ -316,7 +317,8 @@ src/
     registry.ts         MODES
     single/             Type the reading, one item at a time
     meaning/            Type the English, one item at a time (vocab and anki)
-    grid/               Everything on screen at once
+    produce/            See the English, type the Japanese (vocab and anki)
+    grid/               Everything on screen at once (kana only)
     match/              Match words to English meanings on a rolling board (vocab and anki)
     type/               Speed typing: a stream of words typed as romaji, with WPM and accuracy
   components/           Shared UI: settings menu, kana rows, mode picker, start bar, prompt (with furigana), results
@@ -326,14 +328,16 @@ src/
 
 ## What counts as knowing a word
 
-Reading a word, knowing what it means and recognising it by ear are separate skills, and each has its own
+Reading a word, knowing what it means, recognising it by ear and coming up with it from the English are separate skills, and each has its own
 schedule, misses and "due" date. In the history, reading is stored under the item's plain id (`anki:1`), the others
-with a suffix (`anki:1#meaning`, `anki:1#listening`; `skillId` in `server/schedule.ts`).
+with a suffix (`anki:1#meaning`, `anki:1#listening`, `anki:1#production`; `skillId` in `server/schedule.ts`).
 
 | Skill | Practiced by |
 | --- | --- |
-| reading | One at a time, All at once, Speed typing |
-| meaning | Recall meanings, Match meanings, Sentences |
+| reading | One at a time, All at once (kana), Speed typing |
+| meaning | Recall meanings, Match meanings, Sentences into English |
+| listening | Listening |
+| production | Recall the Japanese, Sentences into Japanese |
 
 - **Progress from before this split stays where it was**, on the plain id. So it now counts as reading, including
   what came from matching meanings and from sentences, and every word starts as new for its meaning.
@@ -344,11 +348,33 @@ with a suffix (`anki:1#meaning`, `anki:1#listening`; `skillId` in `server/schedu
   Without one, a meaning drill shows the reading and a reading drill the English.
 - **Recall meanings** accepts any one of the meanings listed, with a small typo (`src/lib/quiz/meaning.ts`). A fair answer it
   refuses can be taken back with "I was right"; nothing of the miss is kept. It leaves example sentences out.
+- **Recall the Japanese** takes rōmaji, kana or kanji. When your answer is another word for the same English, going by the built-in dictionary, it isn't
+  counted: you're asked again, with the card's sentence as a hint.
 - **Speed typing** scores a word when the run ends, so one fixed with Backspace counts as right. A word ended by
   accident is a slip: it costs speed, but isn't stored and doesn't touch the schedule. The rule is in
   `src/modes/type/slips.ts`.
-- **Trouble words** on the Garden page asks for the meaning of words you failed in Anki, plus meanings you missed here. What you misread
-  here gets its own drill below that.
+- **Trouble words** on the Garden page asks for the meaning of words you failed in Anki, plus meanings you missed here. Up to five words
+  that keep failing come first, every day: cards failed on three days or five times in the last 30 days, until you've had three days with them without a
+  miss (`stuckCards` in `server/learner.ts`; it needs the server, which has Anki's log). What you misread here, and Japanese you couldn't come up with, get
+  drills of their own below that.
+
+### Mistakes
+
+A wrong answer is given a name when it has one. **Right except for** the long vowel, the small っ, ん or the ゛ comes from `src/lib/quiz/slip.ts`, which compares
+the two spellings with that one thing taken out of both. If the answer belongs to another word you study, it says which. After a slip in a long vowel or っ,
+the results offer a drill of ten words with those sounds, starting with the ones where they went wrong.
+
+### The page of a word
+
+Tap a plant under **Words and badges** to see how well you know the word in each skill, what you mixed it up with (with a duel to tell the two apart), what you
+answered instead, your other words with the same kanji, and sentences: the card's own, and up to three from Tatoeba with the fewest kanji you haven't had.
+**Listen** plays the card's recording if there is one.
+
+### Today's session
+
+**Start today** in the Garden leads through up to 20 reviews, 10 trouble words, 5 readings, 3 recordings and 2 sentences, about a quarter of an hour. The numbers are in
+`src/today/session.ts`. It leaves out what isn't there or was done today, and any step can be skipped. After the reviews the drills are picked again, with what you just failed. If you stop, **Continue today** goes on with the steps that are left.
+Reviews beyond the 20 stay due in Anki.
 
 ## Anki
 
@@ -378,7 +404,7 @@ how far it has counted and only adds what's new; when something arrives late, it
 - A day counts for the streak from 20 XP. Every seventh day in a row earns a charm (お守り, two at most), used up on a missed day.
 - Three quests a day, picked by date. Finished quests and badges are written down in `awards`, so changing the lists later takes
   nothing away.
-- A plant in the garden is a word with all its skills; it blooms when nearly all three are known, and is thirsty when one is due.
+- A plant in the garden is a word with all its skills; it blooms when nearly three of them are known, and is thirsty when one is due.
 
 ### Plants
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import LastWord from '../../components/LastWord.svelte'
+  import MistakeNote from '../../components/MistakeNote.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
   import Scene from '../../garden/Scene.svelte'
   import { stageById } from '../../garden/plants'
@@ -119,6 +120,7 @@
         {#if missed}
           <p class="meaning">{current.meaning}</p>
           <p class="reading">{#if current.reading}<span class="jp">{current.reading}</span>{/if} {answerLabel(current)}</p>
+          <MistakeNote item={current} typed={input} english />
         {/if}
       </div>
       <!-- Pressing one leaves the focus where it is, so a phone keeps its keyboard open. -->

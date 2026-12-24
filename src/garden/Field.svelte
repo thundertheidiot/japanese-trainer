@@ -16,7 +16,7 @@
   /** Long words and sentences take more room, but never more than a phone has. */
   const span = (p: Planted) => `span ${Math.min(4, Math.ceil([...p.prompt].length / 4))}`
 
-  /** Words growing in soil. With `onpick` they can be chosen; `row` keeps them on one line and hides what doesn't fit. */
+  /** Words growing in soil. With `onpick` they can be tapped, and `picked` says which are chosen; `row` keeps them on one line and hides what doesn't fit. */
   let { items, picked, onpick, row = false }: { items: Planted[]; picked?: Set<string>; onpick?: (id: string) => void; row?: boolean } = $props()
 </script>
 
@@ -28,7 +28,7 @@
 <div class="field" class:row class:low={!row && items.every((p) => p.stage === 0)}>
   {#each items as p (p.id)}
     {#if onpick}
-      <button class="spot" class:faint={p.faint} aria-pressed={!!picked?.has(p.id)} style:grid-column={span(p)} title={p.title} onclick={() => onpick(p.id)}>{@render plant(p)}</button>
+      <button class="spot" class:faint={p.faint} aria-pressed={picked?.has(p.id)} style:grid-column={span(p)} title={p.title} onclick={() => onpick(p.id)}>{@render plant(p)}</button>
     {:else}
       <span class="spot" style:grid-column={span(p)}>{@render plant(p)}</span>
     {/if}

@@ -28,6 +28,16 @@ function phrasings(meaning: string | undefined): string[] {
   })
 }
 
+/** "to hear" and "hear" are one answer, and so are "(not) very" and "not very". Other remarks may tell words apart. */
+function plain(gloss: string): string {
+  const g = gloss.replace(/\((not|no|never|none|nothing|nobody|cannot|can't|hardly|without)\)/g, '$1').replace(/\s+/g, ' ').trim()
+  return g.replace(/\b(to|a|an|the) (?=[^()]*(\(|$))/g, '').trim() || g
+}
+
+/** Glosses with their remarks kept, as in "to give (to me)", since that may be all that tells two words apart. */
+export const fullGlosses = (meaning = '') =>
+  (meaning.toLowerCase().match(/(?:\([^)]*\)|[^,;])+/g) ?? []).map(plain).filter(Boolean)
+
 /** What's left of an answer when only its content matters: "To talk!" → "talk". */
 function bare(s: string): string {
   const words = s.toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9']+/g, ' ').trim()

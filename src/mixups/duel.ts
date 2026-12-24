@@ -1,4 +1,5 @@
 import { isCorrect } from '../lib/quiz/answer'
+import { fullGlosses } from '../lib/quiz/meaning'
 import { shuffle } from '../lib/quiz/shuffle'
 import { isKana, type Word } from './words'
 
@@ -11,16 +12,6 @@ export interface Question {
   other: Word
   options: [Word, Word]
 }
-
-/** "to hear" and "hear" are one answer, and so are "(not) very" and "not very". Other remarks may tell words apart. */
-function plain(gloss: string): string {
-  const g = gloss.replace(/\((not|no|never|none|nothing|nobody|cannot|can't|hardly|without)\)/g, '$1').replace(/\s+/g, ' ').trim()
-  return g.replace(/\b(to|a|an|the) (?=[^()]*(\(|$))/g, '').trim() || g
-}
-
-/** Glosses with their remarks kept, as in "to give (to me)", since that may be all that tells two words apart. */
-const fullGlosses = (meaning = '') =>
-  (meaning.toLowerCase().match(/(?:\([^)]*\)|[^,;])+/g) ?? []).map(plain).filter(Boolean)
 
 /** Is everything `meaning` says also true of `word`? A gloss with a remark also counts without it. */
 function fits(meaning: string | undefined, word: Word): boolean {

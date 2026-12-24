@@ -11,6 +11,7 @@ import { AnkiCallError, ankiClient } from './anki.ts'
 import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
 import { customInstructions, setCustomInstructions } from './custom.ts'
+import { stuckCards } from './learner.ts'
 import { createMcp } from './mcp.ts'
 import { changePairs, mixupAnswers } from './mixups.ts'
 import { check, conversation, forget, generate } from './practice.ts'
@@ -143,6 +144,9 @@ export function createApp(opts: AppOptions): Server {
   const stories = new Stories(store)
   const ankiLog = new AnkiLog(store, callAnki)
   const zipped = new Map<string, Buffer>()
+
+  /** A slow Anki shouldn't hold up the rest; what it has comes with the next look. */
+  const freshLog = () => Promise.race([ankiLog.update(), new Promise((r) => setTimeout(r, 2000).unref())])
 
   async function anki(req: IncomingMessage) {
     const body = await readJson<{ action: string; params?: unknown }>(req)
@@ -348,9 +352,11 @@ export function createApp(opts: AppOptions): Server {
       }
       case 'GET /api/progress':
         if (url.searchParams.has('reviewed')) ankiLog.stale()
-        // A slow Anki shouldn't hold up the rest; what it has comes with the next look.
-        await Promise.race([ankiLog.update(), new Promise((r) => setTimeout(r, 2000).unref())])
+        await freshLog()
         return progress(store, !!ai)
+      case 'GET /api/anki/stuck':
+        await freshLog()
+        return { cards: stuckCards(store) }
       case 'POST /api/progress/goal': {
         const { goal } = await readJson<{ goal: number }>(req)
         if (!GOALS.includes(goal)) throw new HttpError(400, `goal must be one of ${GOALS.join(', ')}`)

@@ -3,8 +3,7 @@
   import AnswerDiff from '../../components/AnswerDiff.svelte'
   import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
-  import WordHint from '../../components/WordHint.svelte'
-  import { answerLabel, isCorrect, normalize, spaceIsText } from '../../lib/quiz/answer'
+  import { answerLabel, isCorrect, normalize } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
   import { speakItem } from '../../lib/speech.svelte'
@@ -39,15 +38,6 @@
   /** Hide corrections while misses are still being retried, so you have to recall them. */
   const showAnswer = (c: Cell) =>
     (c.state === 'wrong' || c.state === 'skipped') && (finished || !run.repeatMissed)
-  /** The meaning waits for the answer, like corrections do. */
-  const showMeaning = (c: Cell) => finished || !isOpen(c)
-  /** Words and phrases need wider cells than single kana. */
-  const wide = run.items.some((i) => [...i.prompt].length > 2 || i.meaning)
-  /** Long phrases take two or three columns so the answer box fits the typed text. */
-  function spanFor(c: Cell) {
-    const n = Math.max(c.value.length, c.item.answers[0].length, [...c.item.prompt].length * 2)
-    return n > 32 ? 3 : n > 16 ? 2 : undefined
-  }
   const settled = $derived(cells.filter((c) => !isOpen(c)).length)
 
   $effect(() => inputs[0]?.focus())
@@ -91,8 +81,6 @@
   }
 
   function onkeydown(i: number, e: KeyboardEvent) {
-    // In multi-word answers (sentences) Space is part of the answer until it's complete.
-    if (e.key === ' ' && isEditable(cells[i]) && spaceIsText(cells[i].item, cells[i].value)) return
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       if (e.repeat) return
@@ -135,12 +123,11 @@
   </div>
 {/if}
 
-<div class="grid" class:wide>
+<div class="grid">
   {#each cells as cell, i (cell.item.id)}
-    <label class="cell {cell.state}" data-script={cell.item.script} data-span={wide ? spanFor(cell) : undefined}>
+    <label class="cell {cell.state}" data-script={cell.item.script}>
       {#if showScriptLabel}<span class="tag"><ScriptTag script={cell.item.script} /></span>{/if}
       <span class="kana"><Prompt item={cell.item} /></span>
-      {#if cell.item.shared}<span class="note"><WordHint item={cell.item} asks="reading" /></span>{/if}
       <input
         bind:this={inputs[i]}
         bind:value={cell.value}
@@ -158,11 +145,10 @@
       {#if showAnswer(cell) && cell.state === 'wrong' && normalize(cell.value)}
         <AnswerDiff item={cell.item} typed={cell.value} compact />
       {/if}
-      {#if cell.item.meaning}<span class="meaning" title={showMeaning(cell) ? cell.item.meaning : undefined}>{showMeaning(cell) ? cell.item.meaning : ''}</span>{/if}
     </label>
   {/each}
 </div>
-{#if !finished}<p class="hint keys">Enter, Space or Tab moves on (in sentences Space types a space until the sentence is complete). Backspace in an empty box goes back.{run.repeatMissed ? ' Missed ones come back around until you get them.' : ''}</p>{/if}
+{#if !finished}<p class="hint keys">Enter, Space or Tab moves on. Backspace in an empty box goes back.{run.repeatMissed ? ' Missed ones come back around until you get them.' : ''}</p>{/if}
 
 <style>
   .bar {
@@ -182,17 +168,6 @@
   }
   .tag { position: absolute; top: 3px; left: 4px; transform: scale(0.8); transform-origin: left top; }
   .kana { padding: 0 6px; font-size: 2.2rem; line-height: 1.2; white-space: nowrap; }
-  .grid.wide { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-flow: dense; }
-  /* Only span when the viewport has room for that many 190px columns. */
-  @media (min-width: 440px) { .cell[data-span] { grid-column: span 2; } }
-  @media (min-width: 640px) { .cell[data-span='3'] { grid-column: span 3; } }
-  .grid.wide .kana { font-size: 1.35rem; line-height: 1.7; white-space: normal; text-align: center; word-break: keep-all; }
-  .note { font-size: 0.8rem; text-align: center; }
-  .meaning {
-    min-height: 2.5em;
-    font-size: 0.75rem; color: var(--muted); text-align: center; line-height: 1.25;
-    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  }
   input {
     /* The soil the kana stands in is where you type. */
     order: 1; margin-top: auto; width: 100%; min-height: 40px; text-align: center; font: inherit; padding: 4px;

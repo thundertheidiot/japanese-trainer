@@ -89,6 +89,9 @@ export function nearestSpelling(item: QuizItem, typed: string): string {
       }
     }
 
+  // Far longer than the reading, such as a sentence typed for a word: nothing in it is close.
+  if (!choice[P][n]) return item.answers[0]
+
   const picked: string[] = []
   for (let k = P, j = n; k > 0; k--) {
     const [j0, alt] = choice[k][j]!
