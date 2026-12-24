@@ -85,9 +85,10 @@ it('looks for a reading in its own place, not anywhere in the sentence', async (
 it("doesn't make what nobody waits for any more", async () => {
   const parts = (text: string) => ({ parts: [{ text }] })
   const first = say(parts('いち'))
+  // Sent together, either could arrive first.
+  await vi.waitFor(() => expect(asked).toEqual(['いち']), { interval: 1 })
   const gone = new AbortController()
   const second = fetch(`${base}/api/voice/speak`, { method: 'POST', signal: gone.signal, body: JSON.stringify({ style: 30, ...parts('に') }) }).catch(() => null)
-  await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0), { interval: 1 })
   await new Promise((r) => setTimeout(r, 50))
   gone.abort()
   await second
