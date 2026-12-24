@@ -5,7 +5,7 @@ import { sharedState } from './persisted.svelte'
  * Study results waiting to reach the server. Filled whether or not there is one, so nothing
  * learned offline is lost once the server is back.
  */
-const store = sharedState<{ dirty: Record<string, number>; resets: Record<string, number>; known: Record<string, number>; events: StudyEvent[]; rounds: StudyRound[]; seeded: boolean }>('japanese:outbox:v1', {
+const store = sharedState<{ dirty: Record<string, number>; resets: Record<string, number>; known: Record<string, number>; events: StudyEvent[]; rounds: StudyRound[]; seeded: boolean; synced: string }>('japanese:outbox:v1', {
   /** Items whose history changed, with when. */
   dirty: {},
   /** Items whose progress was reset, with when. */
@@ -16,10 +16,14 @@ const store = sharedState<{ dirty: Record<string, number>; resets: Record<string
   rounds: [],
   /** Whether history from before syncing existed has been queued. */
   seeded: false,
+  /** `cursor` of the server's reply that was taken over last, by whichever tab. */
+  synced: '',
 })
 export const outbox = store.state
 /** Change the outbox only in here. */
 export const updateOutbox = store.update
+/** Takes over what other tabs just stored. */
+export const refreshOutbox = store.refresh
 
 const MAX_EVENTS = 2000
 

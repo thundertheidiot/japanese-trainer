@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { isIP } from 'node:net'
 import { extname, join, normalize, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
@@ -67,6 +68,10 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
 }
 const compress = promisify(gzip)
+/** "gzip;q=0" means not to. */
+const takesGzip = (req: IncomingMessage) => /(^|,)\s*gzip\s*(;\s*q=(1|0?\.0*[1-9])[^,]*)?(,|$)/i.test(String(req.headers['accept-encoding'] ?? ''))
+/** Smaller replies hardly get any smaller. */
+const MIN_GZIP = 1024
 
 class HttpError extends Error {
   status: number
@@ -101,6 +106,20 @@ function checkOrigin(req: IncomingMessage, publicUrl?: string): void {
   if (publicUrl ? origin !== new URL(publicUrl).origin : host !== req.headers.host) throw new HttpError(403, 'Requests from other sites are not allowed')
 }
 
+/**
+ * Without a login, a website could point its own domain at this server and pass for the trainer (DNS rebinding).
+ * Only names nobody else can hand out are answered: addresses, names without a dot, and ones kept for home networks.
+ */
+function checkHost(req: IncomingMessage, publicUrl?: string): void {
+  const { host } = req.headers
+  if (!host) return
+  const nameIn = (url: string) => (URL.canParse(url) ? new URL(url).hostname.replace(/\.$/, '') : '')
+  const name = nameIn(`http://${host}`)
+  if (name && (isIP(name.replace(/^\[|\]$/g, '')) || !name.includes('.') || /\.(localhost|local|lan|internal|home\.arpa)$/.test(name))) return
+  if (name && publicUrl && name === nameIn(publicUrl)) return
+  throw new HttpError(403, 'The trainer is not known by this name. Set PUBLIC_URL to the address you open it at.')
+}
+
 /** Only the app's own code may run, including the small inline script in index.html. */
 function pagePolicy(html: string): string {
   const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`)
@@ -108,7 +127,7 @@ function pagePolicy(html: string): string {
     "default-src 'self'",
     `script-src 'self' ${inline.join(' ')}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    'font-src https://fonts.gstatic.com',
+    "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data: blob:",
     'media-src blob:',
     "base-uri 'none'",
@@ -197,7 +216,16 @@ export function createApp(opts: AppOptions): Server {
     }
     const reply = await mcp(await readJson(req))
     if (!reply) return void res.writeHead(202).end()
-    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(reply))
+    await sendJson(req, res, reply)
+  }
+
+  async function sendJson(req: IncomingMessage, res: ServerResponse, reply: unknown) {
+    let data = Buffer.from(JSON.stringify(reply))
+    if (data.length >= MIN_GZIP && takesGzip(req)) {
+      data = await compress(data)
+      res.setHeader('content-encoding', 'gzip')
+    }
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'accept-encoding', 'content-length': data.length }).end(data)
   }
 
   const chosenModels = () => store.setting<AiModels['chosen']>('ai-models') ?? {}
@@ -463,7 +491,7 @@ export function createApp(opts: AppOptions): Server {
     res.setHeader('content-type', type)
     res.setHeader('cache-control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache')
     res.setHeader('vary', 'accept-encoding')
-    if (/\bgzip\b/.test(String(req.headers['accept-encoding'])) && type !== 'application/octet-stream') {
+    if (takesGzip(req) && type !== 'application/octet-stream') {
       let z = immutable ? zipped.get(name) : undefined
       if (!z) {
         z = await compress(data)
@@ -481,6 +509,7 @@ export function createApp(opts: AppOptions): Server {
       const url = new URL(req.url ?? '/', 'http://localhost')
       res.setHeader('x-content-type-options', 'nosniff')
       res.setHeader('referrer-policy', 'no-referrer')
+      if (!auth) checkHost(req, opts.publicUrl)
       if (url.pathname.startsWith('/auth/')) return await login(req, res, url)
       if (url.pathname === '/mcp') return await serveMcp(req, res)
       if (!url.pathname.startsWith('/api/')) return await serveFile(req, res, url.pathname)
@@ -490,8 +519,7 @@ export function createApp(opts: AppOptions): Server {
         return await serveAudio(req, res, url.searchParams.get('note') ?? '', url.searchParams.get('name') ?? '')
       if (req.method === 'GET' && url.pathname === '/api/story/chat') return await serveChat(req, res, url.searchParams.get('day'))
       if (req.method === 'POST' && url.pathname === '/api/voice/speak') return await serveVoice(req, res)
-      const body = JSON.stringify(await api(req, url))
-      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(body)
+      await sendJson(req, res, await api(req, url))
     } catch (e) {
       const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof AiError || e instanceof AlbedoError || e instanceof AnkiCallError || e instanceof VoiceError ? 502 : 500
       if (status === 500) console.error(e)

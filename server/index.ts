@@ -4,6 +4,7 @@ import { Albedo } from './albedo.ts'
 import { ankiClient } from './anki.ts'
 import { createApp } from './app.ts'
 import { Oidc } from './auth.ts'
+import { keepBackups } from './backup.ts'
 import { Reviews } from './review.ts'
 import { Store } from './store.ts'
 import { Tutor } from './tutor.ts'
@@ -12,8 +13,8 @@ import { Voice } from './voice.ts'
 /**
  * Configuration (all optional). Secrets can also be given as NAME_FILE, a file holding them.
  *   HOST, PORT          where to listen (127.0.0.1:8787)
- *   PUBLIC_URL          address people open the trainer at, when it's behind a proxy
- *   DATA_DIR            where the learner profile lives (./data)
+ *   PUBLIC_URL          address people open the trainer at, when it's behind a proxy or has a domain name
+ *   DATA_DIR            where the learner profile lives (./data), with daily copies in backups/
  *   STATIC_DIR          the built web app (./dist)
  *   ANKI_URL            AnkiConnect or the headless bridge (http://127.0.0.1:8765)
  *   AI_BASE_URL, AI_MODEL, AI_API_KEY              albedo's proxy, or another API with /responses that keeps
@@ -52,6 +53,7 @@ function oidcOptions() {
 
 const dataDir = env.DATA_DIR || join(root, 'data')
 const store = new Store(join(dataDir, 'trainer.db'))
+keepBackups(store, join(dataDir, 'backups'))
 const ankiUrl = env.ANKI_URL || 'http://127.0.0.1:8765'
 const ai = env.AI_BASE_URL && env.AI_MODEL ? { baseUrl: env.AI_BASE_URL, model: env.AI_MODEL, apiKey: secret('AI_API_KEY') } : null
 const oidc = oidcOptions()

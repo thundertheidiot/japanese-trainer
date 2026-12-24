@@ -26,9 +26,10 @@ export function persisted<T extends object>(key: string, defaults: T): T {
 
 /**
  * State that several tabs change. Change it only inside `update`, which starts from what is stored
- * now and stores the result right away, so one tab doesn't undo what another just did.
+ * now and stores the result right away, so one tab doesn't undo what another just did. `refresh` only takes over what is
+ * stored now: every write can cross one from another tab, so none is made without need.
  */
-export function sharedState<T extends object>(key: string, defaults: T): { state: T; update: (change: () => void) => void } {
+export function sharedState<T extends object>(key: string, defaults: T): { state: T; update: (change: () => void) => void; refresh: () => void } {
   const state = $state(structuredClone(defaults))
   let known: string | null = null
 
@@ -53,6 +54,7 @@ export function sharedState<T extends object>(key: string, defaults: T): { state
   if (typeof window !== 'undefined') window.addEventListener('storage', (e) => e.key === key && read())
   return {
     state,
+    refresh: read,
     update(change) {
       read()
       change()

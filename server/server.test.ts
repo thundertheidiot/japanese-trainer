@@ -1,5 +1,5 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer, get as httpGet, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -63,6 +63,25 @@ describe('Store', () => {
     const s = new Store(':memory:')
     sync(s, { rows: { a: { last: 10, stat: stat(10, 6) } } })
     expect(sync(s, { rows: { a: { last: 30, stat: null } } }).a).toEqual({ last: 30, stat: null })
+  })
+
+  it('sends only what is new to a device that says how far it got', () => {
+    const s = new Store(':memory:')
+    const send = (req: Partial<Parameters<Store['sync']>[0]>) => s.sync({ resets: {}, rows: {}, events: [], ...req })
+    const phone = send({ rows: { a: { last: 1, stat: stat(1) }, b: { last: 1, stat: stat(1) } } })
+    expect(Object.keys(phone.rows)).toEqual(['a', 'b'])
+    expect(send({ since: phone.cursor }).rows).toEqual({})
+    // Another device answers one and resets the other.
+    const pc = send({ events: [event('1', { itemId: 'a', at: 5 })], since: phone.cursor })
+    expect(Object.keys(pc.rows)).toEqual(['a'])
+    send({ resets: { b: 9 }, since: pc.cursor })
+    const later = send({ since: phone.cursor })
+    expect(later.rows).toMatchObject({ a: { last: 5 }, b: { last: 9, stat: null } })
+    expect(send({ since: later.cursor }).rows).toEqual({})
+    // Its own idea of an item gets an answer even when the server keeps what it has.
+    expect(send({ rows: { b: { last: 2, stat: stat(2) } }, since: later.cursor }).rows).toEqual({ b: { last: 9, stat: null } })
+    // Cursors from before a restart, or nonsense, get everything.
+    for (const since of ['other:99', 'x', '']) expect(Object.keys(send({ since }).rows)).toEqual(['a', 'b'])
   })
 
   it('sums up weak items once per event, with the wrong answers given', () => {
@@ -145,6 +164,36 @@ describe('HTTP', () => {
   it('refuses requests from other sites', async () => {
     expect((await post('/api/notes', { text: 'x' }, { origin: 'http://evil.example' })).status).toBe(403)
     expect((await post('/api/notes', { text: 'x' }, { origin: base })).status).toBe(200)
+  })
+
+  it('answers only to its own names when there is no login', async () => {
+    // fetch doesn't let you choose the Host.
+    const as = (to: string, host: string) =>
+      new Promise<number>((r) => httpGet(`${to}/api/profile`, { headers: { host, origin: `http://${host}` } }, (res) => r(res.resume().statusCode!)))
+    for (const host of ['127.0.0.1:8787', '[::1]:8787', 'localhost:5173', 'homeserver', 'pi.local', 'pi.home.arpa:8787']) expect(await as(base, host), host).toBe(200)
+    for (const host of ['evil.example', 'evil.example:8787', '127.0.0.1.evil.example', 'local.evil.example', 'evil.example.']) expect(await as(base, host), host).toBe(403)
+    const named = await listen(createApp({ store, staticDir: '/nonexistent', ankiUrl: 'http://127.0.0.1:9', ai: null, publicUrl: 'http://trainer.example' }))
+    expect(await as(named, 'trainer.example')).toBe(200)
+    expect(await as(named, 'evil.example')).toBe(403)
+    const dotted = await listen(createApp({ store, staticDir: '/nonexistent', ankiUrl: 'http://127.0.0.1:9', ai: null, publicUrl: 'http://trainer.example.' }))
+    expect(await as(dotted, 'trainer.example.')).toBe(200)
+  })
+
+  it('compresses long replies', async () => {
+    const encoding = async (accept: string) => {
+      const res = await fetch(base + '/api/profile', { headers: { 'accept-encoding': accept } })
+      expect(((await res.json()) as Profile).days).toBe(30)
+      return res.headers.get('content-encoding')
+    }
+    expect(await encoding('gzip')).toBeNull()
+    store.addNote('me', 'シ'.repeat(1000))
+    expect(await encoding('gzip')).toBe('gzip')
+    for (const accept of ['br, GZip', 'gzip;q=0.5', 'gzip; q=1.0, br']) expect(await encoding(accept), accept).toBe('gzip')
+    for (const accept of ['identity', 'gzip;q=0, identity', 'gzip;q=0.0', 'x-gzip-not']) expect(await encoding(accept), accept).toBeNull()
+  })
+
+  it('lets the page load its own fonts', async () => {
+    expect((await fetch(base + '/')).headers.get('content-security-policy')).toMatch(/font-src 'self' /)
   })
 
   it('passes only read actions on to Anki', async () => {
