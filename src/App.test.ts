@@ -1,0 +1,434 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { bar, button, closeApp, grade, key, openApp, plan, planned, play, press, quiet, quiz, text, until, warmUp } from './testing/app'
+import { cards, Fake, wrongAnswer } from './testing/fake'
+import { MOST, REPLANS, type SessionStep } from './today/session'
+
+/** The day's session, in the real app. src/testing has what is around it. */
+
+beforeAll(warmUp, 60_000)
+
+let fake: Fake
+beforeEach(() => void (fake = new Fake()))
+afterEach(closeApp)
+
+const FINISH = '/api/review/finish'
+const inGarden = () => button('Garden')?.getAttribute('aria-current') === 'true' && text().includes("Today's session")
+/** Presses what the bar offers for going on. */
+const goOn = () => press(bar()!.way!)
+/** Answers all but the last of this session's reviews. */
+async function allButOne() {
+  expect(fake.due.length).toBeGreaterThan(MOST.review)
+  for (let i = 1; i < MOST.review; i++) await grade('Good')
+}
+
+describe('from step to step', () => {
+  it('goes through the whole plan, and ends in the Garden', async () => {
+    await openApp(fake)
+    const all = plan()
+    expect(planned()).toEqual(Object.keys(MOST))
+    await press('Start today')
+    const seen: string[] = []
+    while (bar()) {
+      const { at, of, name, step, way } = bar()!
+      expect([at, way]).toEqual([seen.length + 1, 'Skip'])
+      seen.push(name)
+      await play()
+      expect(bar()).toMatchObject({ at, name, way: REPLANS.includes(step) ? 'Continue' : at === of ? 'Finish' : `Next: ${all[at]}` })
+      await goOn()
+    }
+    expect(seen).toEqual(all)
+    expect(inGarden()).toBe(true)
+    expect(text()).toContain('Done for today')
+    expect(button(/^(Start|Continue) today$/)).toBeUndefined()
+  })
+
+  it('continues with the steps that are left, skipped ones too', async () => {
+    fake.due = cards('雪')
+    await openApp(fake)
+    const [reviews, first, skipped, ...rest] = plan()
+    await press('Start today')
+    await play()
+    await goOn()
+    expect(bar()!.name).toBe(first)
+    await play()
+    await goOn()
+    expect(bar()!.name).toBe(skipped)
+    await press('Skip')
+    await press('End session')
+    expect(plan()).toEqual([skipped, ...rest])
+    expect(plan()).not.toContain(reviews)
+    await press('Continue today')
+    expect(bar()).toMatchObject({ at: 1, of: rest.length + 1, name: skipped, way: 'Skip' })
+  })
+
+  it('lets you skip again while retrying what was missed, and then goes on', async () => {
+    fake.due = []
+    await openApp(fake)
+    const [first, second] = plan()
+    await press('Start today')
+    await play({ miss: '犬' })
+    expect(bar()).toMatchObject({ name: first, way: 'Continue' })
+    await press('Retry missed (1)')
+    expect(bar()).toMatchObject({ name: first, way: 'Skip' })
+    expect(await play()).toEqual(['犬'])
+    expect(bar()).toMatchObject({ name: first, way: 'Continue' })
+    await goOn()
+    expect(bar()).toMatchObject({ at: 2, name: second, way: 'Skip' })
+  })
+
+  it.each<[string, SessionStep, () => void]>([
+    ['sentences without an AI', 'sentences', () => void (fake.ai = null)],
+    ['recordings when the cards have none', 'listen', () => void (fake.recordings = false)],
+    ['reviews without a deck for them', 'review', () => void (fake.deck = null)],
+  ])("doesn't plan %s", async (_, step, without) => {
+    await openApp(fake)
+    const all = planned()
+    expect(all).toContain(step)
+    await closeApp()
+    without()
+    await openApp(fake)
+    expect(planned()).toEqual(all.filter((s) => s !== step))
+  })
+
+  it("doesn't bring a skipped step back when what follows is picked again", async () => {
+    await openApp(fake)
+    const all = plan()
+    await press('Start today')
+    for (let at = 1; at <= all.length; at++) {
+      expect(bar()).toMatchObject({ at, of: all.length, name: all[at - 1] })
+      await press('Skip')
+    }
+    expect([bar(), inGarden(), plan()]).toEqual([null, true, all])
+  })
+
+  it('leaves out what another device finished', async () => {
+    await openApp(fake)
+    const all = planned()
+    await press('Start today')
+    fake.done = ['duel', 'listen']
+    await press('End session')
+    expect(planned()).toEqual(all.filter((s) => !fake.done.includes(s)))
+    await press('Continue today')
+    await press('Skip')
+    fake.done.push('readings')
+    await play()
+    await goOn()
+    // The reply to the trouble words being done said so.
+    expect(bar()!.step).toBe('production')
+    expect(fake.done).toContain('drill')
+  })
+
+  it('goes on when the server fails to keep what is done', async () => {
+    fake.due = cards('雪')
+    fake.broken.add('/api/today')
+    await openApp(fake)
+    const [, second, ...rest] = plan()
+    await press('Start today')
+    await play()
+    await goOn()
+    expect(bar()).toMatchObject({ at: 2, name: second })
+    await press('End session')
+    expect(plan()).toEqual([second, ...rest])
+    expect(button('Continue today')).toBeDefined()
+  })
+})
+
+describe('the duel', () => {
+  it('is about what was just mixed up in the trouble words', async () => {
+    fake.due = fake.answers = []
+    await openApp(fake)
+    expect(planned()).not.toContain('duel')
+    await press('Start today')
+    await play({ miss: '犬', as: 'cat' })
+    await goOn()
+    expect(bar()).toMatchObject({ at: 2, step: 'duel', way: 'Skip' })
+    expect((await play()).sort()).toEqual(['犬', '猫'].sort())
+  })
+
+  it('is done after the last question, and offers the next step', async () => {
+    fake.due = fake.failed = fake.week = []
+    await openApp(fake)
+    const [duel, next] = plan()
+    const [, ...left] = planned()
+    await press('Start today')
+    expect(bar()!.step).toBe('duel')
+    await play()
+    expect(bar()).toMatchObject({ at: 1, name: duel, way: `Next: ${next}` })
+    expect(fake.done).toEqual(['duel'])
+    await goOn()
+    expect(bar()).toMatchObject({ at: 2, name: next, way: 'Skip' })
+    await press('End session')
+    // Not by name: knowing what the two mean makes more words to ask from English.
+    expect(planned()).toEqual(left)
+  })
+
+  it("isn't done when you quit it", async () => {
+    fake.due = fake.failed = fake.week = []
+    await openApp(fake)
+    const all = plan()
+    await press('Start today')
+    await press('Quit')
+    expect([bar(), inGarden(), plan()]).toEqual([null, true, all])
+  })
+})
+
+describe('reviews', () => {
+  it('stop at the limit, sync, and only then let you continue', async () => {
+    await openApp(fake)
+    await press('Start today')
+    await allButOne()
+    expect(bar()!.way).toBe('Skip')
+    const answer = fake.hold('/api/review/answer')
+    const sync = fake.hold(FINISH)
+    await grade('Good')
+    expect([answer.waiting, bar()!.way]).toEqual([1, null])
+    answer.release()
+    await quiet()
+    expect([sync.waiting, bar()!.way]).toEqual([1, null])
+    expect(button('Show answer')).toBeUndefined()
+    sync.release()
+    await quiet()
+    expect(bar()).toMatchObject({ at: 1, way: 'Continue' })
+    expect(fake.count('/api/review/answer')).toBe(MOST.review)
+    expect(fake.count(FINISH)).toBe(1)
+  })
+
+  it('move on once after ← Finish, however long the sync takes', async () => {
+    await openApp(fake)
+    const [, second] = plan()
+    await press('Start today')
+    await grade('Good')
+    const sync = fake.hold(FINISH)
+    await press('← Finish')
+    expect(bar()).toMatchObject({ at: 1, way: null })
+    expect(button('← Finish')!.disabled).toBe(true)
+    sync.release()
+    await quiet()
+    expect(bar()).toMatchObject({ at: 2, name: second, way: 'Skip' })
+  })
+
+  it.each([
+    ['the last answer', allButOne, () => grade('Good')],
+    ['← Finish', () => grade('Good'), () => press('← Finish')],
+  ])('stay done when you end the session during the sync after %s, which then changes nothing', async (_, before, last) => {
+    await openApp(fake)
+    const [, second, ...rest] = plan()
+    await press('Start today')
+    await before()
+    const sync = fake.hold(FINISH)
+    await last()
+    expect(sync.waiting).toBe(1)
+    await press('End session')
+    expect(plan()).toEqual([second, ...rest])
+    await press('Continue today')
+    sync.release()
+    await quiet()
+    expect(bar()).toMatchObject({ at: 1, name: second, way: 'Skip' })
+    await press('End session')
+    expect(plan()).toEqual([second, ...rest])
+  })
+
+  it.each([
+    ['the last one asked for', allButOne],
+    ['the last one there is', async () => void fake.due.splice(1)],
+  ])("don't end what you opened after them when an answer arrives late, %s", async (_, before) => {
+    await openApp(fake)
+    await press('Start today')
+    await before()
+    const answer = fake.hold('/api/review/answer')
+    await grade('Good')
+    await press('End session')
+    const left = plan()
+    await press('Start today')
+    answer.release()
+    await quiet()
+    expect(bar()).toMatchObject({ at: 1, name: left[0], way: 'Skip' })
+    expect(fake.done).toEqual([])
+    await press('End session')
+    expect(plan()).toEqual(left)
+  })
+
+  it('are synced when skipped after some answers, but not done', async () => {
+    await openApp(fake)
+    const all = plan()
+    await press('Start today')
+    await grade('Good')
+    expect(fake.count(FINISH)).toBe(0)
+    await press('Skip')
+    expect(fake.count(FINISH)).toBe(1)
+    expect(bar()).toMatchObject({ at: 2, name: all[1] })
+    await press('End session')
+    expect(plan()).toEqual(all)
+  })
+
+  it("aren't done by ← Finish without an answer", async () => {
+    await openApp(fake)
+    const all = plan()
+    await press('Start today')
+    await press('← Finish')
+    expect(bar()).toMatchObject({ at: 2, name: all[1] })
+    await press('End session')
+    expect(plan()).toEqual(all)
+  })
+
+  it.each([
+    ['next to other trouble words', () => {}],
+    ['when there were no trouble words', () => void (fake.failed = fake.week = fake.missed = fake.answers = [])],
+  ])('bring what was failed in them into the drills, %s', async (_, before) => {
+    fake.due = cards('雪', '花')
+    before()
+    await openApp(fake)
+    expect(planned().includes('drill')).toBe(fake.failed.length > 0)
+    await press('Start today')
+    await grade('Again')
+    await grade('Good')
+    await goOn()
+    expect(bar()).toMatchObject({ at: 2, step: 'drill' })
+    const asked = await play()
+    expect(asked).toContain('雪')
+    expect(asked).not.toContain('花')
+  })
+
+  it("can't be undone with the u key once there were enough", async () => {
+    await openApp(fake)
+    await press('Start today')
+    await grade('Good')
+    await key('u')
+    expect(fake.count('/api/review/undo')).toBe(1)
+    await allButOne()
+    const sync = fake.hold(FINISH)
+    await grade('Good')
+    await key('u')
+    sync.release()
+    await quiet()
+    await key('u')
+    expect(fake.count('/api/review/undo')).toBe(1)
+    expect(bar()!.way).toBe('Continue')
+  })
+
+  it("can't be undone with the u key once they were closed, also when the sync failed", async () => {
+    fake.syncError = 'No connection to AnkiWeb'
+    await openApp(fake)
+    await press('Start today')
+    await grade('Good')
+    const sync = fake.hold(FINISH)
+    await press('← Finish')
+    await key('u')
+    sync.release()
+    await quiet()
+    expect(text()).toContain('No connection to AnkiWeb')
+    await key('u')
+    expect(fake.count('/api/review/undo')).toBe(0)
+    await press('Go on')
+    expect(bar()).toMatchObject({ at: 2, way: 'Skip' })
+  })
+})
+
+describe('leaving', () => {
+  it('goes to the Garden from a drill', async () => {
+    fake.due = []
+    await openApp(fake)
+    const all = plan()
+    await press('Start today')
+    await press('← Quit')
+    expect([bar(), inGarden()]).toEqual([null, true])
+    expect(plan()).toEqual(all)
+  })
+
+  it('goes to the Garden while the next words are picked, and they stay away from the next session', async () => {
+    fake.due = cards('雪')
+    await openApp(fake)
+    const [, second, ...rest] = plan()
+    await press('Start today')
+    await play()
+    const picking = fake.hold('/api/anki')
+    await goOn()
+    expect(picking.waiting).toBeGreaterThan(0)
+    expect(bar()!.way).toBe(null)
+    picking.pass()
+    await press('End session')
+    expect([bar(), inGarden()]).toEqual([null, true])
+    await press('Continue today')
+    const now = bar()
+    expect(now).toMatchObject({ at: 1, name: second })
+    picking.release()
+    await quiet()
+    expect(bar()).toEqual(now)
+    await press('End session')
+    expect(plan()).toEqual([second, ...rest])
+  })
+
+  it.each<[string, string, () => void]>([
+    ['recordings are fetched', '/api/anki/audio', () => void (fake.ai = null)],
+    ['sentences are written', '/api/ai/sentences', () => void (fake.recordings = false)],
+  ])('goes to the Garden while %s, which come to nothing', async (_, path, only) => {
+    only()
+    fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    await openApp(fake)
+    const all = plan()
+    expect(all).toHaveLength(1)
+    const reply = fake.hold(path)
+    await press('Start today')
+    expect(reply.waiting).toBeGreaterThan(0)
+    await press('End session')
+    const garden = text()
+    reply.release()
+    await quiet()
+    expect(text()).toBe(garden)
+    expect([bar(), inGarden(), plan()]).toEqual([null, true, all])
+  })
+})
+
+describe('practice of long vowels and っ', () => {
+  const PRACTICE = 'Practice long vowels and っ'
+  const [school] = cards('学校')
+  /** How many words the drill on the page has. */
+  const size = () => Number(/\d+ \/ (\d+)/.exec(text())?.[1])
+
+  /** Results with a slip in them. */
+  async function slip() {
+    await openApp(fake)
+    await press('Practice readings: Reading mistakes')
+    await quiz({ miss: '学校', as: 'gakou' })
+  }
+  /** The page of a word with a slip. */
+  async function openWord() {
+    fake.answers = [wrongAnswer('学校', 'gakou', 'reading')]
+    fake.garden = [{ id: `anki:${school.id}`, prompt: '学校', reading: 'がっこう', meaning: 'school', stage: 1, thirsty: [] }]
+    await openApp(fake)
+    await press(/words and badges/)
+    await press(/学校/)
+    await until(() => !!button(PRACTICE), 'the slip')
+  }
+
+  it.each([
+    ['the results', slip],
+    ['the page of a word', openWord],
+  ])('starts from %s', async (_, open) => {
+    await open()
+    const lookup = fake.hold('/api/mixups')
+    await press(PRACTICE)
+    expect(size()).toBeNaN()
+    lookup.release()
+    await quiet()
+    expect(size()).toBe(10)
+  })
+
+  it.each([
+    ['the same set', slip, /^Same set again/, () => size() === 2],
+    ['the Garden', slip, 'Change set', inGarden],
+    ['all words', openWord, '← Back', () => text().includes('All words')],
+    ['another word', openWord, /^学生/, () => document.querySelector('h1')!.textContent!.includes('学生')],
+  ])("doesn't take the place of %s, opened meanwhile", async (_, open, meanwhile, there) => {
+    await open()
+    const lookup = fake.hold('/api/mixups')
+    await press(PRACTICE)
+    expect(lookup.waiting).toBe(1)
+    await press(meanwhile)
+    expect(there()).toBe(true)
+    lookup.release()
+    await quiet()
+    expect(there()).toBe(true)
+  })
+})
