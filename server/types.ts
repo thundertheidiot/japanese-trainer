@@ -190,6 +190,8 @@ export interface StoryEpisode {
   lines: StoryLine[]
   /** For the AI, when it writes the next one. */
   summary: string
+  /** The whole story up to and including this episode, in short. Missing in older episodes. */
+  soFar?: string
   /** Everybody met so far. */
   cast: StoryPerson[]
   /** Studied and upcoming cards whose words are in it. */
@@ -203,6 +205,15 @@ export interface StoryRequest {
   words: StudyWord[]
   /** Next new cards in the deck, soonest first. */
   upcoming: StudyWord[]
+  /** Ids of words answered wrong in Anki lately. */
+  missed?: string[]
+}
+
+/** What the learner wants from the story. */
+export interface StorySteer {
+  text: string
+  /** Goes for every episode; otherwise only for the next one. */
+  keep: boolean
 }
 
 export interface StoryState {
@@ -211,6 +222,7 @@ export interface StoryState {
   writing: boolean
   /** Why today's episode couldn't be written, if so. */
   error: string
+  steer: StorySteer
   /** Newest first. */
   episodes: Pick<StoryEpisode, 'day' | 'number' | 'title'>[]
 }

@@ -180,3 +180,83 @@ it('takes one rewrite per line, however many the AI sends', async () => {
   replies = [story([HARD, OK]), { lines: Array.from({ length: 500 }, () => ({ number: 1, ...OK })) }]
   expect((await write()).lines.map((l) => l.newWords)).toEqual([0, 0])
 })
+
+/** Writes the episodes of days in a row, the last one today. */
+async function writeDays(n: number) {
+  const stories = new Stories(store)
+  for (let i = 0; i < n; i++) {
+    const at = Date.now() - (n - 1 - i) * 24 * 60 * 60 * 1000
+    stories.write(ai(), { words, upcoming }, at)
+    await vi.waitFor(() => expect(stories.state(at).writing).toBe(false), { timeout: 20_000 })
+    expect(stories.state(at).error).toBe('')
+  }
+}
+
+it('works in words missed lately, but not ones known again', async () => {
+  const answer = (itemId: string, correct: boolean, ago: number, days = 0) =>
+    ({ uid: `${itemId}${ago}${days}`, at: Date.now() - ago * 1000 - days * 86_400_000, itemId, prompt: 'x', mode: 'single', correct, wrong: [] })
+  store.sync({
+    resets: {}, rows: {},
+    events: [
+      answer('vocab:学校|がっこう', false, 9), answer('anki:本#meaning', false, 9), answer('anki:本', true, 8), answer('anki:本', true, 7),
+      answer('anki:私', false, 9, 20), answer('anki:猫', false, 9),
+    ],
+  })
+  replies = [story([OK])]
+  await post({ words, upcoming, missed: ['anki:行く', 'anki:gone', 7] })
+  await settled()
+  const line = prompts[0].split('\n').find((l) => l.startsWith('Words the learner got wrong lately'))!
+  for (const part of ['学校(がっこう) school', '行く(いく) to go']) expect(line).toContain(part)
+  for (const part of ['本(', '私(', '猫']) expect(line).not.toContain(part)
+})
+
+it('gets the learner notes, and nothing about misses when there are none', async () => {
+  store.addNote('me', 'Likes trains')
+  replies = [story([OK])]
+  await write()
+  expect(prompts[0]).toContain('- Likes trains')
+  expect(prompts[0]).not.toContain('got wrong lately')
+})
+
+it('carries a summary of the whole story along, even when the AI forgets it once', async () => {
+  replies = [story([OK], { soFar: 'Ann owns a magic book.' }), story([OK]), story([OK])]
+  await writeDays(3)
+  expect(prompts[0]).not.toContain('The story so far')
+  for (const p of prompts.slice(1)) expect(p).toContain('The story so far:\nAnn owns a magic book.')
+})
+
+it('shows all episodes of a story that has no summary of the whole yet', async () => {
+  replies = Array.from({ length: 7 }, (_, i) => story([OK], { summary: `Summary ${i}.` }))
+  await writeDays(7)
+  expect(prompts[6]).toContain('Summary 0.')
+})
+
+const steer = (body: object) => fetch(`${base}/api/story/steer`, { method: 'POST', body: JSON.stringify(body) })
+
+it('follows a wish for one episode', async () => {
+  expect((await steer({ text: 5 })).status).toBe(400)
+  expect(((await (await steer({ text: ' To the sea ', keep: false })).json()) as StoryState).steer).toEqual({ text: 'To the sea', keep: false })
+  replies = [500, story([OK])]
+  await post()
+  await settled()
+  // It wasn't used yet.
+  expect((await state()).steer.text).toBe('To the sea')
+  await write()
+  expect(prompts[1]).toContain('To the sea')
+  expect((await state()).steer.text).toBe('')
+})
+
+it('keeps a wish that goes for every episode, and one that came while writing', async () => {
+  replies = [story([OK]), story([OK])]
+  const stories = new Stories(store)
+  stories.setSteer({ text: 'Less food', keep: true })
+  stories.write(ai(), { words, upcoming }, Date.now() - 86_400_000)
+  await vi.waitFor(() => expect(stories.state().writing).toBe(false), { timeout: 20_000 })
+  expect(stories.steer()).toEqual({ text: 'Less food', keep: true })
+  stories.setSteer({ text: 'A mystery', keep: false })
+  stories.write(ai(), { words, upcoming })
+  stories.setSteer({ text: 'A festival', keep: false })
+  await vi.waitFor(() => expect(stories.state().writing).toBe(false), { timeout: 20_000 })
+  expect(prompts[1]).toContain('A mystery')
+  expect(stories.steer().text).toBe('A festival')
+})

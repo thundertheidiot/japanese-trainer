@@ -1,10 +1,10 @@
 import { AiError, chat, type AiOptions } from './ai.ts'
 import { chooseGrammar, findGrammar, GRAMMAR, grammarItemId, type GrammarPoint } from './grammar.ts'
-import { studyDay } from './schedule.ts'
+import { splitSkill, studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
 import { Lexicon, newWords, parseMarkup, splitLine } from './story-words.ts'
 import { tokenize, type RawToken } from './tokenizer.ts'
-import type { StoryEpisode, StoryLine, StoryPerson, StoryRequest, StoryState, StudyWord } from './types.ts'
+import type { StoryEpisode, StoryLine, StoryPerson, StoryRequest, StoryState, StorySteer, StudyWord } from './types.ts'
 
 const MAX_WORDS = 2000
 const MAX_UPCOMING = 10
@@ -13,6 +13,13 @@ const MAX_CAST = 8
 const MAX_REWRITES = 2
 /** Episodes whose summaries the AI gets to see. */
 const REMEMBERED = 5
+/** The same, for stories from before there was a summary of the whole. */
+const REMEMBERED_WITHOUT = 30
+const MAX_WEAK = 8
+const WEAK_DAYS = 14
+const MAX_NOTES = 5
+const MAX_STEER = 500
+const STEER = 'story-steer'
 
 const FIRST_CAST: StoryPerson[] = [
   { name: 'アン', about: 'a student from abroad who just moved to a small Japanese town; curious about everything' },
@@ -42,8 +49,17 @@ export class Stories {
       today,
       writing: !!this.#writing,
       error: this.#failed?.day === today ? this.#failed.error : '',
+      steer: this.steer(),
       episodes: this.#store.episodeList(),
     }
+  }
+
+  steer(): StorySteer {
+    return this.#store.setting<StorySteer>(STEER) ?? { text: '', keep: false }
+  }
+
+  setSteer(steer: { text: string; keep: boolean }): void {
+    this.#store.setSetting(STEER, { text: steer.text.trim().slice(0, MAX_STEER), keep: steer.keep })
   }
 
   /** Names of everybody in the story so far. */
@@ -62,8 +78,15 @@ export class Stories {
     const words = clean(req.words, MAX_WORDS)
     if (!words.length) return false
     this.#failed = null
-    this.#writing = writeEpisode(ai, this.#store, { words, upcoming: clean(req.upcoming, MAX_UPCOMING) }, day, now)
-      .then((episode) => this.#store.addEpisode(episode))
+    const missed = Array.isArray(req.missed) ? req.missed.slice(0, MAX_WORDS) : []
+    const { text: wish } = this.steer()
+    this.#writing = writeEpisode(ai, this.#store, { words, upcoming: clean(req.upcoming, MAX_UPCOMING), missed }, wish, day, now)
+      .then((episode) => {
+        this.#store.addEpisode(episode)
+        // It may have been changed meanwhile, for the next one.
+        const latest = this.steer()
+        if (latest.text === wish && !latest.keep) this.setSteer({ text: '', keep: false })
+      })
       .catch((e) => {
         if (!(e instanceof AiError)) console.error(e)
         this.#failed = { day, error: e instanceof AiError ? e.message : 'Something went wrong on the server' }
@@ -88,9 +111,38 @@ const drafts = (v: unknown): Draft[] =>
     .map((l) => ({ speaker: text(l.speaker, 20).replace(/^\(?narrator\)?$/i, ''), ja: text(l.ja, 200), en: text(l.en, 300) }))
     .filter((l) => l.ja && l.en)
 
-async function writeEpisode(ai: AiOptions, store: Store, req: StoryRequest, day: string, now: number): Promise<StoryEpisode> {
-  const past = store.episodeList().slice(0, REMEMBERED).map((e) => store.episode(e.day)!)
-  const last = past.at(0)
+/** Studied words answered wrong lately, here or in Anki, most often first. Two right answers in a row clear a word here. */
+function weakWords(store: Store, { words, missed = [] }: StoryRequest, now: number): StudyWord[] {
+  const byId = new Map(words.map((w) => [w.id, w]))
+  const byText = new Map<string, StudyWord>(words.flatMap((w) => w.reading.split('、').map((r) => [`vocab:${w.text}|${r}`, w] as const)))
+  const answers = new Map<StudyWord, { misses: number; right: number }>()
+  for (const e of store.all('SELECT item_id, correct FROM events WHERE at >= ? ORDER BY at', now - WEAK_DAYS * 24 * 60 * 60 * 1000)) {
+    const { id } = splitSkill(e.item_id as string)
+    const word = byId.get(id) ?? byText.get(id)
+    if (!word) continue
+    const a = answers.get(word) ?? { misses: 0, right: 0 }
+    answers.set(word, e.correct ? { ...a, right: a.right + 1 } : { misses: a.misses + 1, right: 0 })
+  }
+  const score = new Map<StudyWord, number>()
+  for (const [word, a] of answers) if (a.misses && a.right < 2) score.set(word, a.misses)
+  for (const id of new Set(missed)) {
+    const word = byId.get(id)
+    if (word) score.set(word, (score.get(word) ?? 0) + 1)
+  }
+  // Ties are drawn, so a long list of misses doesn't bring the same words every day.
+  return [...score]
+    .map(([word, n]) => ({ word, n, tie: Math.random() }))
+    .sort((a, b) => b.n - a.n || a.tie - b.tie)
+    .slice(0, MAX_WEAK)
+    .map((s) => s.word)
+}
+
+async function writeEpisode(ai: AiOptions, store: Store, req: StoryRequest, wish: string, day: string, now: number): Promise<StoryEpisode> {
+  const days = store.episodeList()
+  const last = days.length ? store.episode(days[0].day)! : undefined
+  const past = days.slice(0, last?.soFar ? REMEMBERED : REMEMBERED_WITHOUT).map((e) => store.episode(e.day)!)
+  const weak = weakWords(store, req, now)
+  const notes = store.profile().notes.slice(0, MAX_NOTES).map((n) => text((n as unknown as { text: string }).text, 500))
   const stats = store.grammarStats()
   const { introduce, practise } = chooseGrammar(stats, now)
   const met = GRAMMAR.filter((g) => stats[grammarItemId(g.id)])
@@ -110,12 +162,12 @@ ${introduce ? `- New today, to be used in two or three lines: ${describe(introdu
 
 Cast:
 ${cast.map((p) => `- ${p.name}: ${p.about}`).join('\n')}
-${last ? `\nEarlier episodes, oldest first:\n${past.toReversed().map((e) => `${e.number}. ${e.title}: ${e.summary}`).join('\n')}\n\nHow the last one ended:\n${last.lines.slice(-3).map((l) => `${l.speaker || '(narrator)'}: ${l.ja}`).join('\n')}\n` : ''}
+${last?.soFar ? `\nThe story so far:\n${last.soFar}\n` : ''}${last ? `\n${last.soFar ? 'Latest' : 'Earlier'} episodes, oldest first:\n${past.toReversed().map((e) => `${e.number}. ${e.title}: ${e.summary}`).join('\n')}\n\nHow the last one ended:\n${last.lines.slice(-3).map((l) => `${l.speaker || '(narrator)'}: ${l.ja}`).join('\n')}\n\nDon't repeat them: this episode needs a different place, problem and kind of ending.\n` : ''}${wish ? `\nWhat the learner wants from the story now. Follow it, even if the story has to change course, but keep to the rules for the Japanese:\n${wish}\n` : ''}${notes.length ? `\nNotes about the learner, to keep in mind where they matter for a story:\n${notes.map((n) => `- ${n}`).join('\n')}\n` : ''}
 ${rules}
-
+${weak.length ? `\nWords the learner got wrong lately. Use ${weak.length > 3 ? 'at least three' : 'some'} of them where they fit the story, and leave out those that don't: ${weak.map((w) => `${w.text}(${w.reading}) ${w.meaning}`).join('; ')}\n` : ''}
 Write 16 to 22 lines. They are shown as one block of text, so they have to read as one: narration that carries the story, with dialogue in between. You may bring in one new person if the story needs one. Names are always in katakana.
 
-Reply as {"title": "short English title", "lines": [{"speaker": "name from the cast, or empty for the narrator", "ja": "...", "en": "literal English translation that keeps the tense and the grammar, as one sentence"}], "summary": "two or three English sentences on what happened and what is still open, for whoever writes the next episode", "cast": [{"name": "only someone new", "about": "a few English words"}]}`,
+Reply as {"title": "short English title", "lines": [{"speaker": "name from the cast, or empty for the narrator", "ja": "...", "en": "literal English translation that keeps the tense and the grammar, as one sentence"}], "summary": "two or three English sentences on what happened and what is still open, for whoever writes the next episode", "soFar": "the whole story up to and including this episode in at most 150 English words: what matters later, and every thread still open", "cast": [{"name": "only someone new", "about": "a few English words"}]}`,
   )
   const written = drafts(reply.lines).slice(0, MAX_LINES)
   if (!written.length) throw new AiError("The AI didn't return a story. Try again.")
@@ -177,6 +229,7 @@ Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en":
     title: text(reply.title, 100) || `Episode ${(last?.number ?? 0) + 1}`,
     lines,
     summary: text(reply.summary, 800),
+    soFar: text(reply.soFar, 2000) || last?.soFar,
     cast,
     words: [...req.words, ...req.upcoming].filter((w) => used.delete(w.id)),
     grammar: {

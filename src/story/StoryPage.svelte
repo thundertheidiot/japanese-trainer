@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import type { StoryEpisode, StoryState } from '../../server/types'
+  import type { StoryEpisode, StoryState, StorySteer } from '../../server/types'
   import { studyDay } from '../../server/schedule'
   import { loadVoice } from '../voice/voice.svelte'
   import { server, serverReady, story, syncHistory } from '../lib/server.svelte'
   import Episode from './Episode.svelte'
   import GrammarList from './GrammarList.svelte'
+  import Steer from './Steer.svelte'
   import { storyWords } from './words'
 
   /** `autostart` writes today's episode if it isn't there yet (used from Today). */
@@ -16,6 +17,8 @@
   let ready = $state(false)
   let info = $state.raw<StoryState | null>(null)
   let shown = $state.raw<StoryEpisode | null>(null)
+  /** Wishes for the story that aren't saved yet. */
+  let draft = $state.raw<StorySteer | null>(null)
   let busy = $state(false)
   let error = $state('')
   let retry = () => {}
@@ -58,10 +61,18 @@
     void loadVoice(true)
   }
 
+  async function saveSteer() {
+    const sent = draft
+    if (!sent) return
+    info = { ...(await story.steer(sent)), error: '' }
+    if (draft === sent) draft = null
+  }
+
   const load = (write: boolean): Promise<void> =>
     attempt(async () => {
       info = await story.state()
       if (write && !info.writing && !hasToday) {
+        await saveSteer()
         const words = await storyWords()
         // The next grammar point depends on the latest answers.
         await syncHistory()
@@ -110,6 +121,7 @@
   {#if shown && !hasToday && server.ai}
     <p><button class="btn small" disabled={busy} onclick={() => { shown = null; void load(true) }}>Write today's episode</button></p>
   {/if}
+  {#if info && server.ai}<Steer saved={info.steer} bind:draft disabled={busy} onsave={saveSteer} />{/if}
   {#if others.length}
     <details class="past">
       <summary>{shown ? 'Other' : 'Earlier'} episodes ({others.length})</summary>

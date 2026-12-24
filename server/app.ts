@@ -14,7 +14,7 @@ import { AnkiLog, GOALS, progress } from './progress.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import { Stories } from './story.ts'
-import type { CheckRequest, GenerateRequest, ServerConfig, StoryRequest, SyncRequest, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import type { CheckRequest, GenerateRequest, ServerConfig, StoryRequest, StorySteer, SyncRequest, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, voiceOf } from './voice-cast.ts'
 import { VoiceError, type Voice } from './voice.ts'
 
@@ -263,6 +263,12 @@ export function createApp(opts: AppOptions): Server {
       case 'POST /api/story': {
         const body = await readJson<StoryRequest>(req)
         if (!stories.write(requireAi(), body)) throw new HttpError(400, 'Expected words')
+        return stories.state()
+      }
+      case 'POST /api/story/steer': {
+        const { text, keep } = await readJson<Partial<StorySteer>>(req)
+        if (typeof text !== 'string') throw new HttpError(400, 'Expected text')
+        stories.setSteer({ text, keep: keep === true })
         return stories.state()
       }
       case 'GET /api/story/episode': {

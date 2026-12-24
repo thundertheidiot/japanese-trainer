@@ -1,5 +1,5 @@
 import type {
-  CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState,
+  CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { history, updateHistory } from './history.svelte'
@@ -152,6 +152,7 @@ export const story = {
   state: () => call<StoryState>('/api/story'),
   /** Starts writing; `state` tells when it's done. */
   write: (req: StoryRequest) => call<StoryState>('/api/story', req),
+  steer: (steer: StorySteer) => call<StoryState>('/api/story/steer', steer),
   episode: (day: string) => call<StoryEpisode>(`/api/story/episode?day=${day}`),
 }
 

@@ -8,16 +8,18 @@ import { loadVocab } from '../sources/vocab/load'
 const UPCOMING = 10
 /** Beyond any deck; searching stops here. */
 const MAX_POSITION = 1 << 20
+/** Answered Again in the last two weeks. */
+const MISSED = 'rated:14:1'
 const NEW = 'is:new -is:suspended'
 
 const asWord = ({ id, text, reading, altReadings = [], meaning }: VocabEntry): StudyWord => ({ id, text, reading: [reading, ...altReadings].join('、'), meaning })
 
-/** What an episode is written from: every studied word, and the next few new ones. */
+/** What an episode is written from: every studied word, the next few new ones, and which were missed. */
 export async function storyWords(): Promise<StoryRequest> {
   const url = await ankiUrl()
-  const [words, upcoming] = await Promise.all([findWords(url, '-is:new'), nextWords(url)])
+  const [words, upcoming, missed] = await Promise.all([findWords(url, '-is:new'), nextWords(url), findWords(url, MISSED)])
   if (!words.length) throw new Error('No studied words found in Anki. Study a few cards first.')
-  return { words: words.map(asWord), upcoming: upcoming.map(asWord) }
+  return { words: words.map(asWord), upcoming: upcoming.map(asWord), missed: missed.map((w) => w.id) }
 }
 
 /** New words in the order Anki will bring them. Searches can't sort, only limit the position, so close in on it. */
