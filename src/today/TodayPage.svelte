@@ -16,13 +16,25 @@
   import { countCards, requestPermission, syncAnki, type SyncStatus } from '../lib/anki'
   import type { Skill } from '../../server/schedule'
   import type { QuizItem } from '../lib/quiz/types'
-  import type { ReviewStatus } from '../../server/types'
+  import type { Quest, ReviewStatus } from '../../server/types'
+  import TodayPanel from '../progress/TodayPanel.svelte'
+  import { refreshProgress } from '../progress/progress.svelte'
   import { ankiUrl, logout, review, server, syncHistory } from '../lib/server.svelte'
   import { buildDrill, grammarOfTheDay, type Drill, type GrammarPoint } from './today'
 
-  let { onreview, ondrill, onsentences, onopen }: {
+  let { onreview, ondrill, onsentences, onopen, ontab, onprogress }: {
+    ontab: (id: string) => void; onprogress: () => void
     onreview: () => void; ondrill: (items: QuizItem[], skill: Skill) => void; onsentences: (grammar?: string) => void; onopen: (tab: 'listen' | 'story') => void
   } = $props()
+
+  /** Where a quest is done. */
+  function go(to: Quest['go']) {
+    if (to === 'listen' || to === 'story') onopen(to)
+    else if (to === 'sentences') onsentences()
+    else if (to === 'drill' && drill?.meaning.length) ondrill(drill.meaning, 'meaning')
+    else if (to === 'review' && deck) onreview()
+    else ontab(to === 'mixups' ? 'mixups' : 'anki')
+  }
 
   let day = $state(studyDay())
   let loading = $state(true)
@@ -47,6 +59,7 @@
       showAnswer = false
     }
     await syncHistory()
+    void refreshProgress()
     let url: string | null = await ankiUrl()
     try {
       await requestPermission(url)
@@ -88,6 +101,8 @@
 <svelte:document onvisibilitychange={onvisible} />
 
 <p class="sub">{new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+
+<TodayPanel ongo={go} onmore={onprogress} />
 
 {#if ankiError}
   <div class="error" role="alert"><p>{ankiError}</p><button class="btn small ghost" onclick={load}>Retry</button></div>

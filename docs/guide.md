@@ -183,7 +183,7 @@ server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts
                         schedule.ts (drill intervals), ai.ts (prompts),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers for the Mix-ups tab),
-                        audio.ts (recordings for Listen), voice.ts + voice-cast.ts (VOICEVOX),
+                        audio.ts (recordings for Listen), voice.ts + voice-cast.ts (VOICEVOX), progress.ts (XP, garden),
                         types.ts (shared),
                         grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
@@ -193,6 +193,7 @@ src/
   review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
   story/                Story tab: reading, word and grammar explanations, questions, grammar so far
+  progress/             XP pop-ups, the panel on Today, garden and badges
   voice/                Voice picker, and clips from the server
   listen/               Listen tab: play a card's recording, type what it was
   mixups/               Mix-ups tab: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
@@ -266,6 +267,18 @@ origin (e.g. `http://localhost:5173`). Pick a deck and which cards (studied, rec
 the fields holding the word, reading/furigana, meaning and example sentence are guessed from their
 names per note type and can be changed under **Fields**. Words with neither furigana nor a reading
 field get their reading from the built-in dictionary.
+
+### XP, streaks and the garden
+
+`server/progress.ts` works everything out from the stored answers, Anki's review log (copied into `anki_log`, so reviews done
+elsewhere count) and finished rounds. Nothing is added up along the way, so devices can't disagree and old answers count too.
+
+- An item pays once a study day, and extra when it moves up its schedule, which needs a longer wait each time. Resetting progress
+  doesn't let you earn it again. The numbers are at the top of the file and explained on the page itself.
+- A day counts for the streak from 20 XP. Every seventh day in a row earns a charm (お守り, two at most), used up on a missed day.
+- Three quests a day, picked by date. Finished quests and badges are written down in `awards`, so changing the lists later takes
+  nothing away.
+- A plant in the garden is a word with all its skills; it blooms when nearly all three are known, and is thirsty when one is due.
 
 ### Voices
 

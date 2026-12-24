@@ -10,6 +10,7 @@ import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
 import { createMcp } from './mcp.ts'
 import { mixupAnswers } from './mixups.ts'
+import { AnkiLog, GOALS, progress } from './progress.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import { Stories } from './story.ts'
@@ -112,6 +113,7 @@ export function createApp(opts: AppOptions): Server {
   const callAnki = ankiClient(opts.ankiUrl)
   const mcp = createMcp(store, callAnki, reviews?.deck ?? null)
   const stories = new Stories(store)
+  const ankiLog = new AnkiLog(store, callAnki)
   const zipped = new Map<string, Buffer>()
 
   async function anki(req: IncomingMessage) {
@@ -240,6 +242,17 @@ export function createApp(opts: AppOptions): Server {
         // A sentence that was heard is stored as a listening answer by the app. Here it would count as read.
         if (!body.heard) store.addPractice(body, result)
         return result
+      }
+      case 'GET /api/progress':
+        if (url.searchParams.has('reviewed')) ankiLog.stale()
+        // A slow Anki shouldn't hold up the rest; what it has comes with the next look.
+        await Promise.race([ankiLog.update(), new Promise((r) => setTimeout(r, 2000).unref())])
+        return progress(store, !!ai)
+      case 'POST /api/progress/goal': {
+        const { goal } = await readJson<{ goal: number }>(req)
+        if (!GOALS.includes(goal)) throw new HttpError(400, `goal must be one of ${GOALS.join(', ')}`)
+        store.setSetting('goal', goal)
+        return { goal }
       }
       case 'GET /api/voice':
         return voiceState()

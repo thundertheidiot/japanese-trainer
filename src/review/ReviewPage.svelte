@@ -4,6 +4,7 @@
   import type { Segment } from '../lib/japanese/furigana'
   import { review, ServerError } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
+  import { refreshProgress } from '../progress/progress.svelte'
   import { cleanField } from '../sources/anki/notes'
   import { kaishiCard, type Marked } from './card'
 
@@ -113,6 +114,7 @@
     try {
       const r = await review.finish(view)
       synced = r.syncError ? 'no' : 'yes'
+      if (answered) void refreshProgress(true)
       error = r.syncError ?? ''
     } catch (e) {
       synced = 'no'

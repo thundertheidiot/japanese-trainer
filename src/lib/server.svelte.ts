@@ -1,6 +1,6 @@
 import type {
   CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState,
-  StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
+  ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { history, updateHistory } from './history.svelte'
 import { outbox, updateOutbox } from './outbox.svelte'
@@ -72,6 +72,9 @@ export function mergeRows(local: typeof history, rows: Record<string, HistoryRow
   }
 }
 
+/** Called when new answers have reached the server. */
+export const onSynced = new Set<() => void>()
+
 let running: Promise<void> | null = null
 let again = false
 
@@ -124,6 +127,7 @@ async function exchange(): Promise<void> {
       mergeRows(history, res.rows, pending)
     })
     server.syncError = ''
+    if (events.length || rounds.length) for (const f of onSynced) f()
   } catch (e) {
     server.syncError = e instanceof Error ? e.message : String(e)
   }
@@ -149,6 +153,12 @@ export const story = {
   /** Starts writing; `state` tells when it's done. */
   write: (req: StoryRequest) => call<StoryState>('/api/story', req),
   episode: (day: string) => call<StoryEpisode>(`/api/story/episode?day=${day}`),
+}
+
+export const progressApi = {
+  /** `reviewed`: cards were just reviewed here, so look at Anki's log again. */
+  state: (reviewed = false) => call<ProgressState>(`/api/progress${reviewed ? '?reviewed' : ''}`),
+  goal: (goal: number) => call<{ goal: number }>('/api/progress/goal', { goal }),
 }
 
 export const voiceApi = {
