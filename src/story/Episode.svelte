@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onDestroy, type Snippet } from 'svelte'
   import { grammarItemId, grammarQuestions } from '../../server/grammar'
-  import type { StoryEpisode } from '../../server/types'
+  import { MediaQuery } from 'svelte/reactivity'
+  import type { StoryEpisode, TutorQuote } from '../../server/types'
   import { history } from '../lib/history.svelte'
+  import { server } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
   import { pointOf } from './explain'
@@ -10,7 +12,9 @@
   import Line from './Line.svelte'
   import Page from './Page.svelte'
   import PointCard from './PointCard.svelte'
+  import { selected } from './quote'
   import Quiz from './Quiz.svelte'
+  import Tutor from './Tutor.svelte'
 
   /** `fresh`: today's, so its new grammar comes first. `children` go below the text, not next to a question that they'd answer. */
   let { episode, fresh, onfinish, children }: { episode: StoryEpisode; fresh: boolean; onfinish: () => void; children: Snippet } = $props()
@@ -32,6 +36,37 @@
   function known() {
     markKnown(introduced!.id)
     go('read')
+  }
+
+  /** The tutor is beside the text when there is room, else over the bottom of the page. */
+  const wide = new MediaQuery('min-width: 1000px')
+  let asking = $state(false)
+  /** What the next question is about. */
+  let about = $state.raw<TutorQuote | null>(null)
+  /** What is selected while the tutor is closed. */
+  let picked = $state.raw<TutorQuote | null>(null)
+  let text = $state<HTMLElement>()
+  let unpick: ReturnType<typeof setTimeout> | undefined
+
+  function onselectionchange() {
+    if (!server.tutor || phase !== 'read') return
+    const quote = selected(episode.lines, text)
+    if (!quote) {
+      // Tapping the button may end the selection before it counts as a tap.
+      clearTimeout(unpick)
+      unpick = setTimeout(() => (picked = null), 300)
+      return
+    }
+    clearTimeout(unpick)
+    if (asking) about = quote
+    else picked = quote
+  }
+  onDestroy(() => clearTimeout(unpick))
+
+  function openTutor() {
+    about = picked ?? about
+    picked = null
+    asking = true
   }
 
   /** Line being read aloud in "Listen to it all", or -1. */
@@ -74,6 +109,9 @@
   }
 </script>
 
+<svelte:document {onselectionchange} />
+
+<div class:beside={asking && phase === 'read'}>
 <h2><span class="muted">Episode {episode.number}</span> {episode.title}</h2>
 
 {#if phase === 'intro' && introduced}
@@ -91,17 +129,25 @@
     <label class="muted"><input type="checkbox" bind:checked={settings.story.furigana} /> Furigana</label>
     <label class="muted"><input type="checkbox" bind:checked={() => settings.story.view === 'lines', (on) => (settings.story.view = on ? 'lines' : 'page')} /> Line by line</label>
     {#if settings.story.view === 'page'}<label class="muted"><input type="checkbox" bind:checked={settings.vertical} /> Vertical</label>{/if}
+    {#if server.tutor && !asking}<button class="link" onclick={openTutor}>Ask the tutor</button>{/if}
     {#if canSpeak()}<button class="link" onclick={playAll}>{playing >= 0 ? 'Stop' : 'Listen to it all'}</button>{/if}
     <span class="muted">Tap a word to see what it does.{#if hasNew}{' '}<span class="dotted">Dotted</span> words are new.{/if}</span>
   </div>
   {#if missing}<p class="muted">Today's new grammar was to be <span class="jp">{missing.name}</span>, but the story ended up without it. It gets another chance next time.</p>{/if}
   {#if over}<p class="muted">{over === 1 ? 'One line has' : `${over} lines have`} more than one new word.</p>{/if}
-  {#if settings.story.view === 'page'}
-    <Page lines={episode.lines} words={episode.words} {playing} />
-  {:else}
-    <ol class="card">
-      {#each episode.lines as line, i (i)}<Line {line} words={episode.words} reading={playing === i} />{/each}
-    </ol>
+  <div bind:this={text}>
+    {#if settings.story.view === 'page'}
+      <Page lines={episode.lines} words={episode.words} {playing} covered={!!picked || (asking && !wide.current)} onlook={() => wide.current || (asking = false)} />
+    {:else}
+      <ol class="card">
+        {#each episode.lines as line, i (i)}<Line {line} index={i} words={episode.words} reading={playing === i} />{/each}
+      </ol>
+    {/if}
+  </div>
+  {#if asking}<div class="tutor"><Tutor day={episode.day} bind:about focus={wide.current} onclose={() => (asking = false)} /></div>{/if}
+  {#if picked && !asking}
+    <!-- At the bottom, as phones show a menu of their own next to a selection. -->
+    <button class="btn ask" onpointerdown={(e) => e.preventDefault()} onclick={openTutor}>Ask about this</button>
   {/if}
   <details>
     <summary>Who's who</summary>
@@ -121,6 +167,7 @@
   <button class="btn ghost" onclick={() => go('read')}>Read it again</button>
 {/if}
 {#if phase === 'read' || phase === 'done'}{@render children()}{/if}
+</div>
 
 <style>
   h2 { font-size: 1.5rem; margin: 0 0 12px; }
@@ -134,6 +181,17 @@
   .bar.playing { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 8px 0; }
   .dotted { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 4px; }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .ask { position: fixed; z-index: 4; left: 50%; translate: -50%; bottom: max(20px, env(safe-area-inset-bottom)); box-shadow: 0 4px 20px rgb(0 0 0 / 0.24); }
+  .tutor { position: fixed; z-index: 3; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; background: var(--card); }
+  @media (min-width: 1000px) {
+    .beside { --tutor: 340px; --beside: calc(var(--pad) + var(--tutor) + 12px); padding-right: calc(var(--tutor) + 28px); }
+    .tutor { right: var(--pad); top: 72px; bottom: 16px; width: var(--tutor); border-radius: 20px; }
+  }
+  @media (max-width: 999.98px) {
+    .tutor { left: 0; right: 0; bottom: 0; height: 55dvh; border-top: 1px solid var(--line); box-shadow: 0 -6px 24px rgb(0 0 0 / 0.14); }
+    /* So the last lines can be scrolled out from under it. */
+    .beside { padding-bottom: 57dvh; }
+  }
   details { color: var(--muted); }
   summary { cursor: pointer; padding: 6px 0; }
   ul { margin: 0; padding-left: 20px; }

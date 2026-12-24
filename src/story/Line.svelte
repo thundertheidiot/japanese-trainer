@@ -8,7 +8,7 @@
   import Words from './Words.svelte'
 
   /** `reading`: it's being read aloud as part of the whole story. */
-  let { line, words, reading = false }: { line: StoryLine; words: StudyWord[]; reading?: boolean } = $props()
+  let { line, index, words, reading = false }: { line: StoryLine; index: number; words: StudyWord[]; reading?: boolean } = $props()
 
   // Raw: a proxy would never equal the chunk it stands for, so a second tap wouldn't close it.
   let open = $state.raw<Chunk | null>(null)
@@ -16,7 +16,7 @@
   let pieces = $state(false)
 </script>
 
-<li class:reading {@attach follow(() => reading)}>
+<li class:reading data-line={index} {@attach follow(() => reading)}>
   {#if line.speaker}<span class="speaker jp">{line.speaker}</span>{/if}
   <p class="ja jp" class:furigana={settings.story.furigana}><Words {line} {open} onpick={(c) => (open = c)} /></p>
   {#if open}<div class="about" role="status"><About {line} chunk={open} {words} /></div>{/if}

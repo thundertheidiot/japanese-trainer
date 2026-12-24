@@ -8,8 +8,11 @@
   import Tools from './Tools.svelte'
   import Words from './Words.svelte'
 
-  /** The episode as one solid block of Japanese. Help stays out of the text: it opens below, and only when a word is tapped. */
-  let { lines, words, playing }: { lines: StoryLine[]; words: StudyWord[]; playing: number } = $props()
+  /**
+   * The episode as one solid block of Japanese. Help stays out of the text: it opens below, and only when a word is tapped.
+   * `covered`: something else is in that place. `onlook`: a word was tapped, so that should go.
+   */
+  let { lines, words, playing, covered = false, onlook }: { lines: StoryLine[]; words: StudyWord[]; playing: number; covered?: boolean; onlook?: () => void } = $props()
 
   let at = $state(-1)
   let open = $state.raw<Chunk | null>(null)
@@ -17,13 +20,14 @@
   let pieces = $state(false)
   let panel = $state<HTMLElement>()
   let page: HTMLElement
-  const line = $derived(open ? lines[at] : undefined)
+  const line = $derived(open && !covered ? lines[at] : undefined)
 
   async function pick(i: number, c: Chunk | null, el?: HTMLElement) {
     // The English of one sentence says nothing about wanting that of the next.
     if (i !== at) english = pieces = false
     at = i
     open = c
+    if (c) onlook?.()
     await tick()
     // Only moves the text when the panel would cover the word.
     // A column is read to its foot, so upright the whole page has to clear the panel.
@@ -49,8 +53,8 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div bind:this={page} class="page jp" lang="ja" class:vertical={settings.vertical} class:furigana={settings.story.furigana} class:room={!!open} tabindex={settings.vertical ? 0 : undefined} role="region" aria-label="Story" {onwheel}>
-  {#each lines as l, i (i)}<span class="sentence" class:reading={playing === i} class:picked={!!open && at === i} {@attach follow(() => playing === i)}
-      >{#if l.speaker}<span class="who">{l.speaker}</span>&NoBreak;{/if}<Words line={l} quote={quoted(l)} open={at === i ? open : null} onpick={(c, el) => pick(i, c, el)} /></span
+  {#each lines as l, i (i)}<span class="sentence" data-line={i} class:reading={playing === i} class:picked={!!line && at === i} {@attach follow(() => playing === i)}
+      >{#if l.speaker}<span class="who">{l.speaker}</span>&NoBreak;{/if}<Words line={l} quote={quoted(l)} open={line && at === i ? open : null} onpick={(c, el) => pick(i, c, el)} /></span
     >{/each}
 </div>
 
@@ -83,7 +87,8 @@
   .picked { background: color-mix(in srgb, var(--chip) 45%, transparent); }
   .reading { background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .who { font-size: 0.7em; color: var(--muted); margin-left: 0.3em; white-space: nowrap; }
-  aside { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -6px 24px rgb(0 0 0 / 0.14); }
+  /* Leaves the tutor its place beside the text. */
+  aside { position: fixed; left: 0; right: var(--beside, 0); bottom: 0; z-index: 2; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -6px 24px rgb(0 0 0 / 0.14); }
   .inner { max-width: 1000px; margin: 0 auto; padding: 12px 16px max(8px, env(safe-area-inset-bottom)); }
   .scroll { max-height: 34vh; overflow-y: auto; }
   .en { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); }

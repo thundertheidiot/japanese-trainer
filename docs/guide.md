@@ -31,8 +31,8 @@ albedo's proxy (`albedo proxy`, with the proxy extension on):
 AI_BASE_URL=http://127.0.0.1:4318/v1 AI_MODEL=claude/claude-sonnet-5-6 AI_API_KEY_FILE=~/.albedo/proxy-key npm run server
 ```
 
-`AI_MODEL` is the standard model. **AI models** under Settings can pick another one for the story, and for sentences and
-answers (`ai-models` in the settings table).
+`AI_MODEL` is the standard model. **AI models** under Settings can pick another one for the story, for sentences and
+answers, and for the tutor (`ai-models` in the settings table).
 
 `server/ai.ts` uses the proxy's `/responses`, which keeps conversations: each request names the reply it goes on from and sends
 only what is new, and the provider has the rest cached. Writing sentences and checking answers share one conversation a day
@@ -76,6 +76,27 @@ without recording an answer, so it counts as met and comes back for a check.
 Writing takes up to three AI calls of at most two minutes each, so `POST /api/story` only starts it and
 `GET /api/story` says when it's done. The tokenizer needs about 400 MB for a second. It runs in a process of
 its own, because memory freed by a worker thread stayed with the server.
+
+### Tutor
+
+With `ALBEDO_URL` and `ALBEDO_TOKEN` set, you can ask about the story while reading: select a part of it and press **Ask about this**,
+or open **Ask the tutor** above the text. The chat is beside the text, and on a phone at the bottom. Its model is **Story tutor** under
+Settings, and has to be named `profile/model`, as albedo's proxy names them.
+
+Unlike the rest of the AI, this uses albedo's daemon and not its proxy (`server/albedo.ts`, `server/tutor.ts`). Each episode gets a session of its
+own at the first question, with the episode in its system prompt, so you'll also find the chats in albedo. If you delete one there, the
+next question starts a new one. The browser follows `GET /api/story/chat` (server-sent events). The trainer follows the
+session over the daemon's WebSocket, and starts from a fresh snapshot after every lost connection.
+
+- **The daemon's token is full access**: whoever has it can run commands as the user albedo runs as. It stays on the trainer's
+  server, whose routes only ask about an episode, read that chat and stop an answer. They need a login; the API token doesn't open them. Without
+  `OIDC_*`, the server refuses to start with this on, unless it's only used on this machine.
+- **The tutor can run commands too.** albedo gives every session a Python tool, which can't be turned off. Every other extension is,
+  except MCP with the servers `japanese-trainer` and `jisho`, by those names in albedo's settings, and `rolling`, which shortens long chats.
+  The first request is about 3,600 tokens with a short episode.
+- The daemon normally picks a new port and token at each start. Give it fixed ones in the environment of its service:
+  `ALBEDO_PORT`, and `ALBEDO_TOKEN` with at least 32 characters.
+- Sessions run in `/var/empty`, which is there on NixOS. `ALBEDO_WORKSPACE` names another directory; it has to exist where albedo runs.
 
 ### Login
 
@@ -162,6 +183,10 @@ services.japanese-trainer = {
     model = "...";
     apiKeyFile = "/run/secrets/openrouter";
   };
+  # albedo = {                                   # ask a tutor about the story, see Tutor
+  #   url = "http://127.0.0.1:4320";
+  #   tokenFile = "/run/secrets/albedo-token";
+  # };
   # voicevox.enable = true;                      # read aloud with VOICEVOX, see below
   # allowedNetworks = [ "10.0.0.0/24" ];         # if everything it talks to is in there
   # anki.port = 8765;                            # AnkiConnect's port
@@ -206,6 +231,7 @@ the sandbox breaks something or gets looser. It doesn't include a real Kanidm or
 server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
                         schedule.ts (drill intervals), ai.ts (prompts),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
+                        albedo.ts (client for albedo's daemon), tutor.ts (chats about episodes),
                         mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers for the Mix-ups tab),
                         audio.ts (recordings for Listen), voice.ts + voice-cast.ts (VOICEVOX), progress.ts (XP, garden),
                         types.ts (shared),
@@ -217,7 +243,7 @@ src/
   garden/               The look: plants, fields of words, and the scene around one word at a time
   review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
-  story/                Story tab: reading, word and grammar explanations, questions, grammar so far
+  story/                Story tab: reading, word and grammar explanations, the tutor, questions, grammar so far
   progress/             XP pop-ups, the page with all words and badges
   voice/                Voice picker, and clips from the server
   listen/               Listen tab: play a card's recording, type what it was

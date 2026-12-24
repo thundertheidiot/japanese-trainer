@@ -17,6 +17,7 @@ let
       "oidc.clientSecretFile" = cfg.oidc.clientSecretFile;
       apiTokenFile = cfg.apiTokenFile;
       "ai.apiKeyFile" = cfg.ai.apiKeyFile;
+      "albedo.tokenFile" = cfg.albedo.tokenFile;
     }
     // lib.optionalAttrs cfg.anki.enable { "anki.passwordFile" = cfg.anki.passwordFile; }
   );
@@ -254,6 +255,26 @@ in
         description = "File on the server holding the API key, if the API needs one.";
       };
     };
+
+    albedo = {
+      url = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "http://127.0.0.1:4320";
+        description = "albedo's daemon, to ask a tutor about the story; null turns it off. The daemon needs a fixed ALBEDO_PORT and ALBEDO_TOKEN.";
+      };
+      tokenFile = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "/run/secrets/albedo-token";
+        description = "File on the server holding the daemon's token. Whoever has it can run commands as the user albedo runs as.";
+      };
+      workspace = mkOption {
+        type = types.str;
+        default = "/var/empty";
+        description = "Directory the tutor's sessions run in. It must exist where albedo runs, and is best empty, so they don't pick up a project's instructions.";
+      };
+    };
   };
 
   config = mkIf cfg.enable {
@@ -261,6 +282,14 @@ in
       {
         assertion = (cfg.ai.baseUrl == null) == (cfg.ai.model == null);
         message = "services.japanese-trainer.ai needs both baseUrl and model.";
+      }
+      {
+        assertion = (cfg.albedo.url == null) == (cfg.albedo.tokenFile == null);
+        message = "services.japanese-trainer.albedo needs both url and tokenFile.";
+      }
+      {
+        assertion = cfg.albedo.url == null || (cfg.oidc.issuer != null && cfg.ai.baseUrl != null);
+        message = "services.japanese-trainer.albedo needs login (oidc), as its sessions can run commands, and ai, for the models.";
       }
       {
         assertion = cfg.oidc.issuer == null || (
@@ -319,6 +348,11 @@ in
         AI_MODEL = escape cfg.ai.model;
       }
       // lib.optionalAttrs (cfg.ai.apiKeyFile != null) { AI_API_KEY_FILE = "%d/ai-key"; }
+      // lib.optionalAttrs (cfg.albedo.url != null) {
+        ALBEDO_URL = escape cfg.albedo.url;
+        ALBEDO_TOKEN_FILE = "%d/albedo-token";
+        ALBEDO_WORKSPACE = escape cfg.albedo.workspace;
+      }
       // lib.optionalAttrs cfg.voicevox.enable { VOICE_URL = "http://127.0.0.1:${toString cfg.voicevox.port}"; }
       # The sandbox hides /etc/localtime, and study days depend on local time.
       // lib.optionalAttrs (config.time.timeZone != null) { TZ = config.time.timeZone; }
@@ -335,6 +369,7 @@ in
         StateDirectory = "japanese-trainer";
         LoadCredential =
           lib.optional (cfg.ai.apiKeyFile != null) "ai-key:${escape cfg.ai.apiKeyFile}"
+          ++ lib.optional (cfg.albedo.url != null) "albedo-token:${escape cfg.albedo.tokenFile}"
           ++ lib.optional (cfg.oidc.issuer != null) "oidc-secret:${escape cfg.oidc.clientSecretFile}"
           ++ lib.optional (cfg.apiTokenFile != null) "api-token:${escape cfg.apiTokenFile}";
         # No MemoryDenyWriteExecute here: Node compiles JavaScript to machine code as it runs.

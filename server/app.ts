@@ -5,6 +5,7 @@ import { extname, join, normalize, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { AiError, listModels, type AiOptions } from './ai.ts'
+import { AlbedoError } from './albedo.ts'
 import { AnkiCallError, ankiClient } from './anki.ts'
 import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
@@ -15,7 +16,8 @@ import { AnkiLog, GOALS, progress } from './progress.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import { Stories } from './story.ts'
-import type { AiModels, AiTask, CheckRequest, GenerateRequest, ServerConfig, StoryRequest, StorySteer, SyncRequest, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import { cleanQuestion, type Tutor } from './tutor.ts'
+import type { AiModels, AiTask, CheckRequest, GenerateRequest, ServerConfig, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, voiceOf } from './voice-cast.ts'
 import { VoiceError, type Voice } from './voice.ts'
 
@@ -31,6 +33,8 @@ export interface AppOptions {
   /** Lets AI agents and other programs read the learner's data (/mcp, /api/profile) and leave notes. */
   apiToken?: string
   reviews?: Reviews | null
+  /** Answers questions about the story, through albedo. */
+  tutor?: Tutor | null
   /** Speaks with VOICEVOX; without it browsers use their own voices. */
   voice?: Voice | null
   /** Address people open the trainer at, when it's behind a proxy. */
@@ -46,7 +50,9 @@ const MEDIA: Record<string, string> = {
   '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.wav': 'audio/wav',
   '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
 }
-const AI_TASKS: AiTask[] = ['story', 'sentences']
+const AI_TASKS: AiTask[] = ['story', 'sentences', 'tutor']
+/** Proxies close a connection that stays silent. */
+const HEARTBEAT = 20_000
 const MAX_BODY = 8 * 1024 * 1024
 const MAX_WORDS = 60
 const MAX_SENTENCES = 10
@@ -111,7 +117,7 @@ function pagePolicy(html: string): string {
 }
 
 export function createApp(opts: AppOptions): Server {
-  const { store, ai, auth = null, reviews = null, voice = null } = opts
+  const { store, ai, auth = null, reviews = null, voice = null, tutor = null } = opts
   const callAnki = ankiClient(opts.ankiUrl)
   const mcp = createMcp(store, callAnki, reviews?.deck ?? null)
   const stories = new Stories(store)
@@ -132,6 +138,17 @@ export function createApp(opts: AppOptions): Server {
   function requireReviews(): Reviews {
     if (!reviews) throw new HttpError(404, 'Reviews are not turned on')
     return reviews
+  }
+
+  function requireTutor(): Tutor {
+    if (!tutor) throw new HttpError(404, 'The tutor is not turned on')
+    return tutor
+  }
+
+  function requireEpisode(day: unknown): StoryEpisode {
+    const episode = store.episode(typeof day === 'string' ? day : '')
+    if (!episode) throw new HttpError(404, 'There is no episode for that day')
+    return episode
   }
 
   function requireVoice(): Voice {
@@ -220,7 +237,7 @@ export function createApp(opts: AppOptions): Server {
     const route = `${req.method} ${url.pathname}`
     if (route === 'GET /api/config')
       return {
-        app: 'japanese-trainer', ai: ai?.model ?? null, voice: !!voice, reviewDeck: reviews?.deck ?? null, login: auth && { user: auth.user(req) },
+        app: 'japanese-trainer', ai: ai?.model ?? null, tutor: !!tutor, voice: !!voice, reviewDeck: reviews?.deck ?? null, login: auth && { user: auth.user(req) },
       } satisfies ServerConfig
     requireLogin(req, route)
     switch (route) {
@@ -313,11 +330,19 @@ export function createApp(opts: AppOptions): Server {
         stories.setSteer({ text, keep: keep === true })
         return stories.state()
       }
-      case 'GET /api/story/episode': {
-        const episode = store.episode(url.searchParams.get('day') ?? '')
-        if (!episode) throw new HttpError(404, 'There is no episode for that day')
-        return episode
+      case 'GET /api/story/episode':
+        return requireEpisode(url.searchParams.get('day'))
+      case 'POST /api/story/chat': {
+        const body = await readJson<{ day?: unknown; question?: unknown; about?: unknown }>(req)
+        const episode = requireEpisode(body.day)
+        const question = cleanQuestion(body, episode.lines.length)
+        if (!question) throw new HttpError(400, 'Expected a question')
+        await requireTutor().ask(episode, question, requireAi('tutor').model)
+        return { ok: true }
       }
+      case 'POST /api/story/chat/stop':
+        await requireTutor().stop(requireEpisode((await readJson<{ day?: unknown }>(req)).day).day)
+        return { ok: true }
     }
     throw new HttpError(404, 'Not found')
   }
@@ -352,6 +377,34 @@ export function createApp(opts: AppOptions): Server {
     const data = await requireVoice().speak(await readJson<Partial<VoiceRequest>>(req), gone.signal)
     if (!data) throw new HttpError(400, 'Expected parts and a style that exists')
     sendMedia(res, 'audio/wav', data)
+  }
+
+  /** The chat about an episode as server-sent events, for as long as the browser stays. */
+  async function serveChat(req: IncomingMessage, res: ServerResponse, day: string | null) {
+    const route = 'GET /api/story/chat'
+    requireLogin(req, route)
+    const following = requireTutor()
+    const episode = requireEpisode(day)
+    const gone = new AbortController()
+    res.on('close', () => gone.abort())
+    // nginx would hold the answer back until it's complete.
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' })
+    const send = (event: TutorEvent) => void res.write(`data: ${JSON.stringify(event)}\n\n`)
+    const beat = setInterval(() => {
+      try {
+        // A login can end while somebody is reading.
+        requireLogin(req, route)
+        res.write(':\n\n')
+      } catch {
+        res.end()
+      }
+    }, HEARTBEAT)
+    try {
+      await following.follow(episode.day, { chat: (chat) => send({ chat }), text: (id, text) => send({ id, text }) }, gone.signal)
+    } finally {
+      clearInterval(beat)
+      res.end()
+    }
   }
 
   function sendMedia(res: ServerResponse, type: string, data: Buffer) {
@@ -424,11 +477,12 @@ export function createApp(opts: AppOptions): Server {
       if (req.method === 'GET' && url.pathname === '/api/review/media') return await serveMedia(req, res, url.searchParams.get('name') ?? '')
       if (req.method === 'GET' && url.pathname === '/api/anki/audio')
         return await serveAudio(req, res, url.searchParams.get('note') ?? '', url.searchParams.get('name') ?? '')
+      if (req.method === 'GET' && url.pathname === '/api/story/chat') return await serveChat(req, res, url.searchParams.get('day'))
       if (req.method === 'POST' && url.pathname === '/api/voice/speak') return await serveVoice(req, res)
       const body = JSON.stringify(await api(req, url))
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(body)
     } catch (e) {
-      const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof AiError || e instanceof AnkiCallError || e instanceof VoiceError ? 502 : 500
+      const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof AiError || e instanceof AlbedoError || e instanceof AnkiCallError || e instanceof VoiceError ? 502 : 500
       if (status === 500) console.error(e)
       const message = status === 500 ? 'Something went wrong on the server' : (e as Error).message
       if (res.headersSent) res.destroy()

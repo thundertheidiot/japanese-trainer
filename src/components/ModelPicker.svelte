@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { AiModels, AiTask } from '../../server/types'
-  import { aiModels, chooseModel } from '../lib/server.svelte'
+  import { aiModels, chooseModel, server } from '../lib/server.svelte'
 
   /** Which AI model does what. The same on all devices. */
   const TASKS: { id: AiTask; label: string }[] = [
     { id: 'story', label: 'Story' },
     { id: 'sentences', label: 'Sentences and answers' },
+    ...(server.tutor ? [{ id: 'tutor' as const, label: 'Story tutor' }] : []),
   ]
 
   let info = $state.raw<AiModels | null>(null)

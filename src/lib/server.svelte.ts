@@ -1,5 +1,5 @@
 import type {
-  AiModels, AiTask, PracticeConversation, CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer,
+  AiModels, AiTask, PracticeConversation, CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { history, updateHistory } from './history.svelte'
@@ -10,6 +10,8 @@ import { settings } from './settings.svelte'
 export const server = $state({
   online: false,
   ai: null as string | null,
+  /** Whether there is a tutor to ask about the story. */
+  tutor: false,
   /** Whether it can speak with VOICEVOX. */
   voice: false,
   reviewDeck: null as string | null,
@@ -48,6 +50,7 @@ export const serverReady: Promise<void> = call<ServerConfig>('/api/config').then
     if (c.app !== 'japanese-trainer') return
     server.online = true
     server.ai = c.ai
+    server.tutor = !!c.tutor
     server.voice = !!c.voice
     server.reviewDeck = c.reviewDeck
     server.hasLogin = !!c.login
@@ -160,6 +163,37 @@ export const story = {
   write: (req: StoryRequest) => call<StoryState>('/api/story', req),
   steer: (steer: StorySteer) => call<StoryState>('/api/story/steer', steer),
   episode: (day: string) => call<StoryEpisode>(`/api/story/episode?day=${day}`),
+}
+
+export const tutor = {
+  ask: (day: string, q: TutorQuestion) => call<{ ok: true }>('/api/story/chat', { day, ...q }),
+  stop: (day: string) => call<{ ok: true }>('/api/story/chat/stop', { day }),
+  /** Tells what is in the chat about an episode, now and as it changes, until the returned function is called. */
+  follow(day: string, to: { chat: (chat: TutorChat) => void; text: (id: string, text: string) => void; connected: (on: boolean) => void }): () => void {
+    let source: EventSource
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const open = () => {
+      source = new EventSource(`/api/story/chat?day=${day}`)
+      source.onmessage = (e) => {
+        const event = JSON.parse(e.data) as TutorEvent
+        to.connected(true)
+        if ('chat' in event) to.chat(event.chat)
+        else to.text(event.id, event.text)
+      }
+      source.onerror = () => {
+        to.connected(false)
+        // It tries again by itself after a lost connection, but not after an error reply. That could be a login that ended.
+        if (source.readyState !== EventSource.CLOSED) return
+        void call('/api/story').catch(() => {})
+        timer = setTimeout(open, 5000)
+      }
+    }
+    open()
+    return () => {
+      clearTimeout(timer)
+      source.close()
+    }
+  },
 }
 
 export const progressApi = {

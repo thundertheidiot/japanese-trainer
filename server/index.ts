@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { Albedo } from './albedo.ts'
 import { ankiClient } from './anki.ts'
 import { createApp } from './app.ts'
 import { Oidc } from './auth.ts'
 import { Reviews } from './review.ts'
 import { Store } from './store.ts'
+import { Tutor } from './tutor.ts'
 import { Voice } from './voice.ts'
 
 /**
@@ -19,6 +21,9 @@ import { Voice } from './voice.ts'
  *   VOICE_URL           VOICEVOX engine to speak with, e.g. http://127.0.0.1:50021; browsers use their own voice without it
  *   OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET   login; also needs PUBLIC_URL
  *   API_TOKEN           lets AI agents read the learner's data at /mcp and leave notes
+ *   ALBEDO_URL, ALBEDO_TOKEN    albedo's daemon, to ask a tutor about the story. Needs AI_*, for the models. The token
+ *                       lets its holder run commands as albedo's user, so this needs a login like REVIEW_DECK
+ *   ALBEDO_WORKSPACE    existing empty directory on albedo's machine for its sessions (/var/empty)
  *   REVIEW_DECK         Anki deck to review here. Needs an AnkiConnect whose Anki nobody else uses.
  */
 const env = process.env
@@ -50,8 +55,20 @@ const store = new Store(join(dataDir, 'trainer.db'))
 const ankiUrl = env.ANKI_URL || 'http://127.0.0.1:8765'
 const ai = env.AI_BASE_URL && env.AI_MODEL ? { baseUrl: env.AI_BASE_URL, model: env.AI_MODEL, apiKey: secret('AI_API_KEY') } : null
 const oidc = oidcOptions()
+const onlyHere = !env.PUBLIC_URL && ['127.0.0.1', '::1', 'localhost'].includes(host)
 // Reviews change the collection, so they are never offered to a whole network without a login.
-if (env.REVIEW_DECK && !oidc && (env.PUBLIC_URL || !['127.0.0.1', '::1', 'localhost'].includes(host))) throw new Error('REVIEW_DECK needs login (OIDC_ISSUER) unless the trainer is only used on this machine')
+if (env.REVIEW_DECK && !oidc && !onlyHere) throw new Error('REVIEW_DECK needs login (OIDC_ISSUER) unless the trainer is only used on this machine')
+
+function tutorOf(): Tutor | null {
+  if (!env.ALBEDO_URL) return null
+  // Its agent has a Python tool, and runs as albedo's user.
+  if (!oidc && !onlyHere) throw new Error('ALBEDO_URL needs login (OIDC_ISSUER) unless the trainer is only used on this machine')
+  if (!ai) throw new Error('ALBEDO_URL also needs AI_BASE_URL and AI_MODEL')
+  const token = secret('ALBEDO_TOKEN')
+  if (!token) throw new Error('ALBEDO_URL also needs ALBEDO_TOKEN')
+  return new Tutor(new Albedo({ url: env.ALBEDO_URL, token }), store, env.ALBEDO_WORKSPACE || '/var/empty')
+}
+const tutor = tutorOf()
 
 createApp({
   store,
@@ -61,8 +78,9 @@ createApp({
   auth: oidc && new Oidc(oidc, store),
   apiToken: secret('API_TOKEN'),
   reviews: env.REVIEW_DECK ? new Reviews(ankiClient(ankiUrl), env.REVIEW_DECK) : null,
+  tutor,
   voice: env.VOICE_URL ? new Voice(env.VOICE_URL, join(dataDir, 'voice')) : null,
   publicUrl: env.PUBLIC_URL,
 }).listen(port, host, () =>
-  console.log(`Japanese trainer on http://${host}:${port} (AI: ${ai?.model ?? 'off'}, login: ${oidc ? 'on' : 'off'}, reviews: ${env.REVIEW_DECK || 'off'}, voice: ${env.VOICE_URL ? 'VOICEVOX' : 'browser'})`),
+  console.log(`Japanese trainer on http://${host}:${port} (AI: ${ai?.model ?? 'off'}, login: ${oidc ? 'on' : 'off'}, reviews: ${env.REVIEW_DECK || 'off'}, tutor: ${tutor ? 'on' : 'off'}, voice: ${env.VOICE_URL ? 'VOICEVOX' : 'browser'})`),
 )
