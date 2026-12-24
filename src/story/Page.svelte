@@ -16,6 +16,7 @@
   let english = $state(false)
   let pieces = $state(false)
   let panel = $state<HTMLElement>()
+  let page: HTMLElement
   const line = $derived(open ? lines[at] : undefined)
 
   async function pick(i: number, c: Chunk | null, el?: HTMLElement) {
@@ -25,8 +26,19 @@
     open = c
     await tick()
     // Only moves the text when the panel would cover the word.
-    const over = el && panel ? el.getBoundingClientRect().bottom + 12 - panel.getBoundingClientRect().top : 0
+    // A column is read to its foot, so upright the whole page has to clear the panel.
+    const text = settings.vertical ? page : el
+    const over = text && el && panel ? text.getBoundingClientRect().bottom + 24 - panel.getBoundingClientRect().top : 0
     if (over > 0) window.scrollBy({ top: over })
+  }
+
+  /** A mouse wheel only goes up and down; columns go on to the left. */
+  function onwheel(e: WheelEvent) {
+    if (!settings.vertical || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+    const before = page.scrollLeft
+    page.scrollLeft -= e.deltaY * (e.deltaMode === 1 ? 24 : 1)
+    // At either end the wheel moves the window as usual.
+    if (page.scrollLeft !== before) e.preventDefault()
   }
 
   /** Some lines bring their own quotation marks. */
@@ -35,7 +47,8 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && open && (open = null)} />
 
-<div class="page jp" lang="ja" class:furigana={settings.story.furigana} class:room={!!open}>
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div bind:this={page} class="page jp" lang="ja" class:vertical={settings.vertical} class:furigana={settings.story.furigana} class:room={!!open} tabindex={settings.vertical ? 0 : undefined} role="region" aria-label="Story" {onwheel}>
   {#each lines as l, i (i)}<span class="sentence" class:reading={playing === i} class:picked={!!open && at === i} {@attach follow(() => playing === i)}
       >{#if l.speaker}<span class="who">{l.speaker}</span>&NoBreak;{/if}<Words line={l} quote={quoted(l)} open={at === i ? open : null} onpick={(c, el) => pick(i, c, el)} /></span
     >{/each}
@@ -59,10 +72,11 @@
 
 <style>
   .page {
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px clamp(16px, 5vw, 40px); margin-bottom: 14px;
+    padding: 10px 0; margin-bottom: 14px; max-width: 40em;
     font-size: 1.4rem; line-height: 1.75; line-break: strict;
   }
   .page.furigana { line-height: 2.05; }
+  .page.vertical { height: clamp(300px, 62dvh, 640px); max-width: 100%; width: fit-content; margin-left: auto; margin-right: auto; padding: 0 6px 12px; overflow-x: auto; }
   /* So the last lines can be scrolled out from under the panel. */
   .page.room { margin-bottom: 46vh; }
   .sentence { border-radius: 6px; }

@@ -62,6 +62,8 @@ export interface ListenSettings {
   count: number
 }
 
+/** Styles of Japanese type (see app.css). Shapes like レ, さ and ふ differ between them. */
+export type FontChoice = 'standard' | 'textbook' | 'print' | 'rounded'
 export type ThemeChoice = 'system' | 'light' | 'dark'
 
 export interface Settings {
@@ -69,6 +71,12 @@ export interface Settings {
   sourceId: string
   /** Colour scheme; 'system' follows the OS. Applied as <html data-theme> (see index.html). */
   theme: ThemeChoice
+  /** Font for Japanese. Applied as <html data-font> (see index.html). */
+  font: FontChoice
+  /** The tab Practice opens on: the last one used. */
+  practice: string
+  /** Set stories, review cards and practice sentences in columns, right to left. */
+  vertical: boolean
   /** Selected kana rows for the kana source (see lib/quiz/selection.ts). */
   selection: string[]
   vocab: VocabSettings
@@ -99,6 +107,9 @@ const allHiragana = SCRIPTS[0].groups.flatMap((g) => g.rows.map((r) => rowKey('h
 export const settings = persisted<Settings>('kana-quiz:settings:v1', {
   sourceId: 'today',
   theme: 'system',
+  font: 'standard',
+  practice: 'kana',
+  vertical: false,
   selection: ['hiragana:main:a'],
   vocab: {
     selection: allHiragana,

@@ -1,6 +1,6 @@
 import { AnkiCallError, type AnkiCall } from './anki.ts'
 import { items } from './learner.ts'
-import { afterAnswer, KNOWN_BOX, studyDay } from './schedule.ts'
+import { afterAnswer, growth, KNOWN_BOX, stageOf, studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
 import type { Badge, ItemStat, Plant, ProgressState, Quest } from './types.ts'
 
@@ -202,8 +202,6 @@ function tasksFor(day: string, ai: boolean): Task[] {
 const EMPTY: Tally = { xp: 0, right: {}, steps: 0, cards: 0, sentences: 0, story: false, cleanDuel: false }
 
 const PLANT = /^(anki:\d+$|vocab:|phrase:|hiragana:|katakana:)/
-/** Boxes count up to "known" in each of the three skills; a flower takes nearly all of it. */
-const STAGES = [2, 4, 7, 10]
 
 function garden(store: Store, now: number): Plant[] {
   const plants = new Map<string, Plant & { points: number }>()
@@ -213,11 +211,10 @@ function garden(store: Store, now: number): Plant[] {
     if (!p) plants.set(i.id, (p = { id: i.id, prompt: i.prompt, reading: i.reading, meaning: i.meaning, stage: 0, thirsty: [], points: 0 }))
     // A word heard in a sentence has the sentence as its prompt.
     if (i.skill !== 'listening' || [...i.prompt].length < [...p.prompt].length) Object.assign(p, { prompt: i.prompt, reading: i.reading, meaning: i.meaning })
-    // Kana are only ever read, so reading alone makes them bloom.
-    p.points += Math.min(i.box, KNOWN_BOX) * (/^(hira|kata)/.test(i.id) ? 3 : 1)
+    p.points += growth(i.id, i.box)
     if (i.status === 'due') p.thirsty.push(i.skill)
   }
-  return [...plants.values()].map(({ points, ...p }) => ({ ...p, stage: STAGES.filter((n) => points >= n).length }))
+  return [...plants.values()].map(({ points, ...p }) => ({ ...p, stage: stageOf(points) }))
 }
 
 const BADGES: { id: string; name: string; about: string; goal: number; count: (x: { totals: Totals; best: number; level: number; blooming: number; quests: number }) => number }[] = [

@@ -151,9 +151,10 @@
 {/if}
 
 <style>
+  .top label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; }
   .top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); margin-bottom: 8px; }
   .question {
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-height: 150px; text-align: center; outline: none;
+    background: var(--card); border-radius: 20px; padding: 16px; min-height: 150px; text-align: center; outline: none;
     display: flex; flex-direction: column; justify-content: center;
   }
   .question p { margin: 0; }
@@ -163,23 +164,23 @@
   .big { font-size: 3.4rem; line-height: 1.5; }
   .options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .option {
-    position: relative; min-height: 84px; min-width: 0; padding: 14px 12px; border-radius: 12px; border: 2px solid var(--line);
-    background: var(--card); color: var(--fg); font: inherit; font-size: 1.05rem; line-height: 1.35; cursor: pointer; overflow-wrap: anywhere;
+    position: relative; min-height: 84px; min-width: 0; padding: 14px 12px; border-radius: 16px; border: 0;
+    background: var(--soil); color: var(--fg); font: inherit; font-size: 1.05rem; line-height: 1.35; cursor: pointer; overflow-wrap: anywhere;
   }
   .option.jp { font-family: var(--font-jp); font-size: 1.5rem; line-height: 1.8; }
-  .option:hover:enabled { border-color: var(--muted); }
+  .option:hover:enabled { background: var(--soil-dark); }
   .option:disabled { cursor: default; }
-  .option.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--card)); }
-  .option.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--card)); }
+  .option :global(rt) { color: inherit; }
+  .option.ok { background: color-mix(in srgb, var(--ok) 38%, var(--card)); }
+  .option.bad { background: color-mix(in srgb, var(--bad) 38%, var(--card)); }
   kbd {
-    position: absolute; top: 6px; left: 8px; font: 400 0.68rem/1.4 var(--font-ui); color: var(--muted);
-    border: 1px solid var(--line); border-radius: 4px; padding: 0 4px;
+    position: absolute; top: 8px; left: 14px; font: inherit; font-size: 0.85rem;
   }
   .verdict { min-height: 1.4em; margin: 10px 0; text-align: center; font-weight: 600; color: var(--ok); }
   .verdict.miss { color: var(--bad); }
   .both { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .side { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
-  .side.right { border-color: var(--ok); }
+  .side { min-width: 0; background: var(--card); border-radius: 20px; padding: 12px; overflow-wrap: anywhere; }
+  .side.right { background: color-mix(in srgb, var(--ok) 20%, var(--card)); }
   .side p { margin: 0; }
   .word { font-size: 1.6rem; line-height: 1.7; }
   .side .example { margin-top: 8px; line-height: 1.9; }

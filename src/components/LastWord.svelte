@@ -29,13 +29,12 @@
 
 <style>
   .last {
-    min-height: 3.2rem; margin-top: 18px; display: flex; justify-content: center; align-items: center;
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; text-align: center;
+    min-height: 3.2rem; margin-top: 10px; display: flex; justify-content: center; align-items: center;
+    text-align: center;
   }
   .reveal { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; align-items: baseline; }
   .big { font-size: 1.4rem; font-weight: 700; color: var(--script-color); }
   .romaji { font-weight: 600; }
   .say { font-size: 1rem; }
-  .muted { color: var(--muted); }
   .note { color: var(--warn); }
 </style>

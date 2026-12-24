@@ -125,7 +125,7 @@
 
 <div class="story">
   {#if error}
-    <div class="error" role="alert">
+    <div class="error-box" role="alert">
       <p>{error}</p>
       <button class="btn small ghost" onclick={() => retry()}>Try again</button>
     </div>
@@ -156,12 +156,6 @@
 <style>
   /* Explanations mix English with Japanese. */
   .story { font-family: var(--font-ui), var(--font-jp); }
-  .muted { color: var(--muted); }
-  .error {
-    display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 10px 16px;
-    background: color-mix(in srgb, var(--bad) 10%, var(--card)); border: 1px solid var(--bad); border-radius: 12px;
-  }
-  .error p { margin: 0; }
   .past { margin-top: 24px; }
   summary { cursor: pointer; padding: 6px 0; }
   ul { list-style: none; margin: 0; padding: 0; }

@@ -15,7 +15,7 @@ export function readingLookup(): Promise<Map<string, string>> {
   }))
 }
 
-/** Anki searches for the cards to practise with. */
+/** Anki searches for the cards to practice with. */
 export const WINDOWS = [
   { id: 'rated:2:1', label: 'Failed since yesterday' },
   { id: 'rated:1', label: "Today's cards" },

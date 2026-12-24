@@ -6,10 +6,16 @@
   import { settings } from '../lib/settings.svelte'
   import { refreshProgress } from '../progress/progress.svelte'
   import { cleanField } from '../sources/anki/notes'
+  import Scene from '../garden/Scene.svelte'
+  import { stageOfInterval } from '../garden/plants'
   import { kaishiCard, type Marked } from './card'
 
   let { onclose }: { onclose: () => void } = $props()
 
+  /** How long the rain on a remembered word is seen at least; Anki often answers sooner. */
+  const POUR_MS = 420
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let pour = $state(false)
   const GRADES = ['Again', 'Hard', 'Good', 'Easy']
   let view = $state.raw<ReviewState | null>(null)
   let revealed = $state(false)
@@ -65,6 +71,7 @@
   function show(s: ReviewState) {
     view = s
     revealed = false
+    changedAt = performance.now()
     const c = s.card && kaishiCard(s.card)
     void load(c ? [c.wordAudio, c.sentenceAudio, c.picture] : [])
     if (!s.card) void finish()
@@ -98,7 +105,16 @@
     const s = view
     if (!s?.card || !revealed || ended) return
     // Sending it again after a failure is safe: the server counts each turn once.
-    if (await run(() => review.answer(s, n))) answered++
+    if (busy) return
+    pour = n > 1 && !calm
+    const seen = pour ? new Promise((r) => setTimeout(r, POUR_MS)) : null
+    const answer = async () => {
+      const next = await review.answer(s, n)
+      await seen
+      return next
+    }
+    if (await run(answer)) answered++
+    pour = false
   }
 
   async function undo() {
@@ -128,9 +144,18 @@
     else ended = true
   }
 
+  /** Show answer and the grades take each other's place: the second half of a double tap isn't meant for what just appeared. */
+  const DOUBLE_TAP_MS = 300
+  let changedAt = 0
+  function tap(e: MouseEvent, act: () => void) {
+    // `detail` is 0 when a key pressed the button.
+    if (!e.detail || performance.now() - changedAt >= DOUBLE_TAP_MS) act()
+  }
+
   function reveal() {
     if (!view?.card || busy) return
     revealed = true
+    changedAt = performance.now()
     if (card && settings.reviewAudio) play([card.wordAudio, card.sentenceAudio])
   }
 
@@ -165,53 +190,58 @@
 </div>
 
 {#if error}
-  <div class="error" role="alert">
+  <div class="error-box" role="alert">
     <p>{error}</p>
     {#if ended}
-      <div class="row"><button class="btn small" onclick={start}>Start again</button><button class="btn small ghost" onclick={onclose}>Back to Today</button></div>
+      <div class="row"><button class="btn small" onclick={start}>Start again</button><button class="btn small ghost" onclick={onclose}>Back to the garden</button></div>
     {/if}
   </div>
 {/if}
 
 {#if view?.card && !ended}
-  <article class="card" class:busy>
-    {#if card}
-      <p class="jp word">{#if revealed}{@render ruby(card.wordFurigana)}{:else}{card.word}{/if}</p>
-      <p class="jp sentence">{@render sentence(revealed ? card.sentenceFurigana : card.sentence)}</p>
-      {#if revealed}
-        <hr />
-        <p class="meaning">{card.meaning}</p>
-        <p class="muted">{card.sentenceMeaning}</p>
-        <div class="row sound">
-          {#if files[card.wordAudio]}<button class="btn small ghost" onclick={() => play([card!.wordAudio])}>▶ Word</button>{/if}
-          {#if files[card.sentenceAudio]}<button class="btn small ghost" onclick={() => play([card!.sentenceAudio])}>▶ Sentence</button>{/if}
-          <label class="muted"><input type="checkbox" bind:checked={settings.reviewAudio} /> Play by itself</label>
+  <Scene stage={stageOfInterval(view.card.intervals[2])} name={card?.word ?? ''} thirsty {pour}>
+    <article>
+      {#if card}
+        <div class="text" class:vertical={settings.vertical} style:--n={[...card.word].length}>
+          <p class="jp word" lang="ja">{#if revealed}{@render ruby(card.wordFurigana)}{:else}{card.word}{/if}</p>
+          <p class="jp sentence" lang="ja">{@render sentence(revealed ? card.sentenceFurigana : card.sentence)}</p>
         </div>
-        {#if files[card.picture]}<img src={files[card.picture]} alt="" />{/if}
-        {#if card.notes}<p class="muted notes">{card.notes}</p>{/if}
+        {#if revealed}
+          <p class="meaning">{card.meaning}</p>
+          <p class="muted">{card.sentenceMeaning}</p>
+          <div class="sound">
+            {#if files[card.wordAudio]}<button class="link" onclick={() => play([card!.wordAudio])}>▶ Word</button>{/if}
+            {#if files[card.sentenceAudio]}<button class="link" onclick={() => play([card!.sentenceAudio])}>▶ Sentence</button>{/if}
+            <label class="muted"><input type="checkbox" bind:checked={settings.reviewAudio} /> Autoplay audio</label>
+          </div>
+          {#if files[card.picture]}<img src={files[card.picture]} alt="" />{/if}
+          {#if card.notes}<p class="muted notes">{card.notes}</p>{/if}
+        {/if}
+      {:else}
+        {#each view.card.fields.slice(0, revealed ? undefined : 1) as f (f.name)}
+          {#if cleanField(f.value)}<p class="jp plain">{cleanField(f.value)}</p>{/if}
+        {/each}
       {/if}
-    {:else}
-      {#each view.card.fields.slice(0, revealed ? undefined : 1) as f (f.name)}
-        {#if cleanField(f.value)}<p class="jp plain">{cleanField(f.value)}</p>{/if}
-      {/each}
-    {/if}
-  </article>
-  <div class="answers">
-    {#if revealed}
-      {#each view.card.intervals as t, i (i)}
-        <button class="grade" data-grade={i + 1} disabled={busy} onclick={() => grade(i + 1)}><strong>{GRADES[i]}</strong><span>{t}</span></button>
-      {/each}
-    {:else}
-      <button class="btn show" disabled={busy} onclick={reveal}>Show answer</button>
-    {/if}
-  </div>
+    </article>
+    {#snippet ground()}
+      <div class="answers">
+        {#if revealed}
+          {#each view!.card!.intervals as t, i (i)}
+            <button class="grade" disabled={busy} onclick={(e) => tap(e, () => grade(i + 1))}><strong>{GRADES[i]}</strong><span>{t}</span></button>
+          {/each}
+        {:else}
+          <button class="btn show" disabled={busy} onclick={(e) => tap(e, reveal)}>Show answer</button>
+        {/if}
+      </div>
+    {/snippet}
+  </Scene>
 {:else if view && !view.card && !ended}
   <div class="done">
     <h2>{answered ? 'Done for now' : 'Nothing to review right now'}</h2>
     <p class="muted" role="status">
       {synced === 'yes' ? 'Saved and synced. Sync your other devices before reviewing there.' : synced === 'syncing' ? 'Syncing…' : 'Your answers are saved in Anki but not synced yet.'}
     </p>
-    <button class="btn" disabled={synced === 'syncing'} onclick={onclose}>Back to Today</button>
+    <button class="btn" disabled={synced === 'syncing'} onclick={onclose}>Back to the garden</button>
   </div>
 {:else if !error}
   <p class="muted" role="status">Syncing Anki…</p>
@@ -219,44 +249,38 @@
 
 <style>
   .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .top .link { min-width: 60px; min-height: 44px; }
   .link:disabled { opacity: 0.4; cursor: default; }
   .counts { display: flex; gap: 12px; font-weight: 700; }
   .new { color: var(--hiragana); }
   .learning { color: var(--bad); }
   .due { color: var(--ok); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px 18px; text-align: center; min-height: 46vh; }
-  .card.busy { opacity: 0.6; }
-  .card p { margin: 0 0 10px; }
-  .word { font-size: clamp(2.6rem, 13vw, 4.5rem); line-height: 1.5; }
-  .sentence { font-size: 1.4rem; line-height: 2; }
+  article p { margin: 0 0 6px; }
+  /* Long words shrink to stay on one line, down to a size that can still be read. */
+  .word { font-size: min(clamp(3.2rem, 14vw, 6.4rem), max(1.7rem, calc(88vw / var(--n)))); line-height: 1.55; }
+  .sentence { font-size: clamp(1.25rem, 3.2vw, 1.6rem); line-height: 2; }
   .sentence b { color: var(--accent); }
-  .meaning { font-size: 1.3rem; font-weight: 600; }
+  /* The word is the right column and its sentence the next. Long words shrink to one column. */
+  .text.vertical { width: fit-content; max-height: min(44dvh, 420px); margin: 0 auto 12px; text-align: start; max-width: 100%; overflow-x: auto; }
+  .vertical p { margin: 0; }
+  .vertical .word { font-size: min(5.6rem, 20vw, calc(40dvh / var(--n))); margin-left: 0.15em; white-space: nowrap; }
+  .meaning { font-size: 1.35rem; font-weight: 700; }
   .plain { font-size: 1.1rem; overflow-wrap: anywhere; }
-  rt { font-size: max(0.4em, 11px); font-weight: 400; color: var(--muted); }
-  hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
-  img { max-width: min(300px, 70vw); max-height: 220px; border-radius: 8px; }
-  .notes { margin-top: 12px; }
-  .muted { color: var(--muted); }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .sound { justify-content: center; margin: 14px 0; font-size: 0.9rem; }
-  .answers {
-    position: sticky; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px;
-    padding: 12px 0 max(12px, env(safe-area-inset-bottom)); background: var(--bg);
-  }
-  .show { min-height: 58px; }
+  rt { font-size: max(0.26em, 11px); font-weight: 400; color: var(--muted); }
+  .sentence rt { font-size: max(0.45em, 11px); }
+  img { max-width: min(300px, 70vw); max-height: 200px; border-radius: 16px; }
+  .sound { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: center; margin: 6px 0; font-size: 0.9rem; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .answers { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; max-width: 620px; margin: 0 auto; }
+  .show { min-height: 60px; max-width: 260px; width: 100%; justify-self: center; }
   .grade {
-    font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 58px; cursor: pointer;
-    background: var(--card); color: var(--fg); border: 1px solid var(--line); border-top: 4px solid var(--grade); border-radius: 10px;
+    font: inherit; line-height: 1.3; min-height: 60px; padding: 0; cursor: pointer; background: var(--card); color: var(--fg); border: 0; border-radius: 18px;
     /* Two quick taps are two taps, not a zoom. */
     touch-action: manipulation;
   }
-  .grade span { color: var(--muted); font-size: 0.85rem; }
-  .grade:disabled { opacity: 0.5; }
-  [data-grade='1'] { --grade: var(--bad); }
-  [data-grade='2'] { --grade: var(--warn); }
-  [data-grade='3'] { --grade: var(--ok); }
-  [data-grade='4'] { --grade: var(--hiragana); }
+  .grade:hover:not(:disabled) { background: var(--bg); }
+  .grade strong, .grade span { display: block; }
+  .grade span { color: var(--muted); font-size: 0.88rem; }
+  .grade:disabled { opacity: 0.6; }
   .done { text-align: center; padding: 15vh 0; }
-  .error { background: color-mix(in srgb, var(--bad) 10%, var(--card)); border: 1px solid var(--bad); border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; }
-  .error p { margin: 0 0 8px; }
 </style>

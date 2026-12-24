@@ -6,8 +6,9 @@ Japanese study drills: hiragana / katakana recognition, plus vocabulary and sent
 (reading, recalling and matching meanings, speed typing) with JLPT levels, spaced-repetition scheduling and
 text-to-speech. Svelte 5 + TypeScript + Vite.
 
-It opens on **Today**: your Anki reviews, which you can do right here, a drill of the meanings of words you failed, a few AI-written sentences
-using your recent words, and one grammar card. Everything you answer goes into one learner profile on
+It has three pages. **Garden** is the day's work: your Anki reviews, which you can do right here, a drill of the meanings of words you failed,
+listening, the story, a few AI-written sentences using your recent words, and one grammar card. **Practice** has everything you choose
+yourself: kana, vocabulary, your Anki cards, sentences, listening and mix-ups. **Read** is the daily story. Everything you answer goes into one learner profile on
 the server, shared by all your devices and readable by any AI you study with.
 
 ```sh
@@ -72,7 +73,7 @@ account is removed from the group meanwhile. Everyone who may log in shares one 
 
 ### Reviews
 
-`REVIEW_DECK` adds a Review button to Today for that deck (made for Kaishi 1.5k). It drives the review
+`REVIEW_DECK` makes the Reviews bed on the Garden page open that deck; without it, the bed only shows what is due (made for Kaishi 1.5k). It drives the review
 screen of a real Anki through AnkiConnect, so scheduling, limits and undo are Anki's own. That Anki must be
 one nobody else uses, such as a headless one. A timer that syncs it is fine. Add-ons or scripts that change
 cards are not: undo takes back Anki's last change, whoever made it.
@@ -189,11 +190,12 @@ server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
 src/
-  today/                Today page and how its drill and grammar card are picked
+  today/                Garden page (`today` in the code) and how its drill and grammar card are picked
+  garden/               The look: plants, fields of words, and the scene around one word at a time
   review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
   story/                Story tab: reading, word and grammar explanations, questions, grammar so far
-  progress/             XP pop-ups, the panel on Today, garden and badges
+  progress/             XP pop-ups, the page with all words and badges
   voice/                Voice picker, and clips from the server
   listen/               Listen tab: play a card's recording, type what it was
   mixups/               Mix-ups tab: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
@@ -217,7 +219,7 @@ src/
     persisted.svelte.ts localStorage-backed $state
     settings.svelte.ts  User settings
   sources/              What to quiz on; each source has a setup screen that emits QuizItems
-    registry.ts         SOURCES (shown as tabs)
+    registry.ts         SOURCES (shown under Practice)
     kana/               Kana chart rows
     vocab/              Words/phrases: filters (kana, JLPT, frequency, length), smart picking
     anki/               Words + example sentences from your Anki cards via AnkiConnect
@@ -228,8 +230,10 @@ src/
     grid/               Everything on screen at once
     match/              Match words to English meanings on a rolling board (vocab and anki)
     type/               Speed typing: a stream of words typed as romaji, with WPM and accuracy
-  components/           Shared UI: row picker, mode picker, start bar, prompt (with furigana), results
-  App.svelte            Tabs + setup → quiz → results flow
+    Round.svelte        The words up next, to tap or filter, for vocabulary and Anki
+  components/           Shared UI: settings menu, kana rows, mode picker, start bar, prompt (with furigana), results
+  App.svelte            Pages + setup → quiz → results flow
+  app.css               Colours and the shared buttons, chips and selects
 ```
 
 ## What counts as knowing a word
@@ -238,7 +242,7 @@ Reading a word, knowing what it means and recognising it by ear are separate ski
 schedule, misses and "due" date. In the history, reading is stored under the item's plain id (`anki:1`), the others
 with a suffix (`anki:1#meaning`, `anki:1#listening`; `skillId` in `server/schedule.ts`).
 
-| Skill | Practised by |
+| Skill | Practiced by |
 | --- | --- |
 | reading | One at a time, All at once, Speed typing |
 | meaning | Recall meanings, Match meanings, Sentences |
@@ -255,7 +259,7 @@ with a suffix (`anki:1#meaning`, `anki:1#listening`; `skillId` in `server/schedu
 - **Speed typing** scores a word when the run ends, so one fixed with Backspace counts as right. A word ended by
   accident is a slip: it costs speed, but isn't stored and doesn't touch the schedule. The rule is in
   `src/modes/type/slips.ts`.
-- **Today** asks for the meaning of words you failed in Anki, plus meanings you missed here. What you misread
+- **Trouble words** on the Garden page asks for the meaning of words you failed in Anki, plus meanings you missed here. What you misread
   here gets its own drill below that.
 
 ## Anki
@@ -280,10 +284,31 @@ elsewhere count) and finished rounds. Nothing is added up along the way, so devi
   nothing away.
 - A plant in the garden is a word with all its skills; it blooms when nearly all three are known, and is thirsty when one is due.
 
+### Plants
+
+Every word is drawn as a plant: seed, sprout, leaves, bud, flower (`stageOf` in `server/schedule.ts`), drooping when it's due. On a review card
+the plant shows how long Anki would wait after Good instead (`stageOfInterval` in `src/garden/plants.ts`). Colour and shape come from the word itself, so
+a word keeps its plant.
+
+Under Practice, the field shows the words of the next round. Tap some to practice only those, or tap a number such as "12 due" to draw from those.
+The Kana page can pick the rows that are due, shaky (missed before and not known yet) or not started.
+
+### Japanese font
+
+**Japanese font** under Settings changes every Japanese character: Standard (Noto Sans JP), Textbook (Klee One, close to handwriting),
+Book print (Noto Serif JP) or Rounded (Zen Maru Gothic). They come from Google Fonts and are fetched when used. English is always
+Zen Maru Gothic, from `src/assets/fonts` and without its Japanese, so it can't get mixed in. To add a font, put it in `index.html`, `app.css`,
+`FontChoice` and `SettingsMenu.svelte`.
+
+### Vertical text
+
+**Vertical text** under Settings sets stories, review cards and practice sentences in columns from right to left. Stories have the switch above the text
+too. Reading line by line stays horizontal.
+
 ### Voices
 
 With a [VOICEVOX](https://voicevox.hiroshiba.jp) engine behind it (`VOICE_URL`), the trainer reads aloud with its voices instead of
-the browser's. **Voices** in the header picks who reads drills, the story's narrator and everybody in it, and sets speed, pitch,
+the browser's. **Voices** under Settings picks who reads drills, the story's narrator and everybody in it, and sets speed, pitch,
 intonation and pauses. The choice is stored on the server, for all devices. If the engine can't be reached, the browser speaks.
 
 - A line is made once and kept in `DATA_DIR/voice` (up to 300 MB, those not heard for longest go first).
@@ -370,6 +395,9 @@ Readings come from the kuromoji tokenizer, so an occasional sentence has a wrong
 The code is [AGPL-3.0-or-later](../LICENSE). The bundled dictionary and sentence data keep their own licences:
 
 ## Credits
+
+The font files in `src/assets/fonts` are from [Zen Maru Gothic](https://github.com/googlefonts/zen-marugothic), under the
+[SIL Open Font License](../src/assets/fonts/OFL.txt).
 
 Dictionary data from [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project),
 © Electronic Dictionary Research and Development Group, used under
