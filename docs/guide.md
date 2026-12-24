@@ -34,8 +34,16 @@ AI_BASE_URL=https://openrouter.ai/api/v1 AI_MODEL=... AI_API_KEY_FILE=~/key npm 
 ### Story
 
 One episode a day, written by the AI with the words on your cards (`server/story.ts`). It gets the cast,
-summaries of the last five episodes and how the last one ended, so the story goes on. The rest is checked,
-not taken on trust:
+a running summary of the whole story, summaries of the last five episodes and how the last one ended, so the
+story goes on. It also gets the five newest learner notes, and up to eight studied words to work in that were
+missed in the last two weeks, in drills or in Anki (`weakWords`). Two right answers in a row in drills take a
+missed drill word off that list.
+
+**Change where the story goes**, below the episode, tells the AI what you want from the story: a place, a plot,
+less of something. It goes for the next episode, or for every one if you tick that. Today's episode, once
+written, stays as it is.
+
+The Japanese is checked, not taken on trust:
 
 - **Words.** kuromoji splits each line (`server/tokenizer.ts`), and `server/story-words.ts` looks every word
   up among your cards: by dictionary form, in kana, and across tokens (お願いします is three). Particles,
