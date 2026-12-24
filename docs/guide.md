@@ -106,7 +106,7 @@ read. An answer that fits two words counts half for each, and one that fits more
 guesses: studied words that share a spelling or a meaning or are one kana apart, when Anki has one of them as failed in
 the last 30 days.
 
-Clicking a line plays a duel of 8 questions. Every mix-up adds 1 to a pair and every right duel answer takes 0.25
+Clicking a line plays a duel of 8 questions. Furigana stays hidden until you've answered, unless you switch it on. Every mix-up adds 1 to a pair and every right duel answer takes 0.25
 off, so a clean duel clears two. Duel answers are stored with mode `duel` and the other word in `against`, and count
 for the word's meaning (kana: reading) like any other drill. Without a server, the map knows only this browser's answers.
 
