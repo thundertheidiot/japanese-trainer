@@ -71,6 +71,7 @@
   function show(s: ReviewState) {
     view = s
     revealed = false
+    changedAt = performance.now()
     const c = s.card && kaishiCard(s.card)
     void load(c ? [c.wordAudio, c.sentenceAudio, c.picture] : [])
     if (!s.card) void finish()
@@ -143,19 +144,18 @@
     else ended = true
   }
 
-  /** The grades appear where Show answer was: the second half of a double tap isn't a grade. */
+  /** Show answer and the grades take each other's place: the second half of a double tap isn't meant for what just appeared. */
   const DOUBLE_TAP_MS = 300
-  let revealedAt = 0
-  function tapGrade(e: MouseEvent, n: number) {
+  let changedAt = 0
+  function tap(e: MouseEvent, act: () => void) {
     // `detail` is 0 when a key pressed the button.
-    if (e.detail && performance.now() - revealedAt < DOUBLE_TAP_MS) return
-    void grade(n)
+    if (!e.detail || performance.now() - changedAt >= DOUBLE_TAP_MS) act()
   }
 
   function reveal() {
     if (!view?.card || busy) return
     revealed = true
-    revealedAt = performance.now()
+    changedAt = performance.now()
     if (card && settings.reviewAudio) play([card.wordAudio, card.sentenceAudio])
   }
 
@@ -227,10 +227,10 @@
       <div class="answers">
         {#if revealed}
           {#each view!.card!.intervals as t, i (i)}
-            <button class="grade" disabled={busy} onclick={(e) => tapGrade(e, i + 1)}><strong>{GRADES[i]}</strong><span>{t}</span></button>
+            <button class="grade" disabled={busy} onclick={(e) => tap(e, () => grade(i + 1))}><strong>{GRADES[i]}</strong><span>{t}</span></button>
           {/each}
         {:else}
-          <button class="btn show" disabled={busy} onclick={reveal}>Show answer</button>
+          <button class="btn show" disabled={busy} onclick={(e) => tap(e, reveal)}>Show answer</button>
         {/if}
       </div>
     {/snippet}
