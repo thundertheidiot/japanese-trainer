@@ -17,9 +17,13 @@
   import type { Skill } from '../../server/schedule'
   import type { QuizItem } from '../lib/quiz/types'
   import type { Quest, ReviewStatus } from '../../server/types'
-  import TodayPanel from '../progress/TodayPanel.svelte'
-  import { refreshProgress } from '../progress/progress.svelte'
-  import { ankiUrl, logout, review, server, syncHistory } from '../lib/server.svelte'
+  import type { Planted } from '../garden/Field.svelte'
+  import { stageById } from '../garden/plants'
+  import { findWords } from '../sources/anki/words'
+  import Bed from './Bed.svelte'
+  import QuestNote from './QuestNote.svelte'
+  import { progress as earned, refreshProgress } from '../progress/progress.svelte'
+  import { ankiUrl, review, server, syncHistory } from '../lib/server.svelte'
   import { buildDrill, grammarOfTheDay, type Drill, type GrammarPoint } from './today'
 
   let { onreview, ondrill, onsentences, onopen, ontab, onprogress }: {
@@ -27,14 +31,8 @@
     onreview: () => void; ondrill: (items: QuizItem[], skill: Skill) => void; onsentences: (grammar?: string) => void; onopen: (tab: 'listen' | 'story') => void
   } = $props()
 
-  /** Where a quest is done. */
-  function go(to: Quest['go']) {
-    if (to === 'listen' || to === 'story') onopen(to)
-    else if (to === 'sentences') onsentences()
-    else if (to === 'drill' && drill?.meaning.length) ondrill(drill.meaning, 'meaning')
-    else if (to === 'review' && deck) onreview()
-    else ontab(to === 'mixups' ? 'mixups' : 'anki')
-  }
+  /** Where a quest without a bed of its own is done. */
+  const go = (to: Quest['go']) => ontab(to === 'mixups' ? 'mixups' : 'anki')
 
   let day = $state(studyDay())
   let loading = $state(true)
@@ -46,6 +44,18 @@
   let drill = $state<Drill | null>(null)
   let grammar = $state<GrammarPoint | null>(null)
   let showAnswer = $state(false)
+  /** Words on the cards due in Anki, or once those are done, on today's. */
+  let cards = $state.raw<Planted[]>([])
+
+  /** More than fit on the widest screen. */
+  const SHOWN = 40
+  const p = $derived(earned.now)
+  const stages = $derived(new Map(p?.garden.map((g) => [g.id, g.stage])))
+  /** The server knows every device's answers, this browser perhaps only its own. A card you've had is past being a seed. */
+  const grown = (id: string) => Math.max(1, stages.get(id) ?? stageById(id))
+  const planted = (items: QuizItem[], done: boolean): Planted[] => items.map((i) => ({ id: i.id, prompt: i.prompt, stage: grown(i.id), thirsty: !done }))
+  const byEar = $derived((p?.garden ?? []).filter((g) => g.thirsty.includes('listening')).slice(0, SHOWN).map((g) => ({ id: g.id, prompt: g.prompt, stage: g.stage, thirsty: true })))
+  const questsFor = (...to: Quest['go'][]) => p?.quests.filter((q) => to.includes(q.go)) ?? []
 
   /** New cards count too when the deck can be done here; `is:due` leaves them out. */
   const allReviewed = $derived(due === 0 && (!deck || deck.counts.new + deck.counts.learning + deck.counts.review === 0))
@@ -75,6 +85,7 @@
       due = null
       url = null
     }
+    if (url) void showCards(url)
     try {
       drill = await buildDrill(url)
     } catch (e) {
@@ -84,144 +95,131 @@
   }
   load()
 
+  async function showCards(url: string) {
+    const left = !allReviewed
+    const inDeck = server.reviewDeck ? `"deck:${server.reviewDeck.replace(/["\\*_]/g, '\\$&')}" ` : ''
+    // Only decoration: the numbers above say if Anki has trouble.
+    const words = await findWords(url, `${inDeck}${left ? 'is:due -is:suspended -is:buried' : 'rated:1'}`).catch(() => [])
+    cards = words.slice(0, SHOWN).map((e) => ({ id: e.id, prompt: e.text, stage: grown(e.id), thirsty: left }))
+  }
+
   // Coming back from reviewing in the Anki app: look again.
   function onvisible() {
     if (document.visibilityState === 'visible' && !loading) load()
   }
 
+  const reviewText = $derived.by(() => {
+    if (due === null) return loading ? 'Checking…' : 'Unavailable while Anki is'
+    if (allReviewed) return `All caught up, ${reviewed} reviewed today`
+    const what = deck ? `${deck.counts.new} new, ${deck.counts.learning} learning, ${deck.counts.review} to review in ${server.reviewDeck}` : `${due} due. Do these in the Anki app, then sync it`
+    return `${what}. ${reviewed} reviewed today`
+  })
+
   const drillFrom = $derived.by(() => {
     if (!drill) return ''
     const parts = []
-    if (drill.failed) parts.push(`${drill.failed} you failed in Anki since yesterday`)
-    if (drill.trouble) parts.push(`${drill.trouble} whose meaning you missed here before`)
-    return parts.join(', ') || "Nothing failed lately, so here are some of this week's words"
+    if (drill.failed) parts.push(`${drill.failed} failed in Anki since yesterday`)
+    if (drill.trouble) parts.push(`${drill.trouble} missed here before`)
+    return parts.join(', ') || "Some of this week's words, as nothing failed lately"
   })
 </script>
 
 <svelte:document onvisibilitychange={onvisible} />
 
-<p class="sub">{new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-
-<TodayPanel ongo={go} onmore={onprogress} />
+<div class="day">
+  <p>{new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+  {#if p}
+    <button onclick={onprogress} aria-label="Level {p.level}, {p.today.xp} of {p.today.goal} XP today, {p.streak.days} days in a row. Show all words and badges.">
+      <span>Level {p.level} <span class="jp" lang="ja">{p.rank.ja}</span></span>
+      <span class="xp"><span class="bar" class:full={p.today.xp >= p.today.goal}><i style:width="{Math.min(100, (p.today.xp / p.today.goal) * 100)}%"></i></span>{p.today.xp} / {p.today.goal} XP</span>
+      <span>{p.streak.days} {p.streak.days === 1 ? 'day' : 'days'} in a row{p.streak.days && !p.streak.safe ? ', not counted yet today' : ''}</span>
+    </button>
+  {/if}
+</div>
 
 {#if ankiError}
-  <div class="error" role="alert"><p>{ankiError}</p><button class="btn small ghost" onclick={load}>Retry</button></div>
+  <div class="error-box" role="alert"><p>{ankiError}</p><button class="btn small ghost" onclick={load}>Retry</button></div>
 {:else if sync?.error}
-  <div class="error" role="alert">
+  <div class="error-box" role="alert">
     <p>Anki couldn't sync, so this may be out of date: {sync.error}</p>
     <button class="btn small ghost" onclick={load}>Retry</button>
   </div>
 {/if}
-{#if server.syncError}<p class="warn">Progress isn't syncing: {server.syncError}</p>{/if}
+{#if deck?.syncError}<p class="error-box" role="alert">{deck.syncError}</p>{/if}
+{#if server.syncError}<p class="muted">Progress isn't syncing: {server.syncError}</p>{/if}
 
-<ol>
-  <li class:done={allReviewed}>
-    <div class="text">
-      <h2>Anki reviews</h2>
-      <p>
-        {#if due === null}{loading ? 'Checking…' : 'Unavailable while Anki is'}
-        {:else if allReviewed}All caught up. {reviewed} reviewed today.
-        {:else}{due} due, {reviewed} reviewed today.{#if !server.reviewDeck}{' '}Do these in the Anki app, then sync it.{/if}{/if}
-      </p>
-      {#if deck}
-        <p>{server.reviewDeck}: {deck.counts.new} new, {deck.counts.learning} learning, {deck.counts.review} to review</p>
-        {#if deck.syncError}<p class="bad">{deck.syncError}</p>{/if}
-      {/if}
-    </div>
-    {#if server.reviewDeck}
-      <button class="btn small" disabled={!deck} onclick={onreview}>Review</button>
-    {:else}
-    <button class="btn small ghost" onclick={load} disabled={loading}>{loading ? 'Checking…' : 'Check again'}</button>
-    {/if}
-  </li>
-
-  <li class:done={isDone('drill')}>
-    <div class="text">
-      <h2>Trouble words</h2>
-      <p>
-        {#if !drill}{loading ? 'Collecting…' : 'Unavailable'}
-        {:else if drill.meaning.length}{drillFrom}. Do you remember what they mean?
-        {:else}Nothing to drill. Practise something in the other tabs first.{/if}
-      </p>
-      {#if drill?.meaning.length}<p class="jp words">{drill.meaning.map((i) => i.prompt).join('　')}</p>{/if}
-    </div>
-    <button class="btn small" disabled={!drill?.meaning.length} onclick={() => ondrill(drill!.meaning, 'meaning')}>Drill {drill?.meaning.length || ''}</button>
-  </li>
-
+<ul class="beds">
+  <Bed
+    title="Reviews" text={reviewText} items={cards} done={allReviewed} quests={questsFor('review')}
+    action={server.reviewDeck ? 'Review' : loading ? 'Checking…' : 'Check again'} disabled={server.reviewDeck ? !deck : loading}
+    onclick={() => (server.reviewDeck ? onreview() : void load())}
+  />
+  <Bed
+    title="Trouble words" done={isDone('drill')} items={planted(drill?.meaning ?? [], isDone('drill'))} quests={questsFor('drill')}
+    text={!drill ? (loading ? 'Collecting…' : 'Unavailable') : drill.meaning.length ? drillFrom : 'Nothing to drill. Practice something first'}
+    action={isDone('drill') ? 'Again' : 'Recall meanings'} disabled={!drill?.meaning.length} onclick={() => ondrill(drill!.meaning, 'meaning')}
+  />
   {#if drill?.reading.length}
-    <li class:done={isDone('readings')}>
-      <div class="text">
-        <h2>Misread</h2>
-        <p>{drill.reading.length} you misread here before, or failed in Anki and that have no meaning to ask.</p>
-        <p class="jp words">{drill.reading.map((i) => i.prompt).join('　')}</p>
-      </div>
-      <button class="btn small" onclick={() => ondrill(drill!.reading, 'reading')}>Drill {drill.reading.length}</button>
-    </li>
+    <Bed
+      title="Misread" text="{drill.reading.length} to read again" done={isDone('readings')} items={planted(drill.reading, isDone('readings'))}
+      action={isDone('readings') ? 'Again' : 'Read'} onclick={() => ondrill(drill!.reading, 'reading')}
+    />
   {/if}
+  <Bed
+    title="Listening" text={byEar.length ? `${byEar.length === SHOWN ? `${SHOWN} or more` : byEar.length} due` : 'Recordings from your cards'} done={isDone('listen')} items={byEar} quests={questsFor('listen')}
+    action={isDone('listen') ? 'Again' : 'Listen'} onclick={() => onopen('listen')}
+  />
+</ul>
 
-  <li class:done={isDone('sentences')}>
-    <div class="text">
-      <h2>Sentences</h2>
-      <p>{server.ai ? 'Translate a few new sentences made from your recent words.' : 'Needs an AI model set up on the server.'}</p>
-    </div>
-    <button class="btn small" disabled={!server.ai} onclick={() => onsentences()}>Practise</button>
+<ul class="more bleed">
+  <li>
+    <div><h2>Story {#if isDone('story')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? "Today's episode" : 'Needs an AI model set up on the server'}<QuestNote quests={questsFor('story')} /></p></div>
+    <button class="btn small ghost" disabled={!server.ai} onclick={() => onopen('story')}>Read</button>
   </li>
-
-  <li class:done={isDone('listen')}>
-    <div class="text">
-      <h2>Listening</h2>
-      <p>Hear your words and their sentences without the text.</p>
-    </div>
-    <button class="btn small" onclick={() => onopen('listen')}>Listen</button>
+  <li>
+    <div><h2>Sentences {#if isDone('sentences')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? 'Translate a few made from your recent words' : 'Needs an AI model set up on the server'}<QuestNote quests={questsFor('sentences')} /></p></div>
+    <button class="btn small ghost" disabled={!server.ai} onclick={() => onsentences()}>Translate</button>
   </li>
-
-  <li class:done={isDone('story')}>
-    <div class="text">
-      <h2>Story</h2>
-      <p>{server.ai ? "Today's episode, written with the words you know." : 'Needs an AI model set up on the server.'}</p>
-    </div>
-    <button class="btn small" disabled={!server.ai} onclick={() => onopen('story')}>Read</button>
-  </li>
-
   {#if grammar}
-    <li class:done={isDone('grammar')}>
-      <div class="text">
-        <h2>Grammar</h2>
-        <p class="jp q">{grammar.question}</p>
+    <li>
+      <div>
+        <h2>Grammar card {#if isDone('grammar')}<span class="ok">Done</span>{/if}</h2>
+        <p class="jp">{grammar.question}</p>
         {#if showAnswer}<p class="jp">{grammar.answer}</p>{/if}
       </div>
       {#if !showAnswer}
-        <button class="btn small" onclick={() => { showAnswer = true; if (!server.ai) markDone('grammar') }}>Show</button>
+        <button class="btn small ghost" onclick={() => { showAnswer = true; if (!server.ai) markDone('grammar') }}>Show</button>
       {:else if server.ai}
-        <button class="btn small" onclick={() => onsentences(`${grammar!.question} ${grammar!.answer}`)}>Use it</button>
+        <button class="btn small ghost" onclick={() => onsentences(`${grammar!.question} ${grammar!.answer}`)}>Use it</button>
       {/if}
     </li>
   {/if}
-</ol>
-{#if server.user}<p class="user">{server.user} · <button class="link" onclick={logout}>Log out</button></p>{/if}
+  {#each questsFor('mixups', 'anki') as q (q.id)}
+    <li>
+      <div><h2>{q.go === 'mixups' ? 'Mix-ups' : 'Your cards'}</h2><p><QuestNote quests={[q]} /></p></div>
+      <button class="btn small ghost" onclick={() => go(q.go)}>Go</button>
+    </li>
+  {/each}
+</ul>
 
 <style>
-  .sub { color: var(--muted); margin: 0 0 16px; }
-  ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  li {
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent);
-    border-radius: 12px; padding: 14px 16px;
-  }
-  li.done { border-left-color: var(--ok); }
-  li.done h2::after { content: '✓ done'; margin-left: 8px; font-size: 0.8rem; color: var(--ok); }
-  .text { min-width: 0; }
-  li .btn { flex: none; min-height: 40px; }
-  h2 { font-size: 1.05rem; margin: 0 0 2px; }
-  li p { margin: 0; color: var(--muted); }
-  li .q, li .words { color: var(--fg); }
-  .words { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .error {
-    display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 10px 16px;
-    background: color-mix(in srgb, var(--bad) 10%, var(--card)); border: 1px solid var(--bad); border-radius: 12px;
-  }
-  .error p { margin: 0; }
-  li .bad { color: var(--bad); }
-  .user { color: var(--muted); font-size: 0.85rem; text-align: center; margin-top: 24px; }
-  .warn { color: var(--muted); }
+  .day { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 24px; }
+  .day p { margin: 0; color: var(--muted); }
+  .day button { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 22px; min-height: 44px; padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+  .day button:hover { color: var(--accent); }
+  .xp { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+  .bar { width: 90px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); transition: width 0.6s; }
+  .bar.full i { background: var(--ok); }
+  ul { list-style: none; margin-block: 0; }
+  .beds { padding: 0; }
+  /* The rest of the day has no words of its own to show, so it's all ground. */
+  .more { flex: 1; margin-top: 18px; padding-block: 8px 32px; background: var(--soil); }
+  .more li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; }
+  .more li + li { border-top: 1px solid var(--soil-dark); }
+  .more div { min-width: 0; overflow-wrap: anywhere; }
+  .more .btn { flex: none; min-height: 44px; background: var(--card); }
+  h2 { font-size: 1.15rem; margin: 0; }
+  .more p { margin: 0; }
+  .ok { margin-left: 6px; font-size: 0.9rem; }
 </style>

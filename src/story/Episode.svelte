@@ -90,6 +90,7 @@
   <div class="bar" class:playing={playing >= 0}>
     <label class="muted"><input type="checkbox" bind:checked={settings.story.furigana} /> Furigana</label>
     <label class="muted"><input type="checkbox" bind:checked={() => settings.story.view === 'lines', (on) => (settings.story.view = on ? 'lines' : 'page')} /> Line by line</label>
+    {#if settings.story.view === 'page'}<label class="muted"><input type="checkbox" bind:checked={settings.vertical} /> Vertical</label>{/if}
     {#if canSpeak()}<button class="link" onclick={playAll}>{playing >= 0 ? 'Stop' : 'Listen to it all'}</button>{/if}
     <span class="muted">Tap a word to see what it does.{#if hasNew}{' '}<span class="dotted">Dotted</span> words are new.{/if}</span>
   </div>
@@ -122,11 +123,10 @@
 {#if phase === 'read' || phase === 'done'}{@render children()}{/if}
 
 <style>
-  h2 { font-size: 1.25rem; margin: 0 0 12px; }
+  h2 { font-size: 1.5rem; margin: 0 0 12px; }
   h3 { font-size: 1.2rem; margin: 0 0 8px; }
   h2 .muted, h3 .muted { font-weight: 400; font-size: 1rem; }
-  .muted { color: var(--muted); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .card { background: var(--card); border-radius: 20px; padding: 20px; }
   .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 4px; }
   ol { list-style: none; margin: 0 0 14px; padding: 4px 16px; }
   .bar { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; font-size: 0.9rem; }

@@ -52,7 +52,6 @@
   p { margin: 0 0 8px; }
   p:last-child { margin: 0; }
   .word { font-weight: 600; font-size: 1.1rem; }
-  .muted { color: var(--muted); }
   .block { display: block; font-size: 0.9rem; }
   dl { margin: 0; }
   dl div { display: grid; grid-template-columns: minmax(4.5em, auto) minmax(0, 1fr); gap: 12px; padding: 3px 0; }

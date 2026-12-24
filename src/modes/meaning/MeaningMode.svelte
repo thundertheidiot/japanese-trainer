@@ -2,6 +2,8 @@
   import { tick, untrack } from 'svelte'
   import LastWord from '../../components/LastWord.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
+  import Scene from '../../garden/Scene.svelte'
+  import { stageById } from '../../garden/plants'
   import WordHint from '../../components/WordHint.svelte'
   import { answerLabel } from '../../lib/quiz/answer'
   import { gradeMeaning } from '../../lib/quiz/meaning'
@@ -92,6 +94,7 @@
   <div class="progress"><div style:width="{(done / total) * 100}%"></div></div>
 
   {#if current}
+    <Scene stage={stageById(current.id)} name={current.prompt} thirsty={missed}>
     <div class="card" class:bad={missed} data-script={current.script}>
       <div class="tagline">
         {#if showScriptLabel}<ScriptTag script={current.script} />{/if}
@@ -128,26 +131,27 @@
       </div>
     </div>
     {#if !missed}<LastWord item={last} {note} empty="The reading and full meaning show up after your answer." />{/if}
+      {#snippet ground()}
+        <div class="score">
+          <span class="ok">✓ {tracker.firstTryCorrect}</span>
+          <span class="bad">✗ {tracker.misses}</span>
+        </div>
+        <p class="hint">One meaning is enough. Enter to check, and again to continue after a miss. If a miss was fair, choose “I was right”. Esc to quit.</p>
+      {/snippet}
+    </Scene>
   {/if}
-
-  <div class="score">
-    <span class="ok">✓ {tracker.firstTryCorrect}</span>
-    <span class="bad">✗ {tracker.misses}</span>
-  </div>
-  <p class="hint">One meaning is enough. Enter to check, and again to continue after a miss. If a miss was fair, choose “I was right”. Esc to quit.</p>
 </div>
 
 <style>
-  .wrap { max-width: 520px; margin: 0 auto; text-align: center; }
+  .wrap { flex: 1; display: flex; flex-direction: column; text-align: center; }
   .top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 0.9rem; }
-  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 10px 0 24px; }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 10px 0 12px; }
   .progress > div { height: 100%; background: var(--accent); transition: width 0.15s; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 16px 24px; }
   .tagline { min-height: 1.2rem; }
-  .word { line-height: 1.5; font-weight: 700; overflow-wrap: anywhere; }
+  .word { line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
   .answer {
     width: 100%; max-width: 380px; margin-top: 18px; font: inherit; font-size: 1.3rem; text-align: center;
-    padding: 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--bg); color: var(--fg); outline: none;
+    padding: 10px; border: 0; border-bottom: 3px solid var(--line); border-radius: 0; background: none; color: var(--fg); outline: none;
   }
   .answer:focus { border-color: var(--accent); }
   .card.bad .answer { border-color: var(--bad); color: var(--bad); }
@@ -155,8 +159,7 @@
   .reading { margin: 4px 0 0; color: var(--muted); }
   .actions { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
   .actions .btn { min-height: 40px; }
-  .score { display: flex; justify-content: center; gap: 18px; margin-top: 14px; font-weight: 600; }
-  .score .ok { color: var(--ok); }
-  .score .bad { color: var(--bad); }
-  .hint { color: var(--muted); font-size: 0.85rem; margin-top: 16px; }
+  .score { display: flex; justify-content: center; gap: 22px; font-weight: 700; font-size: 1.1rem; }
+  .hint { font-size: 0.85rem; margin: 6px auto 0; max-width: 60ch; }
+  @media (max-width: 560px) { .hint { display: none; } }
 </style>

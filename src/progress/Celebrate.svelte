@@ -44,7 +44,6 @@
   dialog::backdrop { background: rgb(0 0 0 / 0.5); }
   h2 { font-size: 2.6rem; margin: 4px 0; color: var(--accent); }
   p { margin: 0; }
-  .muted { color: var(--muted); }
   .rank { font-size: 1.2rem; margin-bottom: 22px; }
   .confetti { position: absolute; inset: 0; pointer-events: none; }
   .confetti i { position: absolute; top: -12px; width: 7px; height: 11px; border-radius: 2px; opacity: 0; animation: fall 2.2s ease-in forwards; }

@@ -79,7 +79,7 @@ function wordFrom(e: StudyEvent, id: string): Word | null {
 
 /**
  * Finds words by item id. Dictionary words count as the card for the same word, so that a word
- * practised in two places is on the map once.
+ * practiced in two places is on the map once.
  */
 export class WordIndex {
   readonly words: Word[]

@@ -135,11 +135,10 @@
 {/if}
 
 <style>
-  .muted { color: var(--muted); }
   .small { font-size: 0.85rem; }
   .error { color: var(--bad); font-weight: 600; }
   .news { color: var(--ok); font-weight: 600; outline: none; }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .panel { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
   .panel p { margin: 0 0 6px; }
   .panel.map { padding: 6px; }
   .panel .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 8px; font-size: 0.85rem; }

@@ -246,7 +246,6 @@
   }
   .timer { font-size: 1.3rem; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
   .spacer { flex: 1; }
-  .muted { color: var(--muted); }
   .bar strong { font-variant-numeric: tabular-nums; }
 
   .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px; margin: 4px 0 20px; }

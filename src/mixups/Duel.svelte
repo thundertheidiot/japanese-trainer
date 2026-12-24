@@ -149,7 +149,7 @@
 <style>
   .top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); margin-bottom: 8px; }
   .question {
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-height: 150px; text-align: center; outline: none;
+    background: var(--card); border-radius: 20px; padding: 16px; min-height: 150px; text-align: center; outline: none;
     display: flex; flex-direction: column; justify-content: center;
   }
   .question p { margin: 0; }
@@ -174,7 +174,7 @@
   .verdict { min-height: 1.4em; margin: 10px 0; text-align: center; font-weight: 600; color: var(--ok); }
   .verdict.miss { color: var(--bad); }
   .both { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .side { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
+  .side { min-width: 0; background: var(--card); border-radius: 20px; padding: 12px; overflow-wrap: anywhere; }
   .side.right { border-color: var(--ok); }
   .side p { margin: 0; }
   .word { font-size: 1.6rem; line-height: 1.7; }

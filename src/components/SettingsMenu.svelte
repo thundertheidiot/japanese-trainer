@@ -1,0 +1,40 @@
+<script lang="ts">
+  import { logout, server } from '../lib/server.svelte'
+  import { settings } from '../lib/settings.svelte'
+
+  /** What applies everywhere, behind one button. */
+  let { onvoices }: { onvoices: () => void } = $props()
+  let menu: HTMLElement
+</script>
+
+<button class="open" popovertarget="settings-menu">Settings</button>
+<div id="settings-menu" popover bind:this={menu}>
+  <label>Theme
+    <select bind:value={settings.theme}>
+      <option value="system">Same as device</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </label>
+  <label class="check">
+    <input type="checkbox" bind:checked={settings.vertical} />
+    <span>Vertical text<small>Stories, review cards and practice sentences, right to left</small></span>
+  </label>
+  {#if server.voice}<button class="btn small ghost" onclick={() => { menu.hidePopover(); onvoices() }}>Voices</button>{/if}
+  {#if server.user}<p class="muted">{server.user} <button class="link" onclick={logout}>Log out</button></p>{/if}
+</div>
+
+<style>
+  .open { font: inherit; color: var(--muted); background: none; border: 0; padding: 0; min-height: 44px; margin-left: auto; cursor: pointer; }
+  .open:hover { color: var(--fg); }
+  #settings-menu {
+    inset: 60px max(14px, calc((100vw - 1120px) / 2)) auto auto; width: min(320px, calc(100vw - 28px)); margin: 0; padding: 18px;
+    background: var(--card); color: var(--fg); border: 0; border-radius: 18px; box-shadow: 0 8px 32px rgb(0 0 0 / 0.24);
+  }
+  #settings-menu:popover-open { display: grid; gap: 16px; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .check { justify-content: flex-start; align-items: flex-start; cursor: pointer; }
+  .check input { width: 18px; height: 18px; margin: 3px 0 0; }
+  small { display: block; color: var(--muted); font-size: 0.85rem; }
+  p { margin: 0; display: flex; justify-content: space-between; align-items: center; }
+</style>

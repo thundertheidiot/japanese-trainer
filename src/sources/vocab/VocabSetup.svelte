@@ -2,18 +2,18 @@
   import { skillId, SKILLS } from '../../../server/schedule'
   import ModePicker from '../../components/ModePicker.svelte'
   import ScriptColumn from '../../components/ScriptColumn.svelte'
-  import StartBar from '../../components/StartBar.svelte'
   import { SCRIPTS } from '../../data/kana'
   import { VOCAB_KINDS, type VocabEntry } from '../../data/vocab/types'
-  import { history, resetHistory, statusOf, type ItemStatus } from '../../lib/history.svelte'
+  import { history, resetHistory } from '../../lib/history.svelte'
   import { toggleKeys } from '../../lib/quiz/selection'
-  import { shuffle } from '../../lib/quiz/shuffle'
   import type { QuizItem } from '../../lib/quiz/types'
   import { syncHistory } from '../../lib/server.svelte'
   import { currentModeId, settings } from '../../lib/settings.svelte'
   import { getMode } from '../../modes/registry'
   import type { SourceSetupProps } from '../types'
-  import { filterVocab, pickSmart } from './filter'
+  import Filters from '../Filters.svelte'
+  import Round from '../Round.svelte'
+  import { filterVocab } from './filter'
   import { sharedSpellings, toQuizItem } from './items'
   import { loadSentences, loadVocab } from './load'
 
@@ -33,17 +33,8 @@
 
   const selection = $derived(new Set(v.selection))
   const matching = $derived(entries ? filterVocab(entries, v).filter((e) => e.kind !== 'sentence' || !mode.noSentences) : [])
-  const roundSize = $derived(v.count ? Math.min(v.count, matching.length) : matching.length)
-  /** In smart order, preview what the next round will actually contain. */
   /** Smart order needs the history; untracked rounds just draw at random from the filters. */
   const smart = $derived(settings.trackProgress && v.order === 'smart')
-  const preview = $derived(smart ? pickSmart(matching, Math.min(18, roundSize), Date.now(), mode.skill) : shuffle(matching).slice(0, 18))
-  const counts = $derived.by(() => {
-    const now = Date.now()
-    const c: Record<ItemStatus, number> = { due: 0, new: 0, learning: 0, known: 0 }
-    for (const e of matching) c[statusOf(skillId(e.id, mode.skill), now)]++
-    return c
-  })
 
   const TOP_N = [500, 1000, 2500, 5000, 10000, 20000, 0]
   const LENGTHS = [0, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20]
@@ -77,23 +68,18 @@
     void syncHistory()
   }
 
-  function start() {
-    const picked = smart ? pickSmart(matching, roundSize, Date.now(), mode.skill) : shuffle(matching).slice(0, roundSize)
+  function start(picked: VocabEntry[]) {
     const shared = sharedSpellings(words ?? [])
     const items = picked.map((e) => toQuizItem(e, { showFurigana: v.showFurigana, shared })).filter((i): i is QuizItem => !!i)
     onstart(items)
   }
 </script>
 
-<p class="sub">
-  {#if v.kanaFilter}Words and phrases that use only the kana you've selected.{:else}Common words and phrases.{/if}
-  {#if settings.trackProgress}Words you get wrong come back sooner; words you know come back less often.
-  {:else}Progress tracking is off: rounds draw at random and don't change your history.{/if}
-</p>
 <ModePicker />
 
-<div class="panel">
-  <div class="field">
+<Filters>
+<div class="options">
+  <div>
     <span class="label">Content</span>
     <div class="chips">
       {#each VOCAB_KINDS as k (k.id)}
@@ -103,7 +89,7 @@
       {/each}
     </div>
   </div>
-  <div class="field">
+  <div>
     <span class="label">Kanji</span>
     <div class="chips">
       <label class="chip" class:on={v.includeKanji}><input type="checkbox" bind:checked={v.includeKanji} />Include kanji words</label>
@@ -112,7 +98,7 @@
       </label>
     </div>
   </div>
-  <div class="field">
+  <div>
     <span class="label">Extras</span>
     <div class="chips">
       <label class="chip" class:on={v.kanaFilter} title="Only words written with the kana rows selected below">
@@ -123,7 +109,6 @@
       </label>
     </div>
   </div>
-  <div class="field row">
     <label title="Words on the JLPT vocabulary lists, up to this level">
       <span class="label">JLPT</span>
       <select bind:value={v.jlpt}>
@@ -161,7 +146,6 @@
         {#each COUNTS as n (n)}<option value={n}>{n || 'All'}</option>{/each}
       </select>
     </label>
-  </div>
 </div>
 
 {#if v.kanaFilter}
@@ -171,35 +155,20 @@
       <ScriptColumn {script} {selection} ontoggle={(keys) => (v.selection = toggleKeys(v.selection, keys))} />
     {/each}
   </div>
-  <button class="link copy" onclick={() => (v.selection = [...settings.selection])}>Copy selection from the Kana tab</button>
+  <button class="link copy" onclick={() => (v.selection = [...settings.selection])}>Copy the rows chosen under Kana</button>
 {/if}
 
-<h3>
-  {#if loadError}Couldn't load the dictionary: {loadError}
-  {:else if !entries}Loading dictionary…
-  {:else}{matching.length.toLocaleString()} matching{/if}
-</h3>
+</Filters>
+
+{#if loadError}<p class="error-box" role="alert">Couldn't load the dictionary: {loadError}</p>
+{:else if !entries}<p class="muted" role="status">Loading the dictionary…</p>
+{:else if !matching.length}<p class="muted">Nothing matches yet. {v.kanaFilter ? 'Select more kana rows or loosen' : 'Loosen'} the filters.</p>{/if}
 {#if mode.noSentences && v.kinds.sentence}<p class="muted">{mode.name} leaves sentences out.</p>{/if}
-{#if entries && matching.length}
-  <div class="stats">
-    {#each Object.entries(counts) as [status, n] (status)}
-      <span class="stat" data-status={status}><i></i>{n.toLocaleString()} {status}</span>
-    {/each}
-    {#if hasProgress}<button class="link" disabled={resetting} onclick={resetProgress}>Reset progress</button>{/if}
-    {#if !settings.trackProgress}<span class="paused">tracking off</span>{/if}
-  </div>
-{/if}
-{#if preview.length}
-  <div class="preview">
-    {#each preview as e (e.id)}
-      <span class="jp word" data-status={statusOf(skillId(e.id, mode.skill))} title={`${e.reading} — ${e.meaning}`}>{e.text}</span>
-    {/each}
-  </div>
-{:else if entries}
-  <p class="muted">Nothing matches yet. {v.kanaFilter ? 'Select more kana rows or loosen' : 'Loosen'} the filters.</p>
-{/if}
+{#if !settings.trackProgress}<p class="muted">Progress tracking is off: words are drawn at random and your history stays as it is.</p>{/if}
 
-<StartBar count={roundSize} unit={roundSize === 1 ? 'word' : 'words'} onstart={start} />
+<Round {matching} {smart} count={v.count} skill={mode.skill} unit="word" onstart={start}>
+  {#if hasProgress}<button class="link" disabled={resetting} onclick={resetProgress}>Reset progress</button>{/if}
+</Round>
 
 <p class="credit">
   Dictionary data: <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project" target="_blank" rel="noreferrer">JMdict</a>
@@ -209,44 +178,10 @@
 </p>
 
 <style>
-  .sub { color: var(--muted); margin: 0 0 16px; }
-  .panel {
-    display: flex; flex-wrap: wrap; gap: 14px 28px; background: var(--card); border: 1px solid var(--line);
-    border-radius: 12px; padding: 14px 16px;
-  }
-  .field { display: flex; flex-direction: column; gap: 6px; }
-  .field.row { flex-flow: row wrap; gap: 16px; }
-  .field.row label { display: flex; flex-direction: column; gap: 6px; }
-  .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
-    padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--chip);
-  }
-  .chip input { display: none; }
-  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-  .chip.disabled { opacity: 0.4; cursor: not-allowed; }
-  select:disabled { opacity: 0.5; }
-  select {
-    font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line);
-    background: var(--chip); color: var(--fg);
-  }
-  h3 { margin: 22px 0 10px; font-size: 1rem; }
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
-  .copy { margin-top: 6px; }
-  .preview { display: flex; flex-wrap: wrap; gap: 6px; }
-  .word { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-size: 1.1rem; }
-  .muted { color: var(--muted); }
-  [data-status='due'] { --status: var(--accent); }
-  [data-status='new'] { --status: var(--hiragana); }
-  [data-status='learning'] { --status: var(--warn); }
-  [data-status='known'] { --status: var(--ok); }
-  .stats { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: -4px 0 10px; color: var(--muted); font-size: 0.9rem; }
-  .stat { display: inline-flex; align-items: center; gap: 6px; }
-  .paused { color: var(--warn); }
-  .stat i { width: 8px; height: 8px; border-radius: 50%; background: var(--status); }
-  .word { border-bottom: 3px solid var(--status, var(--line)); }
-  .credit { color: var(--muted); font-size: 0.8rem; margin-top: 24px; text-align: center; }
+  h3 { margin: 6px 0 10px; font-size: 1.1rem; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  .copy { margin: -12px 0 20px; align-self: flex-start; }
+  .credit { color: var(--muted); font-size: 0.8rem; margin: 20px 0; text-align: center; }
   .credit a { color: inherit; }
 </style>

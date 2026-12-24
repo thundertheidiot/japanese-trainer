@@ -238,7 +238,7 @@ Reading a word, knowing what it means and recognising it by ear are separate ski
 schedule, misses and "due" date. In the history, reading is stored under the item's plain id (`anki:1`), the others
 with a suffix (`anki:1#meaning`, `anki:1#listening`; `skillId` in `server/schedule.ts`).
 
-| Skill | Practised by |
+| Skill | Practiced by |
 | --- | --- |
 | reading | One at a time, All at once, Speed typing |
 | meaning | Recall meanings, Match meanings, Sentences |

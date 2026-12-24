@@ -7,6 +7,13 @@ const MAX_BOX = INTERVAL_DAYS.length - 1
 /** Boxes at or above this (a week or more between reviews) count as known. */
 export const KNOWN_BOX = 4
 
+/** Boxes count up to "known" in each skill; a flower takes nearly all three. */
+const STAGES = [2, 4, 7, 10]
+/** Kana are only ever read, so reading alone makes them bloom. */
+export const growth = (id: string, box: number): number => Math.min(box, KNOWN_BOX) * (/^(hira|kata)/.test(id) ? 3 : 1)
+/** 0 seed, 1 sprout, 2 leaves, 3 bud, 4 in bloom, from the `growth` of all skills together. */
+export const stageOf = (points: number): number => STAGES.filter((n) => points >= n).length
+
 /** What an answer shows you can do with an item. Each skill has a schedule of its own. */
 export type Skill = 'reading' | 'meaning' | 'listening'
 export const SKILLS: Skill[] = ['reading', 'meaning', 'listening']

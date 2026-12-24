@@ -118,13 +118,12 @@
   h3 { font-size: 1rem; margin: 20px 0 8px; }
   .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; margin-bottom: 12px; }
   .row label { grid-column: 1 / -1; font-size: 0.9rem; color: var(--muted); }
-  select { font: inherit; min-width: 0; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); }
+  select { font: inherit; min-width: 0; width: 100%; padding: 8px 10px; border-radius: 12px; border: 0; background: var(--chip); color: var(--fg); }
   .row .btn { min-width: 72px; }
   .tone { display: grid; grid-template-columns: 6em 3em 1fr 3em; gap: 8px; align-items: center; min-height: 40px; }
   .tone input { width: 100%; min-width: 0; }
   .tone .muted:last-child { text-align: left; }
   .tone span { font-size: 0.8rem; text-align: right; }
-  .muted { color: var(--muted); }
   @media (max-width: 480px) {
     .tone { grid-template-columns: 5.5em 1fr; }
     .tone span { display: none; }
