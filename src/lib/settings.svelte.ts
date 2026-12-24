@@ -74,6 +74,7 @@ export interface Settings {
   vocab: VocabSettings
   anki: AnkiSettings
   sentences: SentenceSettings
+  story: { furigana: boolean }
   listen: ListenSettings
   /** Fallback mode for sources without their own choice yet (also the pre-per-source setting). */
   modeId: string
@@ -122,6 +123,7 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
     fields: {},
   },
   sentences: { window: 'rated:7', direction: 'ja-en', count: 5, furigana: false },
+  story: { furigana: true },
   listen: { window: 'rated:7', what: 'sentence', answer: 'meaning', count: 10 },
   modeId: 'single',
   modeBySource: {},

@@ -1,4 +1,5 @@
 /** Shapes shared by the server and the web app. Types only. */
+import type { Token } from './grammar.ts'
 
 /** See src/lib/history.svelte.ts for what the fields mean. */
 export interface ItemStat {
@@ -140,4 +141,72 @@ export interface CheckResult {
   feedback: string
   /** Studied words the answer got wrong. */
   missedIds: string[]
+}
+
+/** Someone in the story. Names are in katakana, so they are easy to read and to tell from words. */
+export interface StoryPerson {
+  name: string
+  about: string
+}
+
+/** A word, ending or punctuation mark of a story line. */
+export interface StoryPiece {
+  segments: { text: string; ruby?: string }[]
+  /** 'new' words are on none of the studied cards. Grammar is everything that isn't looked up as a word. */
+  kind: 'known' | 'new' | 'grammar' | 'name'
+  /** Dictionary form and its reading. */
+  base: string
+  reading: string
+  /** Ids of the learner's cards for it, in `StoryEpisode.words`. */
+  cards: string[]
+  /** The tokens it's made of, `to` exclusive. */
+  from: number
+  to: number
+}
+
+export interface StoryLine {
+  /** Empty for the narrator. */
+  speaker: string
+  /** Japanese with 漢字[かんじ] furigana markup. */
+  ja: string
+  en: string
+  pieces: StoryPiece[]
+  tokens: Token[]
+  /** Grammar points in it, as token ranges. */
+  grammar: { id: string; from: number; to: number }[]
+  /** Different words in it that are new. One is the limit, but the AI doesn't always keep to it. */
+  newWords: number
+}
+
+export interface StoryEpisode {
+  /** Study day it was written for, YYYY-MM-DD. */
+  day: string
+  number: number
+  title: string
+  lines: StoryLine[]
+  /** For the AI, when it writes the next one. */
+  summary: string
+  /** Everybody met so far. */
+  cast: StoryPerson[]
+  /** Studied and upcoming cards whose words are in it. */
+  words: StudyWord[]
+  /** Grammar point ids. `missing` was meant to be introduced, but the AI didn't use it. */
+  grammar: { introduced: string | null; missing: string | null; practised: string[] }
+}
+
+export interface StoryRequest {
+  /** Everything studied. */
+  words: StudyWord[]
+  /** Next new cards in the deck, soonest first. */
+  upcoming: StudyWord[]
+}
+
+export interface StoryState {
+  /** The server's study day. */
+  today: string
+  writing: boolean
+  /** Why today's episode couldn't be written, if so. */
+  error: string
+  /** Newest first. */
+  episodes: Pick<StoryEpisode, 'day' | 'number' | 'title'>[]
 }

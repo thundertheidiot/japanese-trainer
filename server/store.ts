@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAnswer } from './schedule.ts'
-import type { CheckRequest, CheckResult, HistoryRow, ItemStat, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
+import type { CheckRequest, CheckResult, HistoryRow, ItemStat, StoryEpisode, StoryState, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -32,6 +32,7 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS episodes (day TEXT PRIMARY KEY, at INTEGER NOT NULL, episode TEXT NOT NULL);
     `)
     this.#upgrade()
   }
@@ -126,6 +127,27 @@ export class Store {
 
   addNote(author: string, text: string, now = Date.now()): void {
     this.#db.prepare('INSERT INTO notes (at, author, text) VALUES (?, ?, ?)').run(now, author, text)
+  }
+
+  /** One story episode per study day; the first one stays. */
+  addEpisode(e: StoryEpisode, now = Date.now()): void {
+    this.#db.prepare('INSERT OR IGNORE INTO episodes VALUES (?, ?, ?)').run(e.day, now, JSON.stringify(e))
+  }
+
+  episode(day: string): StoryEpisode | null {
+    const row = this.#db.prepare('SELECT episode FROM episodes WHERE day = ?').get(day)
+    return row ? JSON.parse(row.episode as string) : null
+  }
+
+  /** Newest first. */
+  episodeList(): StoryState['episodes'] {
+    return this.#db.prepare("SELECT day, episode ->> 'number' AS number, episode ->> 'title' AS title FROM episodes ORDER BY day DESC").all() as unknown as StoryState['episodes']
+  }
+
+  /** Schedules of the grammar points met so far, by item id. */
+  grammarStats(): Record<string, ItemStat> {
+    const rows = this.#db.prepare("SELECT id, stat FROM history WHERE id LIKE 'grammar:%' AND stat IS NOT NULL").all()
+    return Object.fromEntries(rows.map((r) => [r.id as string, JSON.parse(r.stat as string) as ItemStat]))
   }
 
   /** Login sessions, by the hash of their cookie: a stolen database can't be used to log in. */

@@ -21,13 +21,37 @@ npm test         # unit tests
 
 ## Server
 
-`server/` is plain Node (24+) with no runtime dependencies. The drills work without it, but Sentences
-and syncing don't. Configure it with environment variables, listed in `server/index.ts`. For the
-Sentences tab, point it at any OpenAI-compatible API:
+`server/` is plain Node (24+). Its one dependency is the kuromoji tokenizer, which checks stories. The
+drills work without the server, but Sentences, Story and syncing don't. Configure it with environment
+variables, listed in `server/index.ts`. For the Sentences and Story tabs, point it at any
+OpenAI-compatible API:
 
 ```sh
 AI_BASE_URL=https://openrouter.ai/api/v1 AI_MODEL=... AI_API_KEY_FILE=~/key npm run server
 ```
+
+### Story
+
+One episode a day, written by the AI with the words on your cards (`server/story.ts`). It gets the cast,
+summaries of the last five episodes and how the last one ended, so the story goes on. The rest is checked,
+not taken on trust:
+
+- **Words.** kuromoji splits each line (`server/tokenizer.ts`), and `server/story-words.ts` looks every word
+  up among your cards: by dictionary form, in kana, and across tokens (お願いします is three). Particles,
+  endings, helper verbs, numbers and the cast's names don't count. A counter does: 三回 is new until you have
+  回. New words should be the next ones in your deck.
+- **Grammar.** `chooseGrammar` picks at most one new point, plus the ones that are due or were missed, from
+  your answers so far. `findGrammar` then has to find the new one in the text.
+- Lines with more than one new word, and a missing new point, go back to the AI, at most twice. What is still
+  wrong after that is kept and said on the page. A point that never made it in isn't counted as introduced.
+
+After reading come questions, on the episode's own lines where possible. Reading alone isn't progress; answers
+are, under ids like `grammar:te-iru`. "I know this already" gives a point the schedule of one right answer
+without recording an answer, so it counts as met and comes back for a check.
+
+Writing takes up to three AI calls of at most two minutes each, so `POST /api/story` only starts it and
+`GET /api/story` says when it's done. The tokenizer needs about 400 MB for a second. It runs in a process of
+its own, because memory freed by a worker thread stayed with the server.
 
 ### Login
 
@@ -149,14 +173,17 @@ the sandbox breaks something or gets looser. It doesn't include a real Kanidm or
 ```
 server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
                         schedule.ts (drill intervals), ai.ts (prompts),
+                        story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers for the Mix-ups tab),
-                        audio.ts (recordings for Listen), types.ts (shared)
+                        audio.ts (recordings for Listen), types.ts (shared),
+                        grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
 src/
   today/                Today page and how its drill and grammar card are picked
   review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
+  story/                Story tab: reading, word and grammar explanations, questions, grammar so far
   listen/               Listen tab: play a card's recording, type what it was
   mixups/               Mix-ups tab: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
                         duel.ts (questions with one right answer), layout.ts (where the map puts words)
@@ -257,6 +284,24 @@ heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter 
 - **Add a source** (kanji meanings, numbers, …): make a setup component taking `SourceSetupProps` that
   calls `onstart(items)` with `QuizItem`s, and register it in `sources/registry.ts`.
 
+## Grammar
+
+`server/grammar.ts` teaches grammar one point at a time, for the server and the web app alike. Import only that file.
+
+- `grammar-points.ts`: the syllabus in teaching order. Particles have one point per job (に has four). A point is
+  introduced once its `needs` have been answered right, and not while three points are still shaky.
+- `grammar-find.ts`: finds points in kuromoji tokens of plain text (no furigana markup). It would rather miss a use than name the wrong
+  one. `grammar-words.ts` has the word lists it needs, such as which nouns are places (図書館で) or tools (バスで);
+  add words there if uses go unnoticed.
+- `grammar-questions.ts`: makes questions from a line and its English. Every wrong option has to be wrong for that
+  English, so it skips a line when `grammar-english.ts` can't tell. `grammar-forms.ts` conjugates. A point left without
+  a question gets a 'use' question ("what does this piece do?"), on a story line or else its syllabus example, so
+  every point can be learned. `grammar-labels.ts` picks the wrong labels.
+
+To add a point, put it in `GRAMMAR`, add a rule to `RULES`, a way to ask it to `BLANKS`, its id to a list in `SORTS`
+(and to `ALIKE`, beside points it could be confused with), and sentences with and without it to `CASES` in `grammar.test.ts`, which runs the real tokenizer. Its progress is kept as `grammar:<id>`, so
+don't rename ids.
+
 ## Regenerating the dictionary
 
 ```sh
@@ -297,6 +342,12 @@ is distributed under the same licence.
 
 Example sentences from [Tatoeba](https://tatoeba.org), © Tatoeba contributors, used under
 [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/).
+
+Words in stories and in the example sentences are split with
+[kuromoji.js](https://github.com/takuyaa/kuromoji.js), © Takuya Asano, under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). It includes the mecab-ipadic (IPADIC)
+dictionary, © Nara Institute of Science and Technology and ICOT, under the terms in its `NOTICE.md`. The
+package ships with both files.
 
 JLPT levels from [open-anki-jlpt-decks](https://github.com/jamsinclair/open-anki-jlpt-decks) (MIT),
 based on Jonathan Waller's [JLPT lists](http://www.tanos.co.uk/jlpt/) (CC BY). Only the levels are
