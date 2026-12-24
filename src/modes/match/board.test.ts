@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { QuizItem } from '../../lib/quiz/types'
-import { MatchBoard, conflicts, senses } from './board.svelte'
+import { glosses } from '../../lib/quiz/meaning'
+import { MatchBoard, conflicts } from './board.svelte'
 
 const word = (id: string, meaning: string, prompt = id): QuizItem =>
   ({ id, prompt, meaning, answers: [id], script: 'hiragana' }) as QuizItem
 
-describe('senses / conflicts', () => {
+describe('conflicts', () => {
   it('splits glosses and drops notes', () => {
-    expect(senses('Hello; good afternoon (casual)')).toEqual(['hello', 'good afternoon'])
+    expect(glosses('Hello; good afternoon (casual)')).toEqual(['hello', 'good afternoon'])
   })
   it('flags shared meanings and identical spellings', () => {
     expect(conflicts(word('a', 'big; large'), word('b', 'large (size)'))).toBe(true)
@@ -21,6 +22,19 @@ describe('senses / conflicts', () => {
     expect(conflicts(word('a', 'hello; good afternoon'), word('b', 'good evening'))).toBe(false)
     expect(conflicts(word('a', 'good night'), word('b', 'good evening'))).toBe(false)
     expect(conflicts(word('a', 'to eat'), word('b', 'to drink'))).toBe(false)
+  })
+})
+
+describe('comma-separated glosses', () => {
+  it('keep words apart that share one of their meanings', () => {
+    const pairs = [
+      ['which, what', 'how, what'],
+      ['again, also', 'another, again'],
+      ['talk, story', 'to talk, to speak'],
+      ['you (polite)', 'you (to a friend)'],
+    ]
+    for (const [a, b] of pairs) expect(conflicts(word('a', a), word('b', b)), `${a} / ${b}`).toBe(true)
+    expect(conflicts(word('a', 'to teach, to tell'), word('b', 'to put, to place'))).toBe(false)
   })
 })
 

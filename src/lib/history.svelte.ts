@@ -1,13 +1,13 @@
-import { afterAnswer, KNOWN_BOX } from '../../server/schedule'
+import { afterAnswer, KNOWN_BOX, skillId, type Skill } from '../../server/schedule'
 import type { ItemStat as SharedStat } from '../../server/types'
 import { outbox, queueEvent, updateOutbox } from './outbox.svelte'
 import { sharedState } from './persisted.svelte'
-import { isCorrect } from './quiz/answer'
 import type { QuizItem, QuizResult } from './quiz/types'
 
 /**
  * Per-item study history across sessions: a small Leitner-style spaced-repetition schedule.
- * Keyed by QuizItem id, so it covers every source (kana, vocab, …) and every mode.
+ * Keyed by QuizItem id plus the skill that was tested (`skillId`), so knowing how a word is read
+ * says nothing about knowing what it means. Covers every source (kana, vocab, …).
  *
  * box:  0 = learning; each first-try success on a due item moves it up a box (longer interval).
  * due:  when it should next be reviewed (ms epoch).
@@ -24,16 +24,14 @@ export const history = store.state
 /** Change the history only in here. */
 export const updateHistory = store.update
 
-/** Fold one finished run into the history. `choices` = attempts are picked meanings, not typed readings. */
-export function recordRun(result: QuizResult, now = Date.now(), mode = 'single', choices = false): void {
-  for (const { item, attempts, firstTry } of result.items) {
-    if (!attempts.length) continue
-    const wrong = attempts.filter((a) => a && (choices ? a !== item.meaning : !isCorrect(item, a)))
-    recordAnswer(item, firstTry, { now, mode, wrong })
+/** Fold one finished run into the history of the skill it tested. */
+export function recordRun(result: QuizResult, now = Date.now(), mode = 'single', skill: Skill = 'reading'): void {
+  for (const { item, attempts, wrong, firstTry } of result.items) {
+    if (attempts.length) recordAnswer({ ...item, id: skillId(item.id, skill) }, firstTry, { now, mode, wrong })
   }
 }
 
-/** Fold one answer into the history and queue it for the server. */
+/** Fold one answer into the history and queue it for the server. `item.id` includes the skill (`skillId`). */
 export function recordAnswer(
   item: Pick<QuizItem, 'id' | 'prompt' | 'reading' | 'meaning'>,
   correct: boolean,
@@ -43,6 +41,7 @@ export function recordAnswer(
   queueEvent({ at: now, itemId: item.id, prompt: item.prompt, reading: item.reading, meaning: item.meaning, mode, correct, wrong, against })
 }
 
+/** `id` includes the skill, as everywhere in the history. */
 export function statusOf(id: string, now = Date.now()): ItemStatus {
   const s = history[id]
   if (!s) return 'new'

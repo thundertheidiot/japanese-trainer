@@ -1,5 +1,6 @@
 import GridMode from './grid/GridMode.svelte'
 import MatchMode from './match/MatchMode.svelte'
+import MeaningMode from './meaning/MeaningMode.svelte'
 import SingleMode from './single/SingleMode.svelte'
 import TypeMode from './type/TypeMode.svelte'
 import type { QuizMode } from './types'
@@ -9,15 +10,27 @@ export const MODES: QuizMode[] = [
   {
     id: 'single',
     name: 'One at a time',
-    description: 'One question on screen at a time. Fast drilling.',
+    description: 'Type how each one is read. Fast drilling.',
     component: SingleMode,
+    skill: 'reading',
     options: [{ key: 'repeatMissed', label: 'Repeat missed until correct', default: true }],
+  },
+  {
+    id: 'meaning',
+    name: 'Recall meanings',
+    description: 'See a word, type what it means in English.',
+    component: MeaningMode,
+    skill: 'meaning',
+    options: [{ key: 'repeatMissed', label: 'Repeat missed until correct', default: true }],
+    sources: ['vocab', 'anki'],
+    noSentences: true,
   },
   {
     id: 'grid',
     name: 'All at once',
     description: 'Everything on one page, so you can compare look-alikes.',
     component: GridMode,
+    skill: 'reading',
     options: [
       { key: 'shuffle', label: 'Shuffle order', default: true },
       { key: 'repeatMissed', label: 'Repeat missed until correct', default: true },
@@ -29,22 +42,23 @@ export const MODES: QuizMode[] = [
     name: 'Match meanings',
     description: 'Pair each word with its English meaning. Learn what words mean.',
     component: MatchMode,
+    skill: 'meaning',
     options: [
       { key: 'decoys', label: 'Extra decoy meanings', default: true },
       { key: 'repeatMissed', label: 'Bring missed words back', default: true },
       { key: 'flip', label: 'English on the left', default: false },
     ],
     sources: ['vocab', 'anki'],
-    choiceAnswers: true,
   },
   {
     id: 'type',
     name: 'Speed typing',
     description: 'A stream of words to type as romaji against the clock. WPM and accuracy.',
     component: TypeMode,
+    skill: 'reading',
     options: [
       { key: 'timed', label: '60-second test (words repeat)', default: false },
-      { key: 'showMeaning', label: 'Show meaning of the current word', default: false },
+      { key: 'showMeaning', label: 'Show what each word meant', default: false },
     ],
     keepMountedOnFinish: true,
   },

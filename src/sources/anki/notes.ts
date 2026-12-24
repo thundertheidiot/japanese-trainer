@@ -2,6 +2,7 @@ import type { VocabEntry } from '../../data/vocab/types'
 import { alignFurigana, parseFurigana, type Segment } from '../../lib/japanese/furigana'
 import { isKana } from '../../lib/japanese/kana'
 import { compileReading, tokenize } from '../../lib/japanese/romaji'
+import type { WordContext } from '../../lib/quiz/types'
 import type { AnkiNote } from '../../lib/anki'
 
 /** What a note field is used for. Every role is optional except `text` (or `furigana`). */
@@ -79,6 +80,13 @@ function furiganaReadings(segments: Segment[]): string[] {
   return out
 }
 
+/** The example sentence without furigana, split around the word the card has in bold. */
+function contextOf(html: string | undefined): WordContext | undefined {
+  const m = /^([\s\S]*?)<b\b[^>]*>([\s\S]*?)<\/b>([\s\S]*)$/i.exec(html ?? '')
+  const [before, word, after] = (m?.slice(1) ?? [html, '', '']).map((s) => parseAnkiFurigana(s ?? '').text)
+  return before || word ? { before, word, after } : undefined
+}
+
 export interface NoteEntries {
   entries: VocabEntry[]
   /** Parts of the note that couldn't be turned into quizzable text (no reading, odd characters). */
@@ -128,6 +136,7 @@ export function noteToEntries(note: AnkiNote, map: FieldMap, rank: number, looku
         rank,
         jlpt: 0,
         units: tokenize(reading)!,
+        context: contextOf(field('sentence')),
       })
     } else skipped++
   }

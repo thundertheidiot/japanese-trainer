@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { fade } from 'svelte/transition'
+  import LastWord from '../../components/LastWord.svelte'
   import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
-  import { answerLabel } from '../../lib/quiz/answer'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
-  import { speakItem, speechSupported } from '../../lib/speech.svelte'
+  import { speakItem } from '../../lib/speech.svelte'
   import type { QuizItem } from '../../lib/quiz/types'
   import type { QuizModeProps } from '../types'
   import { MatchBoard, type MeaningCard } from './board.svelte'
@@ -159,23 +159,7 @@
     </div>
   </div>
 
-  <div class="last" aria-live="polite">
-    {#if last}
-      {#key last.id}
-        <div class="reveal" in:fade={{ duration: 150 }}>
-          <span class="jp big" data-script={last.script}>{last.prompt}</span>
-          {#if last.reading}<span class="jp">{last.reading}</span>{/if}
-          <span class="romaji">{answerLabel(last)}</span>
-          <span class="muted">{last.meaning}</span>
-          {#if speechSupported}
-            <button class="link say" onclick={() => speakItem(last!, true)} aria-label="Say it again" title="Say it again">🔊</button>
-          {/if}
-        </div>
-      {/key}
-    {:else}
-      <span class="muted">Pick a word and its meaning, in either order.</span>
-    {/if}
-  </div>
+  <LastWord item={last} empty="Pick a word and its meaning, in either order." />
 
   <div class="score">
     <span class="ok-t">✓ {tracker.firstTryCorrect}</span>
@@ -220,16 +204,6 @@
     font: inherit; font-size: 0.68rem; font-weight: 400; color: var(--muted); text-transform: uppercase;
     border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; line-height: 1.4;
   }
-
-  .last {
-    min-height: 3.2rem; margin-top: 18px; display: flex; justify-content: center; align-items: center;
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; text-align: center;
-  }
-  .reveal { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; align-items: baseline; }
-  .big { font-size: 1.4rem; font-weight: 700; color: var(--script-color); }
-  .romaji { font-weight: 600; }
-  .say { font-size: 1rem; }
-  .muted { color: var(--muted); }
 
   .score { display: flex; justify-content: center; gap: 18px; margin-top: 14px; font-weight: 600; }
   .ok-t { color: var(--ok); }
