@@ -5,11 +5,12 @@
   import About from './About.svelte'
   import type { Chunk } from './explain'
   import { follow } from './follow'
+  import Recall from './Recall.svelte'
   import Tools from './Tools.svelte'
   import Words from './Words.svelte'
 
   /**
-   * The episode as one solid block of Japanese. Help stays out of the text: it opens below, and only when a word is tapped.
+   * The episode as one solid block of Japanese. Help stays out of the text: a word tap opens a recall prompt below.
    * `covered`: something else is in that place. `onlook`: a word was tapped, so that should go.
    */
   let { lines, words, playing, covered = false, onlook }: { lines: StoryLine[]; words: StudyWord[]; playing: number; covered?: boolean; onlook?: () => void } = $props()
@@ -20,20 +21,33 @@
   let pieces = $state(false)
   let panel = $state<HTMLElement>()
   let page: HTMLElement
+  let target: HTMLElement | undefined
   const line = $derived(open && !covered ? lines[at] : undefined)
 
   async function pick(i: number, c: Chunk | null, el?: HTMLElement) {
-    // The English of one sentence says nothing about wanting that of the next.
-    if (i !== at) english = pieces = false
+    // A new word is a fresh attempt, even in the same sentence.
+    english = pieces = false
     at = i
     open = c
+    target = c ? el : undefined
     if (c) onlook?.()
     await tick()
-    // Only moves the text when the panel would cover the word.
+    if (panel) keepVisible(panel)
+  }
+
+  function keepVisible(help: HTMLElement) {
+    if (!target) return
     // A column is read to its foot, so upright the whole page has to clear the panel.
-    const text = settings.vertical ? page : el
-    const over = text && el && panel ? text.getBoundingClientRect().bottom + 24 - panel.getBoundingClientRect().top : 0
+    const text = settings.vertical ? page : target
+    const over = text.getBoundingClientRect().bottom + 24 - help.getBoundingClientRect().top
     if (over > 0) window.scrollBy({ top: over })
+  }
+
+  // A reveal can make the panel taller after it's already opened.
+  function followHelp(help: HTMLElement) {
+    const size = new ResizeObserver(() => keepVisible(help))
+    size.observe(help)
+    return () => size.disconnect()
   }
 
   /** A mouse wheel only goes up and down; columns go on to the left. */
@@ -59,12 +73,12 @@
 </div>
 
 {#if line}
-  <aside bind:this={panel} aria-label="About this word">
+  <aside bind:this={panel} {@attach followHelp} aria-label="About this word">
     <div class="inner">
-      <div class="scroll" role="status">
-        <About {line} chunk={open} {words} />
-        {#if english}<p class="en">{line.en}</p>{/if}
-        {#if pieces}<div class="pieces"><About {line} {words} /></div>{/if}
+      <div class="scroll">
+        {#key open}<Recall prompt="What might this mean here?" answer="meaning"><About {line} chunk={open} {words} /></Recall>{/key}
+        {#if english}<div class="extra"><Recall prompt="How would you put this line in English?" answer="translation"><p>{line.en}</p></Recall></div>{/if}
+        {#if pieces}<div class="extra"><Recall prompt="Can you work out how this line fits together?" answer="breakdown"><About {line} {words} /></Recall></div>{/if}
       </div>
       <div class="foot">
         <Tools {line} bind:english bind:pieces />
@@ -91,7 +105,7 @@
   aside { position: fixed; left: 0; right: var(--beside, 0); bottom: 0; z-index: 2; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -6px 24px rgb(0 0 0 / 0.14); }
   .inner { max-width: 1000px; margin: 0 auto; padding: 12px 16px max(8px, env(safe-area-inset-bottom)); }
   .scroll { max-height: 34vh; overflow-y: auto; }
-  .en { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); }
-  .pieces { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .extra { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .extra p { margin: 0; }
   .foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 4px; }
 </style>
