@@ -31,8 +31,12 @@ albedo's proxy (`albedo proxy`, with the proxy extension on):
 AI_BASE_URL=http://127.0.0.1:4318/v1 AI_MODEL=claude/claude-sonnet-5-6 AI_API_KEY_FILE=~/.albedo/proxy-key npm run server
 ```
 
-`AI_MODEL` is the standard model. **AI models** under Settings can pick another one for the story, for sentences and
+`AI_MODEL` is the standard model. **AI** under Settings can pick another one for the story, for sentences and
 answers, and for the tutor (`ai-models` in the settings table).
+
+Each of them also has **Instructions** there, for what you'd otherwise tell the AI every time (`ai-instructions`, `server/custom.ts`). They go at the end of
+the system prompt when a conversation starts: with the next episode, the next day's sentences or **Start fresh**, and the first question about an
+episode. Conversations under way keep what they started with, as a change would make the provider's cache useless.
 
 `server/ai.ts` uses the proxy's `/responses`, which keeps conversations: each request names the reply it goes on from and sends
 only what is new, and the provider has the rest cached. Writing sentences and checking answers share one conversation a day

@@ -141,6 +141,8 @@ export const generateSentences = (req: GenerateRequest) =>
 export const aiModels = () => call<AiModels>('/api/ai/models')
 /** Null goes back to the standard model. */
 export const chooseModel = (task: AiTask, model: string | null) => call<Pick<AiModels, 'chosen'>>('/api/ai/models', { [task]: model })
+/** Empty takes them away. */
+export const saveInstructions = (task: AiTask, text: string) => call<Pick<AiModels, 'instructions'>>('/api/ai/instructions', { [task]: text })
 type Conversation = { conversation: PracticeConversation | null }
 export const practiceConversation = () => call<Conversation>('/api/ai/conversation').then((r) => r.conversation)
 export const freshConversation = () => call<Conversation>('/api/ai/conversation/fresh', {}).then((r) => r.conversation)

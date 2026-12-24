@@ -1,4 +1,5 @@
 import { AiError, ask, type AiOptions, type AiReply } from './ai.ts'
+import { customInstructions, withCustom } from './custom.ts'
 import { chooseGrammar, findGrammar, GRAMMAR, grammarItemId, type GrammarPoint } from './grammar.ts'
 import { splitSkill, studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
@@ -140,6 +141,8 @@ function weakWords(store: Store, { words, missed = [] }: StoryRequest, now: numb
 }
 
 async function writeEpisode(ai: AiOptions, store: Store, req: StoryRequest, wish: string, day: string, now: number): Promise<StoryEpisode> {
+  // The same for the rewrites, also if it's changed meanwhile.
+  const instructions = withCustom(INSTRUCTIONS, customInstructions(store).story)
   const days = store.episodeList()
   const last = days.length ? store.episode(days[0].day)! : undefined
   const past = days.slice(0, last?.soFar ? REMEMBERED : REMEMBERED_WITHOUT).map((e) => store.episode(e.day)!)
@@ -160,7 +163,7 @@ ${introduce ? `- New today, to be used in two or three lines: ${describe(introdu
 
   let said: AiReply = await ask(
     ai,
-    INSTRUCTIONS,
+    instructions,
     `Write the ${last ? 'next' : 'first'} episode of an ongoing story for a learner of Japanese: small everyday adventures, warm and a little funny, with something left open at the end.
 
 Cast:
@@ -193,7 +196,7 @@ Reply as {"title": "short English title", "lines": [{"speaker": "name from the c
       // The AI still has the rules, the words and what it wrote. A rewrite that didn't help wasn't used.
       said = await ask(
         ai,
-        INSTRUCTIONS,
+        instructions,
         `Some lines break the rules. Rewrite only those and keep the story going. Line numbers count from 1.
 
 To rewrite, as they are now:

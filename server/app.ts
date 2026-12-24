@@ -9,6 +9,7 @@ import { AlbedoError } from './albedo.ts'
 import { AnkiCallError, ankiClient } from './anki.ts'
 import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
+import { customInstructions, setCustomInstructions } from './custom.ts'
 import { createMcp } from './mcp.ts'
 import { mixupAnswers } from './mixups.ts'
 import { check, conversation, forget, generate } from './practice.ts'
@@ -216,7 +217,7 @@ export function createApp(opts: AppOptions): Server {
       if (!(e instanceof AiError)) throw e
       error = e.message
     }
-    return { models, error, standard: standard.model, chosen: chosenModels() }
+    return { models, error, standard: standard.model, chosen: chosenModels(), instructions: customInstructions(store) }
   }
 
   /** Empty or null goes back to the standard model. */
@@ -231,6 +232,12 @@ export function createApp(opts: AppOptions): Server {
       else delete chosen[task]
     }
     store.setSetting('ai-models', chosen)
+  }
+
+  function changeInstructions(change: Record<string, unknown>): void {
+    const given = AI_TASKS.filter((task) => change[task] !== undefined)
+    if (!given.length || given.some((task) => typeof change[task] !== 'string')) throw new HttpError(400, 'Expected instructions by task')
+    for (const task of given) setCustomInstructions(store, task, change[task] as string)
   }
 
   async function api(req: IncomingMessage, url: URL): Promise<unknown> {
@@ -283,6 +290,10 @@ export function createApp(opts: AppOptions): Server {
         requireAi()
         chooseModels(await readJson(req))
         return { chosen: chosenModels() }
+      case 'POST /api/ai/instructions':
+        requireAi()
+        changeInstructions(await readJson(req))
+        return { instructions: customInstructions(store) }
       case 'GET /api/ai/conversation':
         return { conversation: conversation(store, requireAi('sentences').model) }
       case 'POST /api/ai/conversation/fresh':

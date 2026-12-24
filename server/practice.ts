@@ -1,4 +1,5 @@
 import { AiError, AiForgotten, ask, type AiOptions } from './ai.ts'
+import { customInstructions, withCustom } from './custom.ts'
 import { studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
 import type { CheckRequest, CheckResult, GenerateRequest, PracticeConversation, PracticeSentence, StudyWord } from './types.ts'
@@ -34,6 +35,8 @@ interface Conversation {
   at: number
   tokens: number
   cached: number
+  /** The learner's own instructions it started with. They stay, or nothing of it would be cached any more. */
+  custom?: string
 }
 
 /**
@@ -81,19 +84,21 @@ function background(store: Store): string {
 /** One conversation a day for writing sentences and checking answers, so the AI knows how the earlier ones went. */
 async function say(ai: AiOptions, store: Store, input: string, now = Date.now()): Promise<Record<string, unknown>> {
   const open = current(store, ai.model, now)
-  const start = () => ask(ai, INSTRUCTIONS, background(store) + input)
+  let custom = open ? open.custom : customInstructions(store).sentences
+  const start = () => ask(ai, withCustom(INSTRUCTIONS, custom), background(store) + input)
   let turns = (open?.turns ?? 0) + 1
   const reply = await (open
-    ? ask(ai, INSTRUCTIONS, input, open.id).catch((e) => {
+    ? ask(ai, withCustom(INSTRUCTIONS, custom), input, open.id).catch((e) => {
         if (!(e instanceof AiForgotten)) throw e
         turns = 1
+        custom = customInstructions(store).sentences
         return start()
       })
     : start())
   // Told to start fresh while the AI was busy: then this one isn't gone on with.
   if (!open || store.setting(CONVERSATION))
     store.setSetting(CONVERSATION, {
-      id: reply.id, day: studyDay(now), model: ai.model, turns, at: now, tokens: reply.tokens, cached: reply.cached,
+      id: reply.id, day: studyDay(now), model: ai.model, turns, at: now, tokens: reply.tokens, cached: reply.cached, custom,
     } satisfies Conversation)
   return reply.json
 }

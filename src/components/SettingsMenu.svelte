@@ -45,6 +45,7 @@
   #settings-menu {
     inset: 60px max(14px, calc((100vw - 1120px) / 2)) auto auto; width: min(320px, calc(100vw - 28px)); margin: 0; padding: 18px;
     background: var(--card); color: var(--fg); border: 0; border-radius: 18px; box-shadow: 0 8px 32px rgb(0 0 0 / 0.24);
+    max-height: calc(100dvh - 76px); overflow-y: auto;
   }
   #settings-menu:popover-open { display: grid; gap: 16px; }
   label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

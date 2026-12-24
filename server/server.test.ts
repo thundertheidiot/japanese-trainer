@@ -218,12 +218,33 @@ describe('HTTP', () => {
     expect(await get()).toBeNull()
   })
 
+  it('starts conversations with your own instructions', async () => {
+    const words = [{ id: 'anki:1', text: '学校', reading: 'がっこう', meaning: 'school' }]
+    aiReply = '{"sentences": [{"ja": "学校です。", "en": "It is a school.", "words": [1]}]}'
+    const write = () => post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })
+    const set = async (body: object) => (await post('/api/ai/instructions', body)).json()
+    expect(await set({ sentences: '  No food. ', story: 'More cats.' })).toEqual({ instructions: { sentences: 'No food.', story: 'More cats.' } })
+    await write()
+    // A conversation keeps what it started with, so it stays cached.
+    await set({ sentences: 'Only food.' })
+    await write()
+    await post('/api/ai/conversation/fresh', {})
+    await write()
+    expect(await set({ sentences: ' ' })).toEqual({ instructions: { story: 'More cats.' } })
+    await write()
+    await post('/api/ai/conversation/fresh', {})
+    await write()
+    const told = aiRequests.map((r) => /own instructions[^]*:\n(.*)$/.exec(r.instructions)?.[1])
+    expect(told).toEqual(['No food.', 'No food.', 'Only food.', 'Only food.', undefined])
+    for (const bad of [{}, { sentences: 3 }, { other: 'x' }]) expect((await post('/api/ai/instructions', bad)).status).toBe(400)
+  })
+
   it('lets each task have its own model', async () => {
     const words = [{ id: 'anki:1', text: '学校', reading: 'がっこう', meaning: 'school' }]
     aiReply = '{"sentences": [{"ja": "学校です。", "en": "It is a school.", "words": [1]}]}'
     const write = () => post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })
     const models = async () => (await fetch(base + '/api/ai/models')).json()
-    expect(await models()).toEqual({ models: ['a/big', 'a/small'], error: '', standard: 'test', chosen: {} })
+    expect(await models()).toEqual({ models: ['a/big', 'a/small'], error: '', standard: 'test', chosen: {}, instructions: {} })
     await write()
     await post('/api/ai/models', { story: 'a/big' })
     await write()

@@ -85,6 +85,7 @@ it('writes one episode a day, however often it is asked', async () => {
 })
 
 it('has only the lines with too many new words rewritten', async () => {
+  store.setSetting('ai-instructions', { story: 'More cats.', tutor: 'x' })
   replies = [story([OK, HARD, OK]), { lines: [{ number: 2, speaker: '(narrator)', ja: '犬[いぬ]は学校[がっこう]です。', en: 'x' }, { number: 9, ja: '。', en: 'x' }] }]
   const e = await write()
   expect(prompts).toHaveLength(2)
@@ -93,6 +94,7 @@ it('has only the lines with too many new words rewritten', async () => {
   // It goes on in the same conversation, so nothing is said twice.
   expect(requests.map((r) => r.previous_response_id)).toEqual([undefined, 'reply-1'])
   expect(requests[1].instructions).toBe(requests[0].instructions)
+  expect(requests[0].instructions).toMatch(/:\nMore cats\.$/)
   expect(prompts[1]).not.toContain('Words the learner knows')
   expect(e.lines.map((l) => l.newWords)).toEqual([0, 1, 0])
   // An upcoming card is still new, but it comes with its meaning.

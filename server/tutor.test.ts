@@ -221,6 +221,12 @@ it('starts a bare session for an episode, and goes on in it', async () => {
   expect([...s.inputs.values()]).toEqual(['[Line 1: 本 です]\n\nWhy です?', 'And here?'])
 })
 
+it('starts a chat with your own instructions', async () => {
+  store.setSetting('ai-instructions', { tutor: 'Answer in Finnish.', story: 'x' })
+  await put('Why?')
+  expect(only().created.prompts.system).toMatch(/2\. 猫[^]*:\nAnswer in Finnish\.$/)
+})
+
 it('starts only one session for two questions at once', async () => {
   await Promise.all([put('a'), put('b')])
   expect(daemon.sessions.size).toBe(1)
