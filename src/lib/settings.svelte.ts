@@ -53,6 +53,15 @@ export interface SentenceSettings {
   furigana: boolean
 }
 
+export interface ListenSettings {
+  /** Anki search for the cards to use. */
+  window: string
+  what: 'word' | 'sentence'
+  /** Type what was said, or what it means in English. */
+  answer: 'heard' | 'meaning'
+  count: number
+}
+
 export type ThemeChoice = 'system' | 'light' | 'dark'
 
 export interface Settings {
@@ -66,6 +75,7 @@ export interface Settings {
   anki: AnkiSettings
   sentences: SentenceSettings
   story: { furigana: boolean }
+  listen: ListenSettings
   /** Fallback mode for sources without their own choice yet (also the pre-per-source setting). */
   modeId: string
   /** Chosen mode per source id. */
@@ -114,6 +124,7 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
   },
   sentences: { window: 'rated:7', direction: 'ja-en', count: 5, furigana: false },
   story: { furigana: true },
+  listen: { window: 'rated:7', what: 'sentence', answer: 'meaning', count: 10 },
   modeId: 'single',
   modeBySource: {},
   showScriptLabel: false,

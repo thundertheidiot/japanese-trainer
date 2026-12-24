@@ -2,6 +2,7 @@ import type { VocabEntry } from '../../data/vocab/types'
 import { alignFurigana, parseFurigana, type Segment } from '../../lib/japanese/furigana'
 import { isKana } from '../../lib/japanese/kana'
 import { compileReading, tokenize } from '../../lib/japanese/romaji'
+import type { WordContext } from '../../lib/quiz/types'
 import type { AnkiNote } from '../../lib/anki'
 
 /** What a note field is used for. Every role is optional except `text` (or `furigana`). */
@@ -33,6 +34,27 @@ export function guessFields(fields: string[]): FieldMap {
     sentenceMeaning: find(/(sentence|example).*(meaning|english|translation)/i),
   }
 }
+
+export interface NoteAudio {
+  word?: string
+  sentence?: string
+}
+
+/** Files with the recordings of a note's word and sentence, from the names of the fields holding them. */
+export function noteAudio(note: AnkiNote, map: FieldMap): NoteAudio {
+  const names = Object.keys(note.fields)
+  const sound = /audio|sound|pronunciation/i
+  const sentenceish = /sentence|example|context/i
+  const file = (name: string | undefined) => (name ? soundIn(note.fields[name]?.value ?? '') : undefined)
+  return {
+    // Decks without a field for it often put the recording next to the text.
+    word: file(names.find((f) => sound.test(f) && !sentenceish.test(f))) ?? file(map.text),
+    sentence: file(names.find((f) => sound.test(f) && sentenceish.test(f))) ?? file(map.sentence),
+  }
+}
+
+/** First [sound:…] file in a field. */
+const soundIn = (html: string) => /\[sound:([^\]]+)\]/.exec(html)?.[1].replaceAll('&amp;', '&')
 
 const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 
@@ -77,6 +99,13 @@ function furiganaReadings(segments: Segment[]): string[] {
     for (const alt of c.slice(1)) out.push(first.map((f, j) => (j === i ? alt : f)).join(''))
   })
   return out
+}
+
+/** The example sentence without furigana, split around the word the card has in bold. */
+function contextOf(html: string | undefined): WordContext | undefined {
+  const m = /^([\s\S]*?)<b\b[^>]*>([\s\S]*?)<\/b>([\s\S]*)$/i.exec(html ?? '')
+  const [before, word, after] = (m?.slice(1) ?? [html, '', '']).map((s) => parseAnkiFurigana(s ?? '').text)
+  return before || word ? { before, word, after } : undefined
 }
 
 export interface NoteEntries {
@@ -128,6 +157,7 @@ export function noteToEntries(note: AnkiNote, map: FieldMap, rank: number, looku
         rank,
         jlpt: 0,
         units: tokenize(reading)!,
+        context: contextOf(field('sentence')),
       })
     } else skipped++
   }

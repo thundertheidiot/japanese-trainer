@@ -15,6 +15,14 @@ describe('gradeMeaning', () => {
     expect(gradeMeaning('yesterday', 'yestrday')).toBe('typo')
     expect(gradeMeaning('to hear', 'heat')).toBe('wrong')
   })
+  it('needs the "(not)" of a gloss, while other brackets are optional', () => {
+    for (const a of ['not very', '(not) much', 'not very, not much']) expect(gradeMeaning('(not) very, (not) much', a)).toBe('right')
+    for (const a of ['very', 'much', 'very, not much']) expect(gradeMeaning('(not) very, (not) much', a)).toBe('wrong')
+    expect(gradeMeaning('(not) at all', 'at all')).toBe('wrong')
+    // A note that happens to contain "not" is still just a note.
+    for (const a of ['give', 'to hand']) expect(gradeMeaning("to give (receiver, not in the speaker's group), to hand", a)).toBe('right')
+    for (const a of ['person', 'person from']) expect(gradeMeaning('person (from)', a)).toBe('right')
+  })
   it('refuses wrong, empty and partly wrong answers', () => {
     expect(gradeMeaning('how, what', 'where')).toBe('wrong')
     expect(gradeMeaning('how, what', ' ')).toBe('wrong')

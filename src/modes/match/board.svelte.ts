@@ -1,3 +1,4 @@
+import { glosses } from '../../lib/quiz/meaning'
 import { shuffle } from '../../lib/quiz/shuffle'
 import type { QuizItem } from '../../lib/quiz/types'
 
@@ -7,17 +8,6 @@ export interface MeaningCard {
   key: number
   item: QuizItem
   decoy: boolean
-}
-
-/** Normalised senses of a gloss: "Hello; good afternoon (casual)" → ["hello", "good afternoon"]. */
-export function senses(meaning: string | undefined): string[] {
-  if (!meaning) return []
-  return meaning
-    .toLowerCase()
-    .replace(/\([^)]*\)/g, '')
-    .split(';')
-    .map((s) => s.replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
 }
 
 /** Words that carry no meaning of their own in a gloss ("to go", "thank you very much"). */
@@ -32,11 +22,11 @@ const SYNONYMS: Record<string, string> = {
 
 /** Content words of one sense, lightly normalised: "Pleased to meet you!" → {nice, meet}. */
 function contentWords(sense: string): Set<string> {
-  const words = sense.match(/[a-z0-9']+/g) ?? []
+  const words = (sense.match(/[a-z0-9']+/g) ?? []).map((w) => SYNONYMS[w] ?? w)
+  const content = words.filter((w) => !FILLER.has(w))
   return new Set(
-    words
-      .map((w) => SYNONYMS[w] ?? w)
-      .filter((w) => !FILLER.has(w))
+    // A gloss of nothing but filler ("you", "one") still means something.
+    (content.length ? content : words)
       .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)),
   )
 }
@@ -52,8 +42,8 @@ const isSubset = (a: Set<string>, b: Set<string>) => a.size > 0 && [...a].every(
 export function conflicts(a: QuizItem, b: QuizItem): boolean {
   if (a.id === b.id) return false
   if (a.prompt === b.prompt) return true
-  const wa = senses(a.meaning).map(contentWords)
-  const wb = senses(b.meaning).map(contentWords)
+  const wa = glosses(a.meaning).map(contentWords)
+  const wb = glosses(b.meaning).map(contentWords)
   return wa.some((x) => wb.some((y) => isSubset(x, y) || isSubset(y, x)))
 }
 

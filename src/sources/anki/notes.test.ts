@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AnkiNote } from '../../lib/anki'
-import { buildQuery, cleanField, guessFields, noteToEntries, parseAnkiFurigana } from './notes'
+import { buildQuery, cleanField, guessFields, noteAudio, noteToEntries, parseAnkiFurigana } from './notes'
 
 const note = (fields: Record<string, string>, noteId = 1): AnkiNote => ({
   noteId,
@@ -27,6 +27,18 @@ describe('guessFields', () => {
   })
   it('maps basic Front/Back notes', () => {
     expect(guessFields(['Front', 'Back'])).toMatchObject({ text: 'Front', meaning: 'Back' })
+  })
+})
+
+describe('noteAudio', () => {
+  const audio = (fields: Record<string, string>) => noteAudio(note(fields), guessFields(Object.keys(fields)))
+  it('tells the word from the sentence by field name', () => {
+    expect(audio({ Word: '犬', 'Sentence Audio': '[sound:s.mp3]', 'Word Audio': '[sound:a&amp;b.mp3]', 'Pitch Accent': 'x' })).toEqual({ word: 'a&b.mp3', sentence: 's.mp3' })
+    expect(audio({ Expression: '犬', Audio: '[sound:w.ogg]', 'Example Sound': '' })).toEqual({ word: 'w.ogg', sentence: undefined })
+  })
+  it('finds recordings kept next to the text', () => {
+    expect(audio({ Front: '犬 [sound:w.mp3]', Back: 'dog', Sentence: '犬です。[sound:s.mp3]' })).toEqual({ word: 'w.mp3', sentence: 's.mp3' })
+    expect(audio({ Front: '犬', Back: 'dog' })).toEqual({})
   })
 })
 
@@ -68,6 +80,22 @@ describe('noteToEntries', () => {
       .toEqual([{ text: '学校', ruby: 'がっこう' }])
     expect(noteToEntries(note({ Front: '猫', Reading: '', Back: 'cat' }), m, 0, () => 'ねこ').entries[0].reading).toBe('ねこ')
     expect(noteToEntries(note({ Front: '猫', Reading: '', Back: 'cat' }), m, 0)).toMatchObject({ entries: [], skipped: 1 })
+  })
+})
+
+describe('words written alike', () => {
+  const map = guessFields(KAISHI)
+  const entry = (id: number, word: string, reading: string, meaning: string, sentence = '') =>
+    noteToEntries(note({ Word: word, 'Word Reading': reading, 'Word Meaning': meaning, 'Sentence Furigana': sentence }, id), map, 0).entries[0]
+  it('carry their sentence, without its furigana', () => {
+    expect(entry(1, '方', 'かた', 'person', 'あの<b> 方[かた]</b>は 先生[せんせい]です。').context).toEqual({ before: 'あの', word: '方', after: 'は先生です。' })
+    expect(entry(1, '方', 'かた', 'person', 'あの 方[かた]です。').context).toEqual({ before: 'あの方です。', word: '', after: '' })
+    expect(entry(1, '方', 'かた', 'person').context).toBeUndefined()
+  })
+  it('are marked, unless they are the same card twice', async () => {
+    const { sharedSpellings } = await import('../vocab/items')
+    const words = [entry(1, '方', 'かた', 'person'), entry(2, '方', 'ほう', 'direction'), entry(3, '本', 'ほん', 'book'), entry(4, '本', 'ほん', 'book')]
+    expect([...sharedSpellings(words)]).toEqual(['anki:1', 'anki:2'])
   })
 })
 

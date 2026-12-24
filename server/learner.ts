@@ -1,5 +1,5 @@
 import { AnkiCallError, type AnkiCall } from './anki.ts'
-import { KNOWN_BOX, studyDay } from './schedule.ts'
+import { KNOWN_BOX, splitSkill, studyDay, type Skill } from './schedule.ts'
 import type { Store } from './store.ts'
 import type { ItemStat } from './types.ts'
 
@@ -15,13 +15,24 @@ function statusOf(s: ItemStat, now: number): Status {
   return s.due <= now ? 'due' : s.box >= KNOWN_BOX ? 'known' : 'learning'
 }
 
-/** What an item is, from its id: "katakana:シ", "vocab:学校|がっこう", "anki:123". */
+/** What an item is, from its id without the skill: "katakana:シ", "vocab:学校|がっこう", "anki:123", "grammar:te-iru". */
 const kindOf = (id: string) => id.slice(0, id.indexOf(':'))
 /** The item as shown, for progress from before answers were stored one by one. */
 const promptFrom = (id: string) => id.slice(id.indexOf(':') + 1).split('|')[0]
 
+/** Grammar questions have no reading or meaning to know apart. */
+type Tested = Skill | 'grammar'
+
+/** An id from the history as agents see it: the item, and separately what was tested. */
+function parseId(key: string): { id: string; skill: Tested } {
+  const { id, skill } = splitSkill(key)
+  return { id, skill: kindOf(id) === 'grammar' ? 'grammar' : skill }
+}
+
+/** One schedule: an item appears once for each skill it was tested on. */
 interface Item {
   id: string
+  skill: Tested
   kind: string
   prompt: string
   reading: string | null
@@ -42,10 +53,10 @@ export function items(store: Store, now = Date.now()): Item[] {
        WHERE h.stat IS NOT NULL`,
     )
     .map((r) => {
-      const id = r.id as string
+      const { id, skill } = parseId(r.id as string)
       const s = JSON.parse(r.stat as string) as ItemStat
       return {
-        id, kind: kindOf(id), prompt: (r.prompt as string) ?? promptFrom(id), reading: r.reading as string | null, meaning: r.meaning as string | null,
+        id, skill, kind: kindOf(id), prompt: (r.prompt as string) ?? promptFrom(id), reading: r.reading as string | null, meaning: r.meaning as string | null,
         status: statusOf(s, now), box: s.box, seen: s.seen, misses: s.misses, due: iso(s.due), lastSeen: iso(s.last),
       }
     })
@@ -83,7 +94,7 @@ export function overview(store: Store, days: number, now = Date.now()) {
   }
   const studied = new Set(store.all('SELECT at FROM events UNION ALL SELECT at FROM practice').map((r) => studyDay(r.at as number)))
   const counts: Record<string, Record<Status, number>> = {}
-  for (const i of items(store, now)) (counts[i.kind] ??= { due: 0, learning: 0, known: 0 })[i.status]++
+  for (const i of items(store, now)) (counts[i.skill === 'meaning' || i.skill === 'listening' ? `${i.kind} (${i.skill})` : i.kind] ??= { due: 0, learning: 0, known: 0 })[i.status]++
   const { weak, notes, drills } = store.profile(days, now)
   return {
     days,
@@ -94,7 +105,7 @@ export function overview(store: Store, days: number, now = Date.now()) {
       .all('SELECT mode, COUNT(*) AS answers, SUM(correct) AS correct FROM events WHERE at >= ? GROUP BY mode ORDER BY answers DESC', since)
       .map((r) => ({ ...r, percentCorrect: percent(r.correct as number, r.answers as number) })),
     itemsByKind: counts,
-    weakest: weak.slice(0, 10),
+    weakest: weak.slice(0, 10).map((w) => ({ ...w, ...parseId((w as unknown as { id: string }).id) })),
     notes: notes.slice(0, 5),
   }
 }
@@ -116,17 +127,18 @@ export function answers(store: Store, q: { days: number; result?: string; mode?:
   return {
     total: store.all(`SELECT COUNT(*) AS n ${sql}`, ...params)[0].n as number,
     answers: store
-      .all(`SELECT at, item_id AS id, prompt, reading, meaning, mode, correct, wrong ${sql} ORDER BY at DESC, uid LIMIT ? OFFSET ?`, ...params, q.limit, q.offset)
-      .map((r) => ({ ...r, at: iso(r.at), correct: !!r.correct, wrong: JSON.parse(r.wrong as string) })),
+      .all(`SELECT at, item_id AS id, prompt, reading, meaning, mode, correct, wrong, against ${sql} ORDER BY at DESC, uid LIMIT ? OFFSET ?`, ...params, q.limit, q.offset)
+      .map((r) => ({ ...r, at: iso(r.at), correct: !!r.correct, wrong: JSON.parse(r.wrong as string), ...parseId(r.id as string), against: r.against ? parseId(r.against as string).id : undefined })),
   }
 }
 
-export function findItems(store: Store, q: { search?: string; status?: string; kind?: string; sort?: string; limit: number; offset: number }, now = Date.now()) {
+export function findItems(store: Store, q: { search?: string; status?: string; kind?: string; skill?: string; sort?: string; limit: number; offset: number }, now = Date.now()) {
   const text = q.search?.toLowerCase()
   const found = items(store, now).filter(
     (i) =>
       (!q.status || i.status === q.status) &&
       (!q.kind || i.kind === q.kind) &&
+      (!q.skill || i.skill === q.skill) &&
       (!text || [i.id, i.prompt, i.reading, i.meaning].some((s) => s?.toLowerCase().includes(text))),
   )
   const by = { misses: (a: Item, b: Item) => b.misses - a.misses, due: (a: Item, b: Item) => (a.due < b.due ? -1 : 1), recent: (a: Item, b: Item) => (a.lastSeen > b.lastSeen ? -1 : 1) }

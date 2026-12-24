@@ -3,10 +3,10 @@
 What this is, how to run and deploy it, how it's laid out and how to extend it.
 
 Japanese study drills: hiragana / katakana recognition, plus vocabulary and sentence practice
-(reading, meaning matching, speed typing) with JLPT levels, spaced-repetition scheduling and
+(reading, recalling and matching meanings, speed typing) with JLPT levels, spaced-repetition scheduling and
 text-to-speech. Svelte 5 + TypeScript + Vite.
 
-It opens on **Today**: your Anki reviews, which you can do right here, a drill of the words you failed, a few AI-written sentences
+It opens on **Today**: your Anki reviews, which you can do right here, a drill of the meanings of words you failed, a few AI-written sentences
 using your recent words, and one grammar card. Everything you answer goes into one learner profile on
 the server, shared by all your devices and readable by any AI you study with.
 
@@ -96,6 +96,18 @@ the only thing agents can change. Set `API_TOKEN` and connect with:
 Without MCP, the same token works for `GET /api/profile?days=30` (weakest items, sentence mistakes, notes) and
 `POST /api/notes` `{"author": "...", "text": "..."}`.
 
+### Mix-ups
+
+The Mix-ups tab draws what you take for what. It goes through the last 180 days of wrong answers: a picked
+meaning or typed English that belongs to another studied word, or romaji that is how another word or kana is
+read. An answer that fits two words counts half for each, and one that fits more or none is left out. Dashed lines are
+guesses: studied words that share a spelling or a meaning or are one kana apart, when Anki has one of them as failed in
+the last 30 days.
+
+Clicking a line plays a duel of 8 questions. Every mix-up adds 1 to a pair and every right duel answer takes 0.25
+off, so a clean duel clears two. Duel answers are stored with mode `duel` and the other word in `against`, and count
+for the word's meaning (kana: reading) like any other drill. Without a server, the map knows only this browser's answers.
+
 ### On a NixOS server
 
 The flake's module runs the trainer. It reads your cards from an official Anki with AnkiConnect on the same
@@ -160,7 +172,8 @@ the sandbox breaks something or gets looser. It doesn't include a real Kanidm or
 server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
                         schedule.ts (drill intervals), ai.ts (prompts),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
-                        mcp.ts + learner.ts (MCP server and its queries), types.ts (shared)
+                        mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers for the Mix-ups tab),
+                        audio.ts (recordings for Listen), types.ts (shared)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
 src/
@@ -168,6 +181,9 @@ src/
   review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
   story/                Story tab: reading, word and grammar explanations, questions, grammar so far
+  listen/               Listen tab: play a card's recording, type what it was
+  mixups/               Mix-ups tab: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
+                        duel.ts (questions with one right answer), layout.ts (where the map puts words)
   data/                 Quiz data, no UI code
     kana/               Kana chart: types, row builders, hiragana, katakana (+ extended)
     vocab/
@@ -193,13 +209,40 @@ src/
     anki/               Words + example sentences from your Anki cards via AnkiConnect
   modes/                How to quiz; a mode can limit itself to some sources (`sources`)
     registry.ts         MODES
-    single/             One item at a time
+    single/             Type the reading, one item at a time
+    meaning/            Type the English, one item at a time (vocab and anki)
     grid/               Everything on screen at once
-    match/              Match words to English meanings on a rolling board (vocab only)
+    match/              Match words to English meanings on a rolling board (vocab and anki)
     type/               Speed typing: a stream of words typed as romaji, with WPM and accuracy
   components/           Shared UI: row picker, mode picker, start bar, prompt (with furigana), results
   App.svelte            Tabs + setup → quiz → results flow
 ```
+
+## What counts as knowing a word
+
+Reading a word, knowing what it means and recognising it by ear are separate skills, and each has its own
+schedule, misses and "due" date. In the history, reading is stored under the item's plain id (`anki:1`), the others
+with a suffix (`anki:1#meaning`, `anki:1#listening`; `skillId` in `server/schedule.ts`).
+
+| Skill | Practised by |
+| --- | --- |
+| reading | One at a time, All at once, Speed typing |
+| meaning | Recall meanings, Match meanings, Sentences |
+
+- **Progress from before this split stays where it was**, on the plain id. So it now counts as reading, including
+  what came from matching meanings and from sentences, and every word starts as new for its meaning.
+- The setup screens show, and smart order uses, the schedule of the skill the chosen mode tests.
+  "Reset progress" forgets all skills of the matching words.
+- Reading drills don't show the English until you've answered.
+- Two words written the same way (聞く "to ask", 聞く "to hear") are told apart by the card's example sentence.
+  Without one, a meaning drill shows the reading and a reading drill the English.
+- **Recall meanings** accepts any one of the meanings listed, with a small typo (`src/lib/quiz/meaning.ts`). A fair answer it
+  refuses can be taken back with "I was right"; nothing of the miss is kept. It leaves example sentences out.
+- **Speed typing** scores a word when the run ends, so one fixed with Backspace counts as right. A word ended by
+  accident is a slip: it costs speed, but isn't stored and doesn't touch the schedule. The rule is in
+  `src/modes/type/slips.ts`.
+- **Today** asks for the meaning of words you failed in Anki, plus meanings you missed here. What you misread
+  here gets its own drill below that.
 
 ## Anki
 
@@ -211,13 +254,29 @@ the fields holding the word, reading/furigana, meaning and example sentence are 
 names per note type and can be changed under **Fields**. Words with neither furigana nor a reading
 field get their reading from the built-in dictionary.
 
+### Listening
+
+The **Listen** tab plays the word or sentence recordings on your cards and hides the text. You type what you
+heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter slower.
+
+- Listening has its own schedule per word (`anki:<note>#listening`), also when the word was heard in its
+  sentence. Due ones come first.
+- Sentence meanings are checked by the AI when there is one, otherwise you compare them yourself. They are
+  stored as `listen` answers, not among the practice sentences, which are ones you read.
+- Recordings are found by field name ("Word Audio", "Sentence Audio"; see `noteAudio` in
+  `sources/anki/notes.ts`), else in the word or sentence field itself. Cards without one are left out.
+- `GET /api/anki/audio?note=<id>&name=<file>` serves them. It only gives out audio files that note refers to,
+  and needs a login like everything else. The browser asks AnkiConnect itself when there is no server.
+- It needs a desktop Anki with AnkiConnect. The headless bridge doesn't sync media.
+
 ## Extending
 
 - **Add kana:** add a `row(...)` to a group in `data/kana/*.ts`. The first romaji is the one shown
   as the answer; the rest are accepted alternatives. Vocab picks new rows up automatically.
 - **Add phrases:** append to `data/vocab/phrases.ts` (`npm test` checks each one is quizzable).
 - **Add a mode:** create `modes/<name>/<Name>Mode.svelte` that takes `QuizModeProps`, records answers
-  with `ResultTracker`, and calls `onfinish(tracker.result())`; register it in `modes/registry.ts`.
+  with `ResultTracker`, and calls `onfinish(tracker.result())`; register it in `modes/registry.ts`
+  with the `skill` it tests, which decides whose schedule it moves.
   Options declared there appear on the setup screen and reach the mode via `options`.
 - **Add a source** (kanji meanings, numbers, …): make a setup component taking `SourceSetupProps` that
   calls `onstart(items)` with `QuizItem`s, and register it in `sources/registry.ts`.
