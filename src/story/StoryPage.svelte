@@ -16,6 +16,7 @@
   let shown = $state.raw<StoryEpisode | null>(null)
   let busy = $state(false)
   let error = $state('')
+  let retry = () => {}
   /** Set when the page is left, so waiting for the episode ends too. */
   let gone = false
   onDestroy(() => (gone = true))
@@ -23,9 +24,10 @@
   const hasToday = $derived(!!info?.episodes.some((e) => e.day === info!.today))
   const others = $derived(info?.episodes.filter((e) => e.day !== shown?.day) ?? [])
 
-  async function attempt(work: () => Promise<void>) {
+  async function attempt(work: () => Promise<void>, again: () => void) {
     busy = true
     error = ''
+    retry = again
     try {
       await work()
     } catch (e) {
@@ -52,7 +54,7 @@
     if (hasToday) shown = await story.episode(info!.today)
   }
 
-  const load = (write: boolean) =>
+  const load = (write: boolean): Promise<void> =>
     attempt(async () => {
       info = await story.state()
       if (write && !info.writing && !hasToday) {
@@ -64,13 +66,13 @@
       // An old failure is no news when only looking.
       if (!write && info.error) info = { ...info, error: '' }
       await wait()
-    })
+    }, () => load(write || !!info?.error))
 
-  const open = (day: string) =>
+  const open = (day: string): Promise<void> =>
     attempt(async () => {
       shown = await story.episode(day)
       window.scrollTo({ top: 0 })
-    })
+    }, () => open(day))
 
   void serverReady.then(() => {
     ready = true
@@ -80,10 +82,27 @@
   const date = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 </script>
 
+{#snippet rest()}
+  {#if shown && !hasToday && server.ai}
+    <p><button class="btn small" disabled={busy} onclick={() => { shown = null; void load(true) }}>Write today's episode</button></p>
+  {/if}
+  {#if others.length}
+    <details class="past">
+      <summary>{shown ? 'Other' : 'Earlier'} episodes ({others.length})</summary>
+      <ul>
+        {#each others as e (e.day)}
+          <li><button class="link" disabled={busy} onclick={() => open(e.day)}>{e.number}. {e.title}</button> <span class="muted">{date(e.day)}</span></li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+  <GrammarList />
+{/snippet}
+
 {#if error}
   <div class="error" role="alert">
     <p>{error}</p>
-    <button class="btn small ghost" onclick={() => load(!!server.ai)}>Try again</button>
+    <button class="btn small ghost" onclick={() => retry()}>Try again</button>
   </div>
 {/if}
 
@@ -96,7 +115,9 @@
 
 {#if shown}
   {#key shown.day}
-    <Episode episode={shown} fresh={shown.day === info?.today} onfinish={() => shown?.day === info?.today && onfinish?.()} />
+    <Episode episode={shown} fresh={shown.day === info?.today} onfinish={() => shown?.day === info?.today && onfinish?.()}>
+      {@render rest()}
+    </Episode>
   {/key}
 {:else if info?.writing || (busy && ready && !hasToday)}
   <p class="muted" role="status">{info?.writing ? 'Writing today\'s episode and checking its words. This can take a few minutes; you can leave and come back.' : 'Loading…'}</p>
@@ -104,20 +125,7 @@
   <p class="muted">A story that goes on day by day, written with the words on your cards. Each episode has at most one new piece of grammar.</p>
   <button class="btn" disabled={busy} onclick={() => load(true)}>Write today's episode</button>
 {/if}
-
-{#if info && !info.writing}
-  {#if others.length}
-    <details class="past">
-      <summary>{shown ? 'Other' : 'Earlier'} episodes ({others.length})</summary>
-      <ul>
-        {#each others as e (e.day)}
-          <li><button class="link" disabled={busy} onclick={() => open(e.day)}>{e.number}. {e.title}</button> <span class="muted">{date(e.day)}</span></li>
-        {/each}
-      </ul>
-    </details>
-  {/if}
-  <GrammarList />
-{/if}
+{#if info && !info.writing && !shown}{@render rest()}{/if}
 
 <style>
   .muted { color: var(--muted); }

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { grammarItemId, grammarQuestions } from '../../server/grammar'
-  import type { StoryEpisode } from '../../server/types'
+  import { grammarItemId, type GrammarQuestion } from '../../server/grammar'
   import { recordAnswer } from '../lib/history.svelte'
   import { queueRound } from '../lib/outbox.svelte'
   import { syncHistory } from '../lib/server.svelte'
@@ -8,11 +7,8 @@
   import { pointOf } from './explain'
 
   /** Questions on the grammar of an episode, asked with its own lines. */
-  let { episode, focus, ondone }: { episode: StoryEpisode; focus: string[]; ondone: () => void } = $props()
+  let { questions, ondone }: { questions: GrammarQuestion[]; ondone: () => void } = $props()
 
-  const COUNT = 5
-  // svelte-ignore state_referenced_locally
-  const questions = grammarQuestions($state.snapshot(episode.lines), focus, COUNT)
   const started = Date.now()
   let index = $state(0)
   let picked = $state('')

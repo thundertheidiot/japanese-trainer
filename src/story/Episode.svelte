@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { grammarItemId } from '../../server/grammar'
+  import type { Snippet } from 'svelte'
+  import { grammarItemId, grammarQuestions } from '../../server/grammar'
   import type { StoryEpisode } from '../../server/types'
   import { history, recordAnswer } from '../lib/history.svelte'
   import { syncHistory } from '../lib/server.svelte'
@@ -9,15 +10,19 @@
   import PointCard from './PointCard.svelte'
   import Quiz from './Quiz.svelte'
 
-  /** `fresh`: today's, so its new grammar comes first. */
-  let { episode, fresh, onfinish }: { episode: StoryEpisode; fresh: boolean; onfinish: () => void } = $props()
+  /** `fresh`: today's, so its new grammar comes first. `children` go below the text, not next to a question that they'd answer. */
+  let { episode, fresh, onfinish, children }: { episode: StoryEpisode; fresh: boolean; onfinish: () => void; children: Snippet } = $props()
 
   const g = $derived(episode.grammar)
   const introduced = $derived(g.introduced ? pointOf(g.introduced) : undefined)
   const missing = $derived(g.missing ? pointOf(g.missing) : undefined)
-  const focus = $derived([g.introduced, ...g.practised].filter((id) => id !== null))
   const over = $derived(episode.lines.filter((l) => l.newWords > 1).length)
   const hasNew = $derived(episode.lines.some((l) => l.newWords))
+
+  const QUESTIONS = 5
+  const ask = () => grammarQuestions(episode.lines, [g.introduced, ...g.practised].filter((id) => id !== null), QUESTIONS)
+  /** Can be none: not every line can be asked about fairly. */
+  let questions = $state.raw(ask())
 
   // svelte-ignore state_referenced_locally
   let phase = $state<'intro' | 'read' | 'quiz' | 'done'>(fresh && introduced && !history[grammarItemId(introduced.id)] ? 'intro' : 'read')
@@ -31,7 +36,9 @@
   function go(next: typeof phase) {
     phase = next
     window.scrollTo({ top: 0 })
-    if (next === 'done') onfinish()
+    if (next !== 'done') return
+    questions = ask()
+    onfinish()
   }
 </script>
 
@@ -62,18 +69,19 @@
     <ul>{#each episode.cast as p (p.name)}<li><span class="jp">{p.name}</span>{#if p.about}: {p.about}{/if}</li>{/each}</ul>
   </details>
   <div class="actions">
-    {#if focus.length}
+    {#if questions.length}
       <button class="btn" onclick={() => go('quiz')}>Grammar questions</button>
     {:else}
       <button class="btn" onclick={() => go('done')}>Finish</button>
     {/if}
   </div>
 {:else if phase === 'quiz'}
-  <Quiz {episode} {focus} ondone={() => go('done')} />
+  <Quiz {questions} ondone={() => go('done')} />
 {:else if phase === 'done'}
   <p role="status">{fresh ? 'Done for today. The story goes on tomorrow.' : 'Done.'}</p>
   <button class="btn ghost" onclick={() => go('read')}>Read it again</button>
 {/if}
+{#if phase === 'read' || phase === 'done'}{@render children()}{/if}
 
 <style>
   h2 { font-size: 1.25rem; margin: 0 0 12px; }
