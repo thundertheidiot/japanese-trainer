@@ -119,7 +119,7 @@ Reply as {"title": "short English title", "lines": [{"speaker": "name from the c
     .filter((p) => NAME.test(p.name) && !had.has(p.name))
   cast = [...cast, ...joined.slice(0, 1)].slice(0, MAX_CAST)
 
-  const check = await checker(req, cast)
+  const check = checker(req, cast)
   const lines = await check(written)
   const isMissing = () => !!introduce && !uses(lines, introduce.id)
 
@@ -181,15 +181,20 @@ const describe = (g: GrammarPoint) => `${g.name} (${g.short}): ${g.explain} Exam
 const uses = (lines: StoryLine[], id: string) => lines.some((l) => l.grammar.some((g) => g.id === id))
 
 /** Checks lines against the learner's cards, going by the tokenizer and not by what the AI says. */
-async function checker(req: StoryRequest, cast: StoryPerson[]): Promise<(drafts: Draft[]) => Promise<StoryLine[]>> {
+function checker(req: StoryRequest, cast: StoryPerson[]): (drafts: Draft[]) => Promise<StoryLine[]> {
   const names = new Set(cast.map((p) => p.name))
-  const cards = await tokenize([...req.words, ...req.upcoming].map((w) => w.text))
-  const studied = new Lexicon(req.words, cards)
-  const upcoming = new Lexicon(req.upcoming, cards.slice(req.words.length))
+  const cards = [...req.words, ...req.upcoming].map((w) => w.text)
+  let known: { studied: Lexicon; upcoming: Lexicon } | null = null
   return async (drafts) => {
     if (!drafts.length) return []
     const plain = drafts.map((d) => parseMarkup(d.ja).text)
-    const split = await tokenize(plain.map((t) => hideNames(t, names)))
+    // The cards go along the first time, as every call loads the whole dictionary.
+    const split = await tokenize([...plain.map((t) => hideNames(t, names)), ...(known ? [] : cards)])
+    known ??= {
+      studied: new Lexicon(req.words, split.slice(plain.length)),
+      upcoming: new Lexicon(req.upcoming, split.slice(plain.length + req.words.length)),
+    }
+    const { studied, upcoming } = known
     return drafts.map((d, i) => {
       const tokens = showNames(plain[i], split[i])
       const pieces = splitLine(d.ja, tokens, studied, upcoming, names)

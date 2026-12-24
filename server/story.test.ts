@@ -2,10 +2,13 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp } from './app.ts'
-import { chooseGrammar, grammarItemId } from './grammar.ts'
+import { chooseGrammar, grammarItemId, grammarQuestions } from './grammar.ts'
 import { Store } from './store.ts'
 import { Stories } from './story.ts'
 import type { StoryEpisode, StoryState, StudyWord } from './types.ts'
+
+// Every check loads the tokenizer's dictionary, which takes a while on a busy machine.
+vi.setConfig({ testTimeout: 60_000 })
 
 const card = (text: string, reading: string, meaning: string): StudyWord => ({ id: `anki:${text}`, text, reading, meaning })
 const words = [card('私', 'わたし', 'I'), card('本', 'ほん', 'book'), card('これ', 'これ', 'this'), card('学校', 'がっこう', 'school'), card('行く', 'いく', 'to go')]
@@ -124,6 +127,9 @@ it('brings back missed grammar', async () => {
   const e = await write()
   expect(e.grammar.practised).toEqual([FIRST])
   expect(e.grammar.introduced).not.toBe(FIRST)
+  const asked = grammarQuestions(e.lines, e.grammar.practised, 5)
+  expect(asked[0]).toMatchObject({ id: FIRST, line: 0 })
+  expect(asked[0].options).toContain(asked[0].answer)
 })
 
 it('reports a failure and can be asked again', async () => {
