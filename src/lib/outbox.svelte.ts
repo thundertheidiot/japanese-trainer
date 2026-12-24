@@ -28,7 +28,7 @@ export const refreshOutbox = store.refresh
 const MAX_EVENTS = 2000
 
 // Not crypto.randomUUID: it is missing on plain-http pages, i.e. a home server on your phone.
-const makeUid = (at: number) => `${at.toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+export const makeUid = (at: number) => `${at.toString(36)}-${Math.random().toString(36).slice(2, 12)}`
 
 export function queueRound(r: Omit<StudyRound, 'uid'>): void {
   updateOutbox(() => {

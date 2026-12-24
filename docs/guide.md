@@ -182,6 +182,11 @@ read. An answer that fits two words counts half for each, and one that fits more
 guesses: studied words that share a spelling or a meaning or are one kana apart, when Anki has one of them as failed in
 the last 30 days.
 
+**Add a pair** puts two words or two kana of your choice on the map, such as 持つ and 待つ. You can look them up in Japanese, in romaji or by meaning,
+among your cards and in the built-in dictionary. Your pairs stay until you remove them, however well you know them, and don't take room from the
+others. The server keeps them (`mixup-pairs` in the settings table), so they're on all your devices; without a connection they wait in the browser.
+Two that mean or sound the same can't be paired, and two with one spelling need an example sentence each, so they have to be on cards.
+
 Clicking a line plays a duel of 8 questions. Furigana stays hidden until you've answered, unless you switch it on. Every mix-up adds 1 to a pair and every right duel answer takes 0.25
 off, so a clean duel clears two. Duel answers are stored with mode `duel` and the other word in `against`, and count
 for the word's meaning (kana: reading) like any other drill. Without a server, the map knows only this browser's answers.
@@ -264,7 +269,7 @@ server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts
                         practice.ts (writing and checking sentences), custom.ts (your own instructions), backup.ts (daily copies),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         albedo.ts (client for albedo's daemon), tutor.ts (chats about episodes),
-                        mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers for the Mix-ups tab),
+                        mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers and your own pairs for the Mix-ups tab), pairs.ts (changes to those, shared),
                         audio.ts (recordings for Listen), voice.ts + voice-cast.ts (VOICEVOX), progress.ts (XP, garden),
                         types.ts (shared),
                         grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
@@ -281,7 +286,8 @@ src/
   voice/                Voice picker, and clips from the server
   listen/               Listen tab: play a card's recording, type what it was
   mixups/               Mix-ups tab: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
-                        duel.ts (questions with one right answer), layout.ts (where the map puts words)
+                        duel.ts (questions with one right answer), layout.ts (where the map puts words),
+                        own.svelte.ts (pairs you added), search.ts (looking up words for them)
   data/                 Quiz data, no UI code
     kana/               Kana chart: types, row builders, hiragana, katakana (+ extended)
     vocab/

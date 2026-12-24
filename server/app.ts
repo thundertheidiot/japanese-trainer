@@ -12,7 +12,7 @@ import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
 import { customInstructions, setCustomInstructions } from './custom.ts'
 import { createMcp } from './mcp.ts'
-import { mixupAnswers } from './mixups.ts'
+import { changePairs, mixupAnswers } from './mixups.ts'
 import { check, conversation, forget, generate } from './practice.ts'
 import { AnkiLog, GOALS, progress } from './progress.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
@@ -304,6 +304,11 @@ export function createApp(opts: AppOptions): Server {
       }
       case 'GET /api/mixups':
         return { answers: mixupAnswers(store) }
+      case 'POST /api/mixups/pairs': {
+        const { changes } = await readJson<{ changes?: unknown }>(req)
+        if (!Array.isArray(changes)) throw new HttpError(400, 'Expected changes')
+        return { pairs: changePairs(store, changes) }
+      }
       case 'POST /api/notes': {
         const { author, text } = await readJson<{ author?: unknown; text?: unknown }>(req)
         if (typeof text !== 'string' || !text.trim()) throw new HttpError(400, 'Expected text')

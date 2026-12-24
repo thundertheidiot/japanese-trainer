@@ -381,3 +381,18 @@ export interface ProgressState {
   days: { day: string; xp: number }[]
   garden: Plant[]
 }
+
+/** A word or kana in a pair the learner made, with enough to show it when its card or the dictionary isn't there. */
+export interface PairWord {
+  id: string
+  prompt: string
+  reading?: string
+  meaning?: string
+}
+/** Two things the learner wants to tell apart, mixed up so far or not. */
+export interface OwnPair {
+  a: PairWord
+  b: PairWord
+}
+/** Made by a device; its uid tells it which ones have arrived. Making one twice changes nothing. */
+export type PairChange = { uid: string } & ({ add: OwnPair } | { remove: OwnPair })

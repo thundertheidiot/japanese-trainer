@@ -74,6 +74,7 @@
   svg.hot { cursor: pointer; }
   line { stroke-linecap: round; }
   line.real { stroke: var(--bad); }
+  line.own { stroke: var(--accent); }
   line.likely { stroke: var(--muted); stroke-dasharray: 5 6; stroke-linecap: butt; }
   line.on { stroke: var(--accent); }
   rect { fill: var(--chip); stroke: var(--line); }

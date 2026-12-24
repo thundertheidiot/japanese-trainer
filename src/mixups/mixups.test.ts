@@ -3,8 +3,8 @@ import type { StudyEvent } from '../../server/types'
 import { recordAnswer } from '../lib/history.svelte'
 import { outbox, updateOutbox } from '../lib/outbox.svelte'
 import type { AnkiNote } from '../lib/anki'
-import { DUEL_SIZE, makeDuel, optionText, playable } from './duel'
-import { likelyPairs, pairKey, pickPairs, tally } from './pairs'
+import { DUEL_SIZE, makeDuel, optionText, playable, whyNot } from './duel'
+import { likelyPairs, ownPairs, pairKey, pickPairs, tally } from './pairs'
 import { parseSentence, WordIndex, wordsOf, type Word } from './words'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -131,21 +131,72 @@ describe('pickPairs', () => {
   const failed = new Set(words.map((w) => w.id))
 
   it('puts real mix-ups first and does not guess them again', () => {
-    const pairs = pickPairs(tally([answer(write, ['this'], { mode: 'match' }), answer(kore, ['that'], { mode: 'match' })], index), likelyPairs(words, failed), clock)
+    const pairs = pickPairs(tally([answer(write, ['this'], { mode: 'match' }), answer(kore, ['that'], { mode: 'match' })], index), likelyPairs(words, failed), [], clock)
     expect(pairs.map((p) => p.kind).join(' ')).toMatch(/^real real( likely)+$/)
     expect(new Set(pairs.map((p) => p.key)).size).toBe(pairs.length)
   })
 
   it('stays within the number of words asked for', () => {
-    const pairs = pickPairs(new Map(), likelyPairs(words, failed), clock, 4)
+    const pairs = pickPairs(new Map(), likelyPairs(words, failed), [], clock, 4)
     expect(new Set(pairs.flatMap((p) => [p.a.id, p.b.id])).size).toBeLessThanOrEqual(4)
   })
 
   it('rests a guess after a good duel, for 30 days', () => {
     const t = tally(Array.from({ length: DUEL_SIZE }, () => duel(kore, sore, true)), index)
-    const shown = (at: number) => pickPairs(t, likelyPairs(words, failed), at).some((p) => p.key === pairKey(kore, sore))
+    const shown = (at: number) => pickPairs(t, likelyPairs(words, failed), [], at).some((p) => p.key === pairKey(kore, sore))
     expect(shown(clock)).toBe(false)
     expect(shown(clock + 31 * DAY)).toBe(true)
+  })
+})
+
+describe('ownPairs', () => {
+  const hold = { id: 'vocab:持つ|もつ', prompt: '持つ', reading: 'もつ', meaning: 'to hold' }
+  const wait = { id: 'vocab:待つ|まつ', prompt: '待つ', reading: 'まつ', meaning: 'to wait' }
+  const saved = [{ a: hold, b: wait }]
+  const own = (answers: StudyEvent[] = [], studied = words, pairs = saved) => {
+    const index = new WordIndex(studied, answers, pairs.flatMap((p) => [p.a, p.b]))
+    return ownPairs(pairs, index, tally(answers, index))
+  }
+  const played = (w: typeof hold, against: typeof hold, correct: boolean) => answer(w, [], { itemId: `${w.id}#meaning`, mode: 'duel', correct, against: against.id })
+
+  it('has words that are on no card and were never answered, ready to play', () => {
+    const [p] = own()
+    expect(p).toMatchObject({ kind: 'own', a: { prompt: '持つ' }, b: { prompt: '待つ' }, own: { right: 0, blocked: '' } })
+    expect(makeDuel(p.a, p.b)).toHaveLength(DUEL_SIZE)
+  })
+
+  it('stays on the map after clean duels, and turns into a mix-up after a miss', () => {
+    const clean = Array.from({ length: DUEL_SIZE }, () => played(hold, wait, true))
+    expect(own(clean)[0]).toMatchObject({ kind: 'own', own: { right: DUEL_SIZE } })
+    expect(own([...clean, played(wait, hold, false)])[0]).toMatchObject({ kind: 'real', strength: 1, mixed: 1, own: { right: 0 } })
+  })
+
+  it('uses the card once there is one, and still knows what was added', () => {
+    const cards = make(['持つ', 'もつ', 'to hold, to have'])
+    const [p] = own([], cards)
+    expect(p.a).toBe(cards[0])
+    expect(p.own!.saved).toEqual(saved)
+  })
+
+  it('is on the map once, and always, even when there is no room for others', () => {
+    const mixed = [{ a: kore, b: sore }]
+    const answers = [answer(kore, ['that'], { mode: 'match' }), answer(write, ['this'], { mode: 'match' })]
+    const index = new WordIndex(words, answers)
+    const t = tally(answers, index)
+    const pairs = pickPairs(t, likelyPairs(words, new Set(words.map((w) => w.id))), ownPairs(mixed, index, t), clock)
+    expect(pairs[0]).toMatchObject({ kind: 'real', own: { blocked: '' } })
+    expect(new Set(pairs.map((p) => p.key)).size).toBe(pairs.length)
+    expect(pickPairs(t, [], ownPairs(mixed, index, t), clock, 0).map((p) => p.key)).toEqual([pairKey(kore, sore)])
+  })
+
+  it('says why two can not be played', () => {
+    const k = (id: string) => new WordIndex([], []).get(id)!
+    expect(whyNot(kore, kore)).toMatch('twice')
+    expect(whyNot(kore, k('hiragana:お'))).toMatch('another kana')
+    expect(whyNot(k('hiragana:し'), k('katakana:シ'))).toMatch('read the same')
+    expect(whyNot(hear, { ...ask, sentence: undefined })).toMatch('example sentence')
+    expect(whyNot(kore, { ...sore, meaning: 'This' })).toMatch('mean the same')
+    expect(whyNot(hear, ask)).toBe('')
   })
 })
 

@@ -1,10 +1,10 @@
 import { splitSkill } from '../../server/schedule'
-import type { StudyEvent } from '../../server/types'
+import type { OwnPair, StudyEvent } from '../../server/types'
 import { toHiragana } from '../lib/japanese/kana'
 import { kanaToRomaji, tokenize } from '../lib/japanese/romaji'
 import { isCorrect } from '../lib/quiz/answer'
 import { glosses, grader, gradeMeaning } from '../lib/quiz/meaning'
-import { playable, sameSpelling } from './duel'
+import { playable, sameSpelling, whyNot } from './duel'
 import { isHeard, isKana, type Word, type WordIndex } from './words'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -35,12 +35,21 @@ export interface Pair {
   key: string
   a: Word
   b: Word
-  /** 'real': answered one for the other. 'likely': only a guess, from how alike they are. */
-  kind: 'real' | 'likely'
+  /** 'real': answered one for the other. 'own': added by you, and not mixed up. 'likely': only a guess, from how alike they are. */
+  kind: 'real' | 'own' | 'likely'
   strength: number
   mixed: number
   /** Why it's a guess. */
   why: string
+  /** For a pair you added, whether mixed up or not. */
+  own?: {
+    /** As it was added: more than one if two words have become the same card since. */
+    saved: OwnPair[]
+    /** Right duel answers since the last mix-up. */
+    right: number
+    /** Why it can't be played, if so. */
+    blocked: string
+  }
 }
 
 export const pairKey = (a: Word, b: Word) => [a.id, b.id].sort().join(' ~ ')
@@ -158,20 +167,37 @@ export function likelyPairs(studied: Word[], failed: Set<string>): Pair[] {
   return out.sort((x, y) => y.strength - x.strength)
 }
 
-/** What goes on the map: real mix-ups first, then guesses, strongest first, while there's room for the words. */
-export function pickPairs(tallies: Map<string, Tally>, likely: Pair[], now = Date.now(), maxWords = MAX_WORDS): Pair[] {
+/** The pairs you added. They stay until you remove them, however well you know them. */
+export function ownPairs(saved: OwnPair[], index: WordIndex, tallies: Map<string, Tally>): Pair[] {
+  const out = new Map<string, Pair>()
+  for (const p of saved) {
+    const [a, b] = [index.get(p.a.id), index.get(p.b.id)]
+    if (!a || !b) continue
+    const key = pairKey(a, b)
+    const t = tallies.get(key)
+    const strength = t?.strength ?? 0
+    const pair: Pair = out.get(key) ?? { key, a, b, kind: strength ? 'real' : 'own', strength, mixed: t?.mixed ?? 0, why: '', own: { saved: [], right: t?.right ?? 0, blocked: whyNot(a, b) } }
+    pair.own!.saved.push(p)
+    out.set(key, pair)
+  }
+  return [...out.values()]
+}
+
+/** What goes on the map: your own pairs, which are always there, then real mix-ups, then guesses, strongest first, while there's room for the words. */
+export function pickPairs(tallies: Map<string, Tally>, likely: Pair[], own: Pair[] = [], now = Date.now(), maxWords = MAX_WORDS): Pair[] {
+  const added = new Set(own.map((p) => p.key))
   const real = [...tallies]
-    .filter(([, t]) => t.strength > 0 && playable(t.a, t.b))
+    .filter(([key, t]) => !added.has(key) && t.strength > 0 && playable(t.a, t.b))
     .map(([key, t]): Pair => ({ key, a: t.a, b: t.b, kind: 'real', strength: t.strength, mixed: t.mixed, why: '' }))
     .sort((x, y) => y.strength - x.strength)
-  const have = new Set(real.map((p) => p.key))
+  const have = new Set([...added, ...real.map((p) => p.key)])
   const settled = (key: string) => {
     const t = tallies.get(key)
     return !!t && t.right >= SETTLED && t.lastDuel > now - REST_DAYS * DAY
   }
   /** Words on the map, with how many guesses each has. */
   const words = new Map<string, number>()
-  return [...real, ...likely.filter((p) => !have.has(p.key) && !settled(p.key))].filter((p) => {
+  const others = [...real, ...likely.filter((p) => !have.has(p.key) && !settled(p.key))].filter((p) => {
     const ids = [p.a.id, p.b.id]
     const guess = Number(p.kind === 'likely')
     if (words.size + ids.filter((id) => !words.has(id)).length > maxWords) return false
@@ -179,4 +205,5 @@ export function pickPairs(tallies: Map<string, Tally>, likely: Pair[], now = Dat
     for (const id of ids) words.set(id, (words.get(id) ?? 0) + guess)
     return true
   })
+  return [...own, ...others]
 }
