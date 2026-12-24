@@ -73,7 +73,7 @@ account is removed from the group meanwhile. Everyone who may log in shares one 
 
 ### Reviews
 
-`REVIEW_DECK` adds a Review button to the Garden page for that deck (made for Kaishi 1.5k). It drives the review
+`REVIEW_DECK` makes the Reviews bed on the Garden page open that deck; without it, the bed only shows what is due (made for Kaishi 1.5k). It drives the review
 screen of a real Anki through AnkiConnect, so scheduling, limits and undo are Anki's own. That Anki must be
 one nobody else uses, such as a headless one. A timer that syncs it is fine. Add-ons or scripts that change
 cards are not: undo takes back Anki's last change, whoever made it.
