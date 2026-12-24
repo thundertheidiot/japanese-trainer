@@ -137,13 +137,15 @@ the sandbox breaks something or gets looser. It doesn't include a real Kanidm or
 ```
 server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
                         schedule.ts (drill intervals), ai.ts (prompts),
-                        mcp.ts + learner.ts (MCP server and its queries), types.ts (shared)
+                        mcp.ts + learner.ts (MCP server and its queries),
+                        audio.ts (recordings for Listen), types.ts (shared)
 anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
 nix/                    Packages, NixOS module, VM test
 src/
   today/                Today page and how its drill and grammar card are picked
   review/               Reviewing a deck
   sentences/            Sentences tab: translate AI-written sentences
+  listen/               Listen tab: play a card's recording, type what it was
   data/                 Quiz data, no UI code
     kana/               Kana chart: types, row builders, hiragana, katakana (+ extended)
     vocab/
@@ -186,6 +188,21 @@ origin (e.g. `http://localhost:5173`). Pick a deck and which cards (studied, rec
 the fields holding the word, reading/furigana, meaning and example sentence are guessed from their
 names per note type and can be changed under **Fields**. Words with neither furigana nor a reading
 field get their reading from the built-in dictionary.
+
+### Listening
+
+The **Listen** tab plays the word or sentence recordings on your cards and hides the text. You type what you
+heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter slower.
+
+- Listening has its own schedule per word (`anki:<note>#listening`), also when the word was heard in its
+  sentence. Due ones come first.
+- Sentence meanings are checked by the AI when there is one, otherwise you compare them yourself. They are
+  stored as `listen` answers, not among the practice sentences, which are ones you read.
+- Recordings are found by field name ("Word Audio", "Sentence Audio"; see `noteAudio` in
+  `sources/anki/notes.ts`), else in the word or sentence field itself. Cards without one are left out.
+- `GET /api/anki/audio?note=<id>&name=<file>` serves them. It only gives out audio files that note refers to,
+  and needs a login like everything else. The browser asks AnkiConnect itself when there is no server.
+- It needs a desktop Anki with AnkiConnect. The headless bridge doesn't sync media.
 
 ## Extending
 
