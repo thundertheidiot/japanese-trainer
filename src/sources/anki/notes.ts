@@ -34,6 +34,27 @@ export function guessFields(fields: string[]): FieldMap {
   }
 }
 
+export interface NoteAudio {
+  word?: string
+  sentence?: string
+}
+
+/** Files with the recordings of a note's word and sentence, from the names of the fields holding them. */
+export function noteAudio(note: AnkiNote, map: FieldMap): NoteAudio {
+  const names = Object.keys(note.fields)
+  const sound = /audio|sound|pronunciation/i
+  const sentenceish = /sentence|example|context/i
+  const file = (name: string | undefined) => (name ? soundIn(note.fields[name]?.value ?? '') : undefined)
+  return {
+    // Decks without a field for it often put the recording next to the text.
+    word: file(names.find((f) => sound.test(f) && !sentenceish.test(f))) ?? file(map.text),
+    sentence: file(names.find((f) => sound.test(f) && sentenceish.test(f))) ?? file(map.sentence),
+  }
+}
+
+/** First [sound:…] file in a field. */
+const soundIn = (html: string) => /\[sound:([^\]]+)\]/.exec(html)?.[1].replaceAll('&amp;', '&')
+
 const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 
 /** Field HTML → plain text: drops [sound:…], tags and entities. */

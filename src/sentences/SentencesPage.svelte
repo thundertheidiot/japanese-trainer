@@ -8,18 +8,11 @@
   import { settings } from '../lib/settings.svelte'
   import { speak, speechSupported } from '../lib/speech.svelte'
   import { parseAnkiFurigana } from '../sources/anki/notes'
-  import { findWords } from '../sources/anki/words'
+  import { findWords, WINDOWS } from '../sources/anki/words'
 
   /** `autostart` skips the setup screen (used from Today); `grammar` presets the grammar point. */
   let { grammar = '', autostart = false, onfinish }: { grammar?: string; autostart?: boolean; onfinish?: () => void } = $props()
 
-  const WINDOWS = [
-    { id: 'rated:2:1', label: 'Failed since yesterday' },
-    { id: 'rated:1', label: "Today's cards" },
-    { id: 'rated:7', label: "This week's cards" },
-    { id: 'introduced:7', label: 'New this week' },
-    { id: '-is:new', label: 'Everything studied' },
-  ]
   /** Enough for variety without swamping the prompt. */
   const MAX_WORDS = 40
 

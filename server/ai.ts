@@ -80,11 +80,11 @@ export async function check(ai: AiOptions, req: CheckRequest): Promise<CheckResu
   const toEnglish = req.direction === 'ja-en'
   const reply = await chat(
     ai,
-    `The learner translated a sentence into ${toEnglish ? 'English' : 'Japanese'}.
+    `The learner ${req.heard ? 'heard a Japanese sentence and wrote down what it means in English' : `translated a sentence into ${toEnglish ? 'English' : 'Japanese'}`}.
 
 Japanese: ${req.sentence.ja}
 English: ${req.sentence.en}
-Shown to the learner: the ${toEnglish ? 'Japanese' : 'English'}.
+Shown to the learner: ${req.heard ? 'nothing, they only heard the Japanese' : `the ${toEnglish ? 'Japanese' : 'English'}`}.
 Learner's answer: ${JSON.stringify(req.answer)}
 ${req.grammar ? `Grammar point being practised: ${req.grammar}\n` : ''}
 Studied words in it:
@@ -92,7 +92,7 @@ ${listWords(req.words)}
 
 Judge the meaning, not the wording: any correct translation is fine${toEnglish ? '' : ', in kana, kanji or romaji'}. Ignore typos.
 verdict: "correct"; "close" when the meaning is mostly there with a real mistake; "wrong" otherwise.
-feedback: one to three short sentences to the learner in English. For a mistake, say what was misread and why. Empty string if there's nothing to add.
+feedback: one to three short sentences to the learner in English. For a mistake, say what was ${req.heard ? 'misheard' : 'misread'} and why. Empty string if there's nothing to add.
 missed: numbers of the studied words the answer got wrong or left out.
 
 Reply as {"verdict": "...", "feedback": "...", "missed": []}`,

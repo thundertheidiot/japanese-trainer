@@ -10,7 +10,7 @@ import type { Store } from './store.ts'
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 
 const INSTRUCTIONS = `Study data of one person learning Japanese (beginner). Start with "overview".
-- Drills in the trainer (kana, vocabulary, sentences) are stored here answer by answer; "correct" means right on the first try, "wrong" lists what was typed.
+- Drills in the trainer (kana, vocabulary, sentences) are stored here answer by answer; "correct" means right on the first try, "wrong" lists what was typed. In mode "listen" the Japanese was heard, not seen.
 - Items follow a simple spaced-repetition schedule: due, learning, or known (a week or more between reviews).
 - Flashcard reviews live in Anki; "anki_reviews" reads its log.
 - Times are UTC; "date" is a study day, which starts at 4am local time.
@@ -60,7 +60,7 @@ function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool
       input: {
         days: days(),
         result: { type: 'string', description: 'Only right or wrong answers', enum: ['correct', 'wrong'] },
-        mode: { type: 'string', description: 'Only this drill mode', enum: ['single', 'grid', 'match', 'type', 'sentences'] },
+        mode: { type: 'string', description: 'Only this drill mode', enum: ['single', 'grid', 'match', 'type', 'sentences', 'listen'] },
         search: { type: 'string', description: 'Japanese, reading, meaning or item id' },
         ...page,
       },
@@ -75,7 +75,7 @@ function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool
     {
       name: 'rounds',
       description: 'Finished drill rounds with size, score and duration; speed typing also has words per minute and key accuracy. Shows progress in speed over time.',
-      input: { days: days(90), mode: { type: 'string', description: 'Only this drill mode', enum: ['single', 'grid', 'match', 'type'] }, ...page },
+      input: { days: days(90), mode: { type: 'string', description: 'Only this drill mode', enum: ['single', 'grid', 'match', 'type', 'listen'] }, ...page },
       run: (a) => rounds(store, a as never),
     },
     {

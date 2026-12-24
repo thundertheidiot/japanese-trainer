@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AnkiNote } from '../../lib/anki'
-import { buildQuery, cleanField, guessFields, noteToEntries, parseAnkiFurigana } from './notes'
+import { buildQuery, cleanField, guessFields, noteAudio, noteToEntries, parseAnkiFurigana } from './notes'
 
 const note = (fields: Record<string, string>, noteId = 1): AnkiNote => ({
   noteId,
@@ -27,6 +27,18 @@ describe('guessFields', () => {
   })
   it('maps basic Front/Back notes', () => {
     expect(guessFields(['Front', 'Back'])).toMatchObject({ text: 'Front', meaning: 'Back' })
+  })
+})
+
+describe('noteAudio', () => {
+  const audio = (fields: Record<string, string>) => noteAudio(note(fields), guessFields(Object.keys(fields)))
+  it('tells the word from the sentence by field name', () => {
+    expect(audio({ Word: '犬', 'Sentence Audio': '[sound:s.mp3]', 'Word Audio': '[sound:a&amp;b.mp3]', 'Pitch Accent': 'x' })).toEqual({ word: 'a&b.mp3', sentence: 's.mp3' })
+    expect(audio({ Expression: '犬', Audio: '[sound:w.ogg]', 'Example Sound': '' })).toEqual({ word: 'w.ogg', sentence: undefined })
+  })
+  it('finds recordings kept next to the text', () => {
+    expect(audio({ Front: '犬 [sound:w.mp3]', Back: 'dog', Sentence: '犬です。[sound:s.mp3]' })).toEqual({ word: 'w.mp3', sentence: 's.mp3' })
+    expect(audio({ Front: '犬', Back: 'dog' })).toEqual({})
   })
 })
 

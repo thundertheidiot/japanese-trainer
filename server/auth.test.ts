@@ -68,7 +68,7 @@ async function logIn(change: Record<string, unknown> = {}, state?: string) {
 
 it('keeps everything but the config behind the login', async () => {
   expect(await (await get('/api/config')).json()).toMatchObject({ login: { user: null } })
-  for (const path of ['/api/profile', '/api/review', '/api/review/media?name=a.mp3']) expect((await get(path)).status, path).toBe(401)
+  for (const path of ['/api/profile', '/api/review', '/api/review/media?name=a.mp3', '/api/anki/audio?note=1&name=a.mp3']) expect((await get(path)).status, path).toBe(401)
   expect((await fetch(`${base}/api/anki`, { method: 'POST', body: '{}' })).status).toBe(401)
 })
 
@@ -100,7 +100,7 @@ it('refuses a token signed by someone else, and a login started elsewhere', asyn
 it('lets the API token read the profile and nothing more', async () => {
   const headers = { authorization: 'Bearer tok' }
   expect((await get('/api/profile', headers)).status).toBe(200)
-  expect((await get('/api/review', headers)).status).toBe(401)
+  for (const path of ['/api/review', '/api/anki/audio?note=1&name=a.mp3']) expect((await get(path, headers)).status, path).toBe(401)
   expect((await get('/api/profile', { authorization: 'Bearer nope' })).status).toBe(401)
 })
 

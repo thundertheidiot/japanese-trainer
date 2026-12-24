@@ -15,6 +15,15 @@ export function readingLookup(): Promise<Map<string, string>> {
   }))
 }
 
+/** Anki searches for the cards to practise with. */
+export const WINDOWS = [
+  { id: 'rated:2:1', label: 'Failed since yesterday' },
+  { id: 'rated:1', label: "Today's cards" },
+  { id: 'rated:7', label: "This week's cards" },
+  { id: 'introduced:7', label: 'New this week' },
+  { id: '-is:new', label: 'Everything studied' },
+]
+
 /** Grammar cards hold questions and drills, not words. */
 export const NOT_GRAMMAR = '-deck:*grammar*'
 

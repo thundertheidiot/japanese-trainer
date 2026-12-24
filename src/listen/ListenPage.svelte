@@ -1,6 +1,385 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
+  import type { CheckResult } from '../../server/types'
+  import AnswerDiff from '../components/AnswerDiff.svelte'
+  import Prompt from '../components/Prompt.svelte'
+  import { requestPermission } from '../lib/anki'
+  import { history, recordAnswer } from '../lib/history.svelte'
+  import { queueRound } from '../lib/outbox.svelte'
+  import { isCorrect } from '../lib/quiz/answer'
+  import { gradeMeaning } from '../lib/quiz/meaning'
+  import { ankiUrl, checkAnswer, server, serverReady, syncHistory } from '../lib/server.svelte'
+  import { settings } from '../lib/settings.svelte'
+  import { WINDOWS } from '../sources/anki/words'
+  import { toQuizItem } from '../sources/vocab/items'
+  import { findClips, kanaToRomaji, listenId, pickClips, type Clip } from './clips'
+  import { Player, SLOW } from './player.svelte'
+
   /** `autostart` skips the setup screen (used from Today). */
   let { autostart = false, onfinish }: { autostart?: boolean; onfinish?: () => void } = $props()
+
+  interface Outcome {
+    clip: Clip
+    typed: string
+    verdict: CheckResult['verdict']
+    /** What counts for the schedule. */
+    right: boolean
+    feedback?: string
+    /** Graded without an AI, which may be too strict. */
+    local?: boolean
+  }
+
+  const s = settings.listen
+  const player = new Player()
+  let phase = $state<'setup' | 'loading' | 'ask' | 'done'>('setup')
+  let error = $state('')
+  let ready = $state(false)
+  let clips = $state.raw<Clip[]>([])
+  let index = $state(0)
+  /** Whether the current recording has arrived. */
+  let loaded = $state(false)
+  let missing = $state(0)
+  let answer = $state('')
+  let checking = $state(false)
+  /** The answer is shown and you say yourself whether you had it. */
+  let judging = $state(false)
+  let outcome = $state.raw<Outcome | null>(null)
+  let log = $state.raw<Outcome[]>([])
+  /** How this round is answered; the settings may change in another tab. */
+  let asked = $state({ what: s.what, answer: s.answer })
+  let startedAt = 0
+  /** From Today there may be no cards yet this week; then anything studied will do, until you choose yourself. */
+  // svelte-ignore state_referenced_locally
+  let fallback = autostart
+  /** Changes when a round starts or is left, so late replies can't land in the next one. */
+  let round = 0
+
+  const clip = $derived(clips[index])
+  const shown = $derived(judging || !!outcome)
+  const itemOf = (c: Clip) => toQuizItem(c.entry, { showFurigana: true })!
+  const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+  async function start() {
+    const mine = ++round
+    player.clear()
+    phase = 'loading'
+    error = ''
+    try {
+      const url = await ankiUrl()
+      await requestPermission(url)
+      asked = { what: s.what, answer: s.answer }
+      let found = await findClips(url, s.window, asked)
+      if (!found.clips.length && fallback) found = await findClips(url, '-is:new', asked)
+      if (mine !== round) return
+      if (!found.notes) throw new Error('No cards found for that choice. Pick a wider one.')
+      if (!found.clips.length) throw new Error(`None of these cards have a recording of the ${asked.what} to ask about.`)
+      clips = pickClips(found.clips, s.count, history)
+      log = []
+      missing = 0
+      if (!(await open(0)) || mine !== round) return
+      startedAt = Date.now()
+    } catch (e) {
+      if (mine !== round) return
+      error = message(e)
+      phase = 'setup'
+    }
+  }
+
+  /** Shows question `i` and plays it. Recordings Anki doesn't have are left out. */
+  async function open(i: number): Promise<boolean> {
+    const mine = round
+    player.stop()
+    index = i
+    answer = ''
+    outcome = null
+    judging = loaded = false
+    error = ''
+    try {
+      while (i < clips.length && !(await player.load(clips[i]))) {
+        if (mine !== round) return false
+        clips = clips.toSpliced(i, 1)
+        missing++
+      }
+    } catch (e) {
+      if (mine !== round) return false
+      // The first one failing means they all will.
+      if (phase === 'loading') throw e
+      error = message(e)
+      return false
+    }
+    if (mine !== round) return false
+    if (!clips.length && !log.length) {
+      error = missing ? "Anki doesn't have the files of these recordings. Sync its media, then try again." : 'None of these recordings can be played here.'
+      phase = 'setup'
+      return false
+    }
+    if (i >= clips.length) {
+      finish()
+      return false
+    }
+    loaded = true
+    phase = 'ask'
+    void player.play(clips[i])
+    if (clips[i + 1]) player.load(clips[i + 1]).catch(() => {})
+    return true
+  }
+
+  function replay(rate = 1) {
+    if (loaded) void player.play(clip, rate)
+    else if (error) void open(index)
+  }
+
+  function record(o: Outcome) {
+    if (!settings.trackProgress) return
+    const { text, reading, meaning } = o.clip.entry
+    recordAnswer({ id: listenId(o.clip), prompt: text, reading, meaning }, o.right, { mode: 'listen', wrong: !o.right && o.typed ? [o.typed] : [] })
+  }
+
+  /** Counts the answer. Waits until you move on, because you may say you were right after all. */
+  function settle() {
+    if (!outcome || log.includes(outcome)) return
+    log = [...log, outcome]
+    record(outcome)
+  }
+
+  async function submit() {
+    const typed = answer.trim()
+    if (!loaded || checking || shown || !typed) return
+    if (asked.answer === 'heard') return grade(typed, isCorrect(itemOf(clip), kanaToRomaji(typed)))
+    if (asked.what === 'word') return grade(typed, gradeMeaning(clip.entry.meaning, typed) !== 'wrong')
+    if (!server.ai) return void (judging = true)
+    const mine = round
+    const { entry, word } = clip
+    const current = clip
+    checking = true
+    try {
+      const r = await checkAnswer({
+        sentence: { ja: (entry.segments ?? [{ text: entry.text, ruby: '' }]).map((x) => (x.ruby ? `${x.text}[${x.ruby}]` : x.text)).join(''), en: entry.meaning, wordIds: word ? [word.id] : [] },
+        words: word ? [{ id: word.id, text: word.text, reading: word.reading, meaning: word.meaning }] : [],
+        direction: 'ja-en', answer: typed, heard: true,
+      })
+      // "Almost" is good enough if the card's own word was understood.
+      const right = r.verdict === 'correct' || (r.verdict === 'close' && !r.missedIds.length)
+      const o = { clip: current, typed, verdict: r.verdict, right, feedback: r.feedback }
+      if (mine === round) outcome = o
+      else {
+        record(o)
+        void syncHistory()
+      }
+    } catch (e) {
+      if (mine !== round) return
+      error = `${message(e)} Compare your answer yourself.`
+      judging = true
+    } finally {
+      if (mine === round) checking = false
+    }
+  }
+
+  function grade(typed: string, right: boolean) {
+    outcome = { clip, typed, verdict: right ? 'correct' : 'wrong', right, local: true }
+  }
+
+  function judge(right: boolean) {
+    outcome = { clip, typed: answer.trim(), verdict: right ? 'correct' : 'wrong', right }
+    next()
+  }
+
+  function overrule() {
+    if (!outcome) return
+    outcome = { ...outcome, verdict: 'correct', right: true }
+    next()
+  }
+
+  function next() {
+    settle()
+    void open(index + 1)
+  }
+
+  /** Goes on without counting a recording this browser can't play. */
+  function skip() {
+    clips = clips.toSpliced(index, 1)
+    void open(index)
+  }
+
+  function finish() {
+    player.stop()
+    phase = 'done'
+    if (settings.trackProgress && log.length) {
+      const now = Date.now()
+      queueRound({ at: now, mode: 'listen', source: 'listen', items: log.length, correct: log.filter((o) => o.right).length, seconds: Math.round((now - startedAt) / 100) / 10 })
+      void syncHistory()
+    }
+    onfinish?.()
+  }
+
+  function leave() {
+    settle()
+    round++
+    checking = false
+    player.clear()
+    if (log.length) void syncHistory()
+  }
+  onDestroy(leave)
+
+  function quit() {
+    leave()
+    fallback = false
+    error = ''
+    phase = 'setup'
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    // Enter while composing picks an IME candidate.
+    if (phase !== 'ask' || e.key !== 'Enter' || e.isComposing) return
+    if (e.shiftKey || e.altKey) {
+      e.preventDefault()
+      if (!e.repeat) replay(e.altKey ? SLOW : 1)
+    } else if (e.repeat) {
+      // Holding Enter to send an answer shouldn't also press Next.
+      e.preventDefault()
+    } else if (e.target instanceof HTMLTextAreaElement) {
+      e.preventDefault()
+      void submit()
+    }
+  }
+
+  const focus = (el: HTMLElement) => el.focus()
+  const heading = (o: Outcome) => (o.typed ? { correct: 'Correct', close: 'Almost', wrong: 'Not quite' }[o.verdict] : 'The answer')
+
+  serverReady.then(() => {
+    ready = true
+    if (autostart) void start()
+  })
 </script>
 
-<p>Listen{autostart ? '…' : ''} <button class="btn small ghost" onclick={() => onfinish?.()}>Done</button></p>
+<svelte:window {onkeydown} onpagehide={settle} />
+
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#if phase === 'setup'}
+  <p class="muted">Hear the recordings on your Anki cards without seeing the text.</p>
+  <div class="panel">
+    <label><span class="label">Cards</span>
+      <select bind:value={s.window}>{#each WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}</select>
+    </label>
+    <label><span class="label">Listen to</span>
+      <select bind:value={s.what}><option value="word">Words</option><option value="sentence">Sentences</option></select>
+    </label>
+    <label><span class="label">Type</span>
+      <select bind:value={s.answer}><option value="meaning">What it means</option><option value="heard">What you heard</option></select>
+    </label>
+    <label><span class="label">How many</span>
+      <select bind:value={s.count}>{#each [5, 10, 20] as n (n)}<option value={n}>{n}</option>{/each}</select>
+    </label>
+  </div>
+  {#if ready && !server.ai && s.what === 'sentence' && s.answer === 'meaning'}
+    <p class="muted small">No AI is set up to check translations, so you'll compare your answer yourself.</p>
+  {/if}
+  <button class="btn" disabled={!ready} onclick={start}>Start</button>
+{:else if phase === 'loading'}
+  <p class="muted" role="status">Getting the recordings…</p>
+{:else if phase === 'ask' && clip}
+  <div class="top">
+    <span class="muted">{index + 1} / {clips.length}</span>
+    <button class="link" onclick={quit}>Quit</button>
+  </div>
+  <div class="card">
+    <div class="sound">
+      <button class="btn play" class:playing={player.playing} disabled={!loaded && !error} onclick={() => replay()}>
+        <span aria-hidden="true">▶</span> {!loaded ? (error ? 'Try again' : 'Loading…') : player.problem === 'blocked' ? 'Play' : 'Play again'}
+      </button>
+      <button class="btn ghost" disabled={!loaded} onclick={() => replay(SLOW)}>Slower</button>
+    </div>
+    {#if player.problem}
+      <p class="warn" role="alert">
+        {player.problem === 'blocked' ? "Your browser didn't let the recording start by itself. Press Play to hear it." : "Your browser can't play this recording."}
+        {#if player.problem === 'broken' && !shown}<button class="link" onclick={skip}>Skip it</button>{/if}
+      </p>
+    {/if}
+    {#key clip}
+      <textarea class:jp={asked.answer === 'heard'} rows={asked.what === 'word' ? 1 : 2} bind:value={answer} readonly={shown || checking} use:focus
+        aria-label={asked.answer === 'heard' ? 'What you heard' : 'What it means'} autocomplete="off" autocapitalize="off" spellcheck="false"
+        placeholder={asked.answer === 'heard' ? 'What you heard, in rōmaji or kana…' : 'What it means, in English…'}></textarea>
+    {/key}
+    {#if shown}
+      <div class="result" data-verdict={outcome?.verdict} role="status">
+        <strong>{outcome ? heading(outcome) : 'Did you have it?'}</strong>
+        <p class="said"><Prompt item={itemOf(clip)} /></p>
+        {#if clip.entry.meaning}<p>{clip.entry.meaning}</p>{/if}
+        {#if asked.what === 'sentence' && clip.word}
+          <p class="muted small"><span class="jp">{clip.word.text}{clip.word.reading === clip.word.text ? '' : ` ${clip.word.reading}`}</span> · {clip.word.meaning}</p>
+        {/if}
+        {#if outcome?.feedback}<p>{outcome.feedback}</p>{/if}
+        {#if asked.answer === 'heard' && outcome?.typed && !outcome.right}
+          <div class="diff"><AnswerDiff item={itemOf(clip)} typed={kanaToRomaji(outcome.typed)} /></div>
+        {/if}
+      </div>
+    {/if}
+    <div class="actions">
+      {#if judging && !outcome}
+        <button class="btn ghost" onclick={() => judge(false)}>Missed it</button>
+        <button class="btn" onclick={() => judge(true)} use:focus>I had it</button>
+      {:else if outcome}
+        {#if outcome.local && !outcome.right && outcome.typed && !log.includes(outcome)}<button class="btn ghost" onclick={overrule}>I was right</button>{/if}
+        <button class="btn" onclick={next} use:focus>{index + 1 < clips.length ? 'Next' : 'Finish'}</button>
+      {:else}
+        <button class="btn ghost" disabled={checking || !loaded} onclick={() => grade('', false)}>I don't know</button>
+        <button class="btn" disabled={checking || !loaded || !answer.trim()} onclick={submit}>{checking ? 'Checking…' : 'Check'}</button>
+      {/if}
+    </div>
+  </div>
+  <p class="muted small keys">Shift+Enter plays it again, Alt+Enter slower.</p>
+{:else if phase === 'done'}
+  <h2>{log.filter((o) => o.right).length} of {log.length} right</h2>
+  {#if missing}<p class="muted">{missing === 1 ? '1 recording was' : `${missing} recordings were`} left out because Anki doesn't have the file.</p>{/if}
+  {#each log.filter((o) => o.verdict !== 'correct') as o (o.clip.noteId)}
+    <div class="card review">
+      <div>
+        <Prompt item={itemOf(o.clip)} />
+        <p>{o.clip.entry.meaning}</p>
+        {#if o.typed}<p class="muted">You wrote: <span class:jp={asked.answer === 'heard'}>{o.typed}</span></p>{/if}
+        {#if o.feedback}<p class="muted">{o.feedback}</p>{/if}
+      </div>
+      <button class="btn small ghost" aria-label="Play {o.clip.entry.text}" onclick={() => player.play(o.clip)}>▶</button>
+    </div>
+  {/each}
+  <div class="actions left">
+    <button class="btn" onclick={start}>Again</button>
+    <button class="btn ghost" onclick={quit}>Change options</button>
+  </div>
+{/if}
+
+<style>
+  .muted { color: var(--muted); }
+  .small { font-size: 0.85rem; }
+  .error { color: var(--bad); font-weight: 600; }
+  .panel, .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .panel { display: flex; flex-wrap: wrap; gap: 14px 20px; }
+  .panel label { display: flex; flex-direction: column; gap: 6px; }
+  .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  select, textarea {
+    font-size: inherit; line-height: inherit; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--fg);
+  }
+  select, textarea:not(.jp) { font-family: inherit; }
+  textarea { font-size: 1.1rem; margin-top: 16px; resize: vertical; }
+  .top { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .sound { display: flex; flex-wrap: wrap; gap: 10px; }
+  .play { flex: 1 1 8em; min-height: 76px; font-size: 1.2rem; }
+  .play.playing { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 2px; }
+  .warn { margin: 12px 0 0; }
+  .result { margin-top: 14px; padding-left: 12px; border-left: 4px solid var(--verdict, var(--line)); }
+  .result strong { color: var(--verdict, var(--fg)); }
+  .result p { margin: 4px 0; }
+  .result .said { font-size: 1.5rem; line-height: 2; }
+  .diff { margin-top: 10px; }
+  [data-verdict='correct'] { --verdict: var(--ok); }
+  [data-verdict='close'] { --verdict: var(--warn); }
+  [data-verdict='wrong'] { --verdict: var(--bad); }
+  .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+  .actions.left { justify-content: flex-start; }
+  .review { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .review p { margin: 6px 0 0; }
+  .review .btn { flex: none; min-height: 40px; }
+  /* Phones have no Shift+Enter. */
+  @media (pointer: coarse) { .keys { display: none; } }
+</style>

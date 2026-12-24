@@ -131,6 +131,8 @@ export interface CheckRequest {
   direction: Direction
   answer: string
   grammar?: string
+  /** The Japanese was played, not shown. */
+  heard?: boolean
 }
 
 export interface CheckResult {
