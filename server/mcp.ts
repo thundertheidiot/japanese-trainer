@@ -1,5 +1,6 @@
 import { AnkiCallError, type AnkiCall } from './anki.ts'
 import { ankiReviews, answers, findItems, overview, rounds, sentences } from './learner.ts'
+import { SKILLS } from './schedule.ts'
 import type { Store } from './store.ts'
 
 /**
@@ -11,12 +12,17 @@ const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 
 const INSTRUCTIONS = `Study data of one person learning Japanese (beginner). Start with "overview".
 - Drills in the trainer (kana, vocabulary, sentences) are stored here answer by answer; "correct" means right on the first try, "wrong" lists what was typed.
+- Knowing how a word is read, what it means and recognising it by ear are separate skills, each with its own schedule: "skill" says which one was tested. Until December 2026 every answer counted as reading, so older reading progress includes some meaning practice.
+- Modes: single and grid (type the reading), type (speed typing, reading only; a word broken off by accident isn't stored), meaning (type the English), match (pair words with meanings), listen (by ear), duel (two easily confused items; "against" is the other one), sentences (translation, counts as meaning), story (grammar questions about a story).
 - Items follow a simple spaced-repetition schedule: due, learning, or known (a week or more between reviews).
 - Flashcard reviews live in Anki; "anki_reviews" reads its log.
 - Times are UTC; "date" is a study day, which starts at 4am local time.
 - After helping the learner, leave what the next session should know with "add_note".`
 
 type Schema = { type: 'integer' | 'string'; description: string; enum?: string[]; minimum?: number; maximum?: number; default?: number | string }
+/** Every drill mode answers can come from. */
+const MODES = ['single', 'grid', 'type', 'meaning', 'match', 'listen', 'duel', 'story']
+
 type Args = Record<string, string | number | undefined>
 
 interface Tool {
@@ -38,17 +44,18 @@ function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool
   return [
     {
       name: 'overview',
-      description: 'How the learner is doing: streak, accuracy and time per day, accuracy per drill mode, item counts by status, weakest items and recent notes.',
+      description: 'How the learner is doing: streak, accuracy and time per day, accuracy per drill mode, item counts by status ("anki" is reading, "anki (meaning)" the meaning of the same words), weakest items and recent notes.',
       input: { days: days() },
       run: (a) => overview(store, a.days as number),
     },
     {
       name: 'items',
-      description: 'Drilled kana, words and sentences with their schedule and miss counts. Search by Japanese, reading, meaning or id.',
+      description: 'Drilled kana, words, sentences and grammar points with their schedule and miss counts, one entry per skill tested. Search by Japanese, reading, meaning or id.',
       input: {
         search: { type: 'string', description: 'Text to find' },
         status: { type: 'string', description: 'Only items with this status', enum: ['due', 'learning', 'known'] },
-        kind: { type: 'string', description: 'Only this kind of item', enum: ['hiragana', 'katakana', 'vocab', 'phrase', 'sentence', 'anki'] },
+        kind: { type: 'string', description: 'Only this kind of item', enum: ['hiragana', 'katakana', 'vocab', 'phrase', 'sentence', 'anki', 'grammar'] },
+        skill: { type: 'string', description: 'Only schedules for this skill', enum: [...SKILLS, 'grammar'] },
         sort: { type: 'string', description: 'Order', enum: ['recent', 'misses', 'due'], default: 'recent' },
         ...page,
       },
@@ -60,7 +67,7 @@ function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool
       input: {
         days: days(),
         result: { type: 'string', description: 'Only right or wrong answers', enum: ['correct', 'wrong'] },
-        mode: { type: 'string', description: 'Only this drill mode', enum: ['single', 'grid', 'match', 'type', 'sentences'] },
+        mode: { type: 'string', description: 'Only this drill mode', enum: [...MODES, 'sentences'] },
         search: { type: 'string', description: 'Japanese, reading, meaning or item id' },
         ...page,
       },
@@ -75,7 +82,7 @@ function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool
     {
       name: 'rounds',
       description: 'Finished drill rounds with size, score and duration; speed typing also has words per minute and key accuracy. Shows progress in speed over time.',
-      input: { days: days(90), mode: { type: 'string', description: 'Only this drill mode', enum: ['single', 'grid', 'match', 'type'] }, ...page },
+      input: { days: days(90), mode: { type: 'string', description: 'Only this drill mode', enum: MODES }, ...page },
       run: (a) => rounds(store, a as never),
     },
     {

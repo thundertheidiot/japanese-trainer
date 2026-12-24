@@ -11,7 +11,7 @@
   import { server, serverReady, syncHistory } from './lib/server.svelte'
   import ReviewPage from './review/ReviewPage.svelte'
   import { currentModeId, settings } from './lib/settings.svelte'
-  import { getMode, resolveOptions } from './modes/registry'
+  import { getMode, MODES, resolveOptions } from './modes/registry'
   import SentencesPage from './sentences/SentencesPage.svelte'
   import { SOURCES, getSource } from './sources/registry'
   import TodayPage, { markDone, type Step } from './today/TodayPage.svelte'
@@ -37,7 +37,9 @@
 
   const source = $derived(getSource(settings.sourceId))
   const Setup = $derived(source.setup)
-  const mode = $derived(getMode(currentModeId(), settings.sourceId))
+  /** Today's drills can bring their own mode; tabs use the one picked there. */
+  let ownMode = $state<string | null>(null)
+  const mode = $derived(MODES.find((m) => m.id === ownMode) ?? getMode(currentModeId(), settings.sourceId))
   const Mode = $derived(mode.component)
   const options = $derived(resolveOptions(mode, settings.modeOptions[mode.id]))
 
@@ -65,8 +67,9 @@
     step = null
   }
 
-  function start(next: QuizItem[]) {
+  function start(next: QuizItem[], modeId: string | null = null) {
     items = next
+    ownMode = modeId
     result = null
     runId++
     startedAt = Date.now()
@@ -78,7 +81,7 @@
     if (settings.trackProgress) {
       const now = Date.now()
       const answered = r.items.filter((i) => i.attempts.length)
-      recordRun(r, now, mode.id, mode.choiceAnswers)
+      recordRun(r, now, mode.id, mode.skill)
       if (answered.length)
         queueRound({
           at: now, mode: mode.id, source: settings.sourceId, items: answered.length, correct: answered.filter((i) => i.firstTry).length,
@@ -124,7 +127,7 @@
       </div>
     </header>
     {#if settings.sourceId === 'today'}
-      <TodayPage onreview={() => (phase = 'review')} ondrill={(items) => { step = 'drill'; start(items) }} onsentences={practise} onopen={open} />
+      <TodayPage onreview={() => (phase = 'review')} ondrill={(items, skill) => { step = skill === 'meaning' ? 'drill' : 'readings'; start(items, skill === 'meaning' ? 'meaning' : null) }} onsentences={practise} onopen={open} />
     {:else if settings.sourceId === 'sentences'}
       {#key sentences}
         <SentencesPage grammar={sentences?.grammar} autostart={!!sentences} onfinish={finishStep} />
@@ -136,16 +139,16 @@
     {:else if settings.sourceId === 'mixups'}
       <MixupsPage />
     {:else}
-      <Setup onstart={start} />
+      <Setup onstart={(items) => start(items)} />
     {/if}
   {:else}
     {#if phase === 'results' && result}
       <Results
         {result}
         showMissed={!mode.keepMountedOnFinish}
-        choiceAnswers={mode.choiceAnswers}
-        onretry={() => start(result!.items.filter((r) => !r.firstTry).map((r) => r.item))}
-        onagain={() => start(items)}
+        skill={mode.skill}
+        onretry={() => start(result!.items.filter((r) => !r.firstTry).map((r) => r.item), ownMode)}
+        onagain={() => start(items, ownMode)}
         onback={toSetup}
       />
     {/if}

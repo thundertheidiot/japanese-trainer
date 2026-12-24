@@ -1,3 +1,4 @@
+import { skillId, type Skill } from '../../../server/schedule'
 import { history } from '../../lib/history.svelte'
 import type { VocabEntry } from '../../data/vocab/types'
 import { CHOON, SOKUON } from '../../lib/japanese/romaji'
@@ -46,20 +47,21 @@ function orderNew(fresh: VocabEntry[]): VocabEntry[] {
 }
 
 /**
- * Words for a round, using the study history: due reviews (most overdue first), then new words
+ * Words for a round, using the study history of the skill it tests: due reviews (most overdue first), then new words
  * (easiest first, phrases mixed in), then not-yet-due words whose review is soonest.
  */
-export function pickSmart(entries: VocabEntry[], n: number, now = Date.now()): VocabEntry[] {
+export function pickSmart(entries: VocabEntry[], n: number, now = Date.now(), skill: Skill = 'reading'): VocabEntry[] {
+  const statOf = (e: VocabEntry) => history[skillId(e.id, skill)]
   const due: VocabEntry[] = []
   const fresh: VocabEntry[] = []
   const ahead: VocabEntry[] = []
   for (const e of entries) {
-    const s = history[e.id]
+    const s = statOf(e)
     if (!s) fresh.push(e)
     else if (s.due <= now) due.push(e)
     else ahead.push(e)
   }
-  const dueAt = (e: VocabEntry) => history[e.id]!.due
+  const dueAt = (e: VocabEntry) => statOf(e)!.due
   due.sort((a, b) => dueAt(a) - dueAt(b))
   ahead.sort((a, b) => dueAt(a) - dueAt(b))
   return [...due, ...orderNew(fresh), ...ahead].slice(0, n)

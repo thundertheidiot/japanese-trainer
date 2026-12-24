@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { VocabEntry } from '../data/vocab/types'
 import { pickSmart } from '../sources/vocab/filter'
+import { outbox } from './outbox.svelte'
+import { ResultTracker } from './quiz/tracker.svelte'
 import { history, recordRun, resetHistory, statusOf } from './history.svelte'
 import type { QuizItem } from './quiz/types'
 
 const DAY = 24 * 60 * 60 * 1000
 const item = (id: string) => ({ id, prompt: id, answers: [id], script: 'hiragana' }) as QuizItem
 const run = (id: string, firstTry: boolean, now: number) =>
-  recordRun({ items: [{ item: item(id), attempts: ['x'], firstTry }] }, now)
+  recordRun({ items: [{ item: item(id), attempts: ['x'], wrong: [], firstTry }] }, now)
 
 beforeEach(() => resetHistory())
 
@@ -41,8 +43,48 @@ describe('recordRun', () => {
   })
 
   it('ignores items that were never answered', () => {
-    recordRun({ items: [{ item: item('a'), attempts: [], firstTry: false }] })
+    recordRun({ items: [{ item: item('a'), attempts: [], wrong: [], firstTry: false }] })
     expect(history.a).toBeUndefined()
+  })
+})
+
+describe('skills', () => {
+  it('have schedules of their own', () => {
+    const items = [{ item: item('a'), attempts: ['x'], wrong: ['x'], firstTry: false }]
+    recordRun({ items }, 5, 'meaning', 'meaning')
+    expect(history['a#meaning']).toMatchObject({ misses: 1 })
+    expect(history.a).toBeUndefined()
+    expect(outbox.events.at(-1)).toMatchObject({ itemId: 'a#meaning', prompt: 'a', mode: 'meaning', wrong: ['x'] })
+    run('a', true, 5)
+    expect(history['a#meaning'].seen).toBe(1)
+  })
+
+  it('decide which words are due', () => {
+    const pool = ['a', 'b'].map((id) => ({ id, kind: 'word', jlpt: 5 }) as VocabEntry)
+    recordRun({ items: [{ item: item('b'), attempts: ['x'], wrong: ['x'], firstTry: false }] }, 0, 'meaning', 'meaning')
+    expect(pickSmart(pool, 1, 1000, 'meaning')[0].id).toBe('b')
+    expect(pickSmart(pool, 1, 1000)[0].id).toBe('a')
+  })
+})
+
+describe('ResultTracker', () => {
+  it('takes a miss back without a trace', () => {
+    const a = item('a')
+    const t = new ResultTracker([a])
+    t.record(a, 'fair answer', false)
+    t.takeBack(a)
+    expect([t.misses, t.firstTryCorrect]).toEqual([0, 1])
+    expect(t.result().items[0]).toMatchObject({ attempts: ['fair answer'], wrong: [], firstTry: true })
+  })
+
+  it('keeps an earlier miss when a later one is taken back', () => {
+    const a = item('a')
+    const t = new ResultTracker([a])
+    t.record(a, '', false)
+    t.record(a, 'fair', false)
+    t.takeBack(a)
+    expect(t.misses).toBe(1)
+    expect(t.result().items[0]).toMatchObject({ wrong: [], firstTry: false })
   })
 })
 
