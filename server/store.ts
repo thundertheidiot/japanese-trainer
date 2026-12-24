@@ -48,6 +48,8 @@ export class Store {
     // Studied words in a practice sentence, and which of them were missed.
     add('practice', 'words', "TEXT NOT NULL DEFAULT '[]'")
     add('practice', 'missed', "TEXT NOT NULL DEFAULT '[]'")
+    // The other item of a duel.
+    add('events', 'against', 'TEXT')
   }
 
   /**
@@ -60,7 +62,7 @@ export class Store {
       `INSERT INTO history (id, last, stat, reset_at) VALUES (?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET last = excluded.last, stat = excluded.stat, reset_at = excluded.reset_at`,
     )
-    const putEvent = this.#db.prepare('INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    const putEvent = this.#db.prepare('INSERT OR IGNORE INTO events (uid, at, item_id, prompt, reading, meaning, mode, correct, wrong, against) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     const eventsAfter = this.#db.prepare('SELECT at, correct FROM events WHERE item_id = ? AND at > ? ORDER BY at')
     const load = (id: string) => {
       const r = get.get(id)
@@ -95,7 +97,7 @@ export class Store {
         taken.add(id)
       }
       for (const e of [...req.events].sort((x, y) => x.at - y.at)) {
-        const isNew = putEvent.run(e.uid, e.at, e.itemId, e.prompt, e.reading ?? null, e.meaning ?? null, e.mode, e.correct ? 1 : 0, JSON.stringify(e.wrong)).changes
+        const isNew = putEvent.run(e.uid, e.at, e.itemId, e.prompt, e.reading ?? null, e.meaning ?? null, e.mode, e.correct ? 1 : 0, JSON.stringify(e.wrong), e.against ?? null).changes
         const mine = load(e.itemId)
         if (!isNew || taken.has(e.itemId) || e.at <= (mine?.resetAt ?? 0)) continue
         save(e.itemId, afterAnswer(mine?.stat, e.correct, e.at), mine?.resetAt ?? 0)

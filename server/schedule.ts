@@ -7,6 +7,17 @@ const MAX_BOX = INTERVAL_DAYS.length - 1
 /** Boxes at or above this (a week or more between reviews) count as known. */
 export const KNOWN_BOX = 4
 
+/** What an answer shows you can do with an item. Each skill has a schedule of its own. */
+export type Skill = 'reading' | 'meaning' | 'listening'
+
+/** History id of an item's skill: "anki:1" for reading, "anki:1#meaning" for the others. */
+export const skillId = (id: string, skill: Skill): string => (skill === 'reading' ? id : `${id}#${skill}`)
+
+export function splitSkill(id: string): { id: string; skill: Skill } {
+  const m = /^(.+)#(meaning|listening)$/.exec(id)
+  return m ? { id: m[1], skill: m[2] as Skill } : { id, skill: 'reading' }
+}
+
 /** Study day, changing at 4am like Anki's default. */
 export function studyDay(now = Date.now()): string {
   return new Date(now - 4 * 60 * 60 * 1000).toLocaleDateString('sv')

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ListenPage from './listen/ListenPage.svelte'
+  import MixupsPage from './mixups/MixupsPage.svelte'
+  import StoryPage from './story/StoryPage.svelte'
   import Login from './components/Login.svelte'
   import Results from './components/Results.svelte'
   import ThemeToggle from './components/ThemeToggle.svelte'
@@ -25,10 +28,12 @@
   let step = $state<Step | null>(null)
   /** Set when Today sends you to the Sentences tab. */
   let sentences = $state<{ grammar?: string } | null>(null)
+  /** Set when Today sends you to the Listen or Story tab. */
+  let autostart = $state(false)
 
   // Always open on the day's plan.
   settings.sourceId = 'today'
-  const TABS = [{ id: 'today', name: 'Today' }, { id: 'sentences', name: 'Sentences' }, ...SOURCES]
+  const TABS = [{ id: 'today', name: 'Today' }, { id: 'sentences', name: 'Sentences' }, { id: 'listen', name: 'Listen' }, { id: 'story', name: 'Story' }, { id: 'mixups', name: 'Mix-ups' }, ...SOURCES]
 
   const source = $derived(getSource(settings.sourceId))
   const Setup = $derived(source.setup)
@@ -39,6 +44,13 @@
   function openTab(id: string) {
     step = null
     sentences = null
+    autostart = false
+    settings.sourceId = id
+  }
+
+  function open(id: 'listen' | 'story') {
+    step = id
+    autostart = true
     settings.sourceId = id
   }
 
@@ -112,11 +124,17 @@
       </div>
     </header>
     {#if settings.sourceId === 'today'}
-      <TodayPage onreview={() => (phase = 'review')} ondrill={(items) => { step = 'drill'; start(items) }} onsentences={practise} />
+      <TodayPage onreview={() => (phase = 'review')} ondrill={(items) => { step = 'drill'; start(items) }} onsentences={practise} onopen={open} />
     {:else if settings.sourceId === 'sentences'}
       {#key sentences}
         <SentencesPage grammar={sentences?.grammar} autostart={!!sentences} onfinish={finishStep} />
       {/key}
+    {:else if settings.sourceId === 'listen'}
+      <ListenPage {autostart} onfinish={finishStep} />
+    {:else if settings.sourceId === 'story'}
+      <StoryPage {autostart} onfinish={finishStep} />
+    {:else if settings.sourceId === 'mixups'}
+      <MixupsPage />
     {:else}
       <Setup onstart={start} />
     {/if}
@@ -144,10 +162,10 @@
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
   h1 { font-size: 1.6rem; margin: 0; }
   .right { display: flex; gap: 8px; align-items: center; }
-  .tabs { display: flex; background: var(--chip); border-radius: 10px; padding: 3px; }
+  .tabs { display: flex; min-width: 0; overflow-x: auto; background: var(--chip); border-radius: 10px; padding: 3px; }
   .tabs button {
-    font: inherit; font-weight: 600; border: 0; background: none; color: var(--muted);
-    padding: 7px 18px; border-radius: 8px; cursor: pointer;
+    font: inherit; font-weight: 600; border: 0; background: none; color: var(--muted); white-space: nowrap;
+    padding: 7px 14px; border-radius: 8px; cursor: pointer;
   }
   .tabs button.on { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
   @media (max-width: 560px) {
@@ -155,6 +173,6 @@
     h1 { font-size: 1.3rem; }
     .right { display: contents; }
     .tabs { order: 1; width: 100%; }
-    .tabs button { flex: 1; padding: 9px 4px; font-size: 0.9rem; }
+    .tabs button { flex: 1 0 auto; padding: 9px 10px; font-size: 0.9rem; }
   }
 </style>

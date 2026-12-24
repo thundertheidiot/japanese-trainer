@@ -22,6 +22,8 @@ export interface StudyEvent {
   correct: boolean
   /** Wrong answers given, in order. */
   wrong: string[]
+  /** Duels only: the item this one was pitted against. */
+  against?: string
 }
 
 /** One finished round of drills. */
