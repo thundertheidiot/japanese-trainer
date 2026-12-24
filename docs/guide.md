@@ -293,6 +293,13 @@ a word keeps its plant.
 Under Practice, the field shows the words of the next round. Tap some to practice only those, or tap a number such as "12 due" to draw from those.
 The Kana page can pick the rows that are due, shaky (missed before and not known yet) or not started.
 
+### Japanese font
+
+**Japanese font** under Settings changes every Japanese character: Standard (Noto Sans JP), Textbook (Klee One, close to handwriting),
+Book print (Noto Serif JP) or Rounded (Zen Maru Gothic). They come from Google Fonts and are fetched when used. English is always
+Zen Maru Gothic, from `src/assets/fonts` and without its Japanese, so it can't get mixed in. To add a font, put it in `index.html`, `app.css`,
+`FontChoice` and `SettingsMenu.svelte`.
+
 ### Vertical text
 
 **Vertical text** under Settings sets stories, review cards and practice sentences in columns from right to left. Stories have the switch above the text
@@ -388,6 +395,9 @@ Readings come from the kuromoji tokenizer, so an occasional sentence has a wrong
 The code is [AGPL-3.0-or-later](../LICENSE). The bundled dictionary and sentence data keep their own licences:
 
 ## Credits
+
+The font files in `src/assets/fonts` are from [Zen Maru Gothic](https://github.com/googlefonts/zen-marugothic), under the
+[SIL Open Font License](../src/assets/fonts/OFL.txt).
 
 Dictionary data from [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project),
 © Electronic Dictionary Research and Development Group, used under

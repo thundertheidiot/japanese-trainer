@@ -52,6 +52,7 @@
     const root = document.documentElement
     if (settings.theme === 'system') delete root.dataset.theme
     else root.dataset.theme = settings.theme
+    root.dataset.font = settings.font
   })
 
   const source = $derived(getSource(settings.sourceId))

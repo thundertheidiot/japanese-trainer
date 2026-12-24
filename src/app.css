@@ -2,6 +2,11 @@
  * Colours: madoromi (~/Documents/src/madoromi).
  * Light = aki-hiru 秋昼, dark = haru-yoru 春夜. Names in comments are madoromi keys.
  */
+/* Zen Maru Gothic without its Japanese, which would otherwise win over the Japanese font you picked. */
+@font-face { font-family: 'Rounded Latin'; font-weight: 400; font-display: swap; src: url('./assets/fonts/zen-maru-gothic-latin-400.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Rounded Latin'; font-weight: 500; font-display: swap; src: url('./assets/fonts/zen-maru-gothic-latin-500.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Rounded Latin'; font-weight: 700; font-display: swap; src: url('./assets/fonts/zen-maru-gothic-latin-700.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
 :root {
   --bg: #f0e6dd;        /* hyoshi */
   --card: #f8f0e9;      /* kami */
@@ -20,8 +25,9 @@
   --ok: #666b10;        /* wakaba, darker for text */
   --bad: #a43b3b;       /* beni */
   --warn: #e3940b;      /* yamabuki */
-  --font-ui: 'Zen Maru Gothic', 'Noto Sans JP', system-ui, sans-serif;
-  --font-jp: 'Zen Maru Gothic', 'Noto Sans JP', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif;
+  --japanese: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic';
+  --font-ui: 'Rounded Latin', var(--japanese), system-ui, sans-serif;
+  --font-jp: var(--japanese), sans-serif;
   color-scheme: light;
 }
 
@@ -70,6 +76,11 @@
   --warn: #ffc849;      /* yamabuki */
   color-scheme: dark;
 }
+
+/* The Japanese font, picked under Settings. Browsers fetch them when they're used. */
+:root[data-font='textbook'] { --japanese: 'Klee One', 'Noto Sans JP'; }
+:root[data-font='print'] { --japanese: 'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Sans JP'; }
+:root[data-font='rounded'] { --japanese: 'Zen Maru Gothic', 'Noto Sans JP'; }
 
 /* Any element tagged with a script picks up that script's colour. */
 [data-script='hiragana'] { --script-color: var(--hiragana); }
