@@ -54,8 +54,8 @@
   const byEar = $derived((p?.garden ?? []).filter((g) => g.thirsty.includes('listening')).slice(0, SHOWN).map((g) => ({ id: g.id, prompt: g.prompt, stage: g.stage, thirsty: true })))
   const questsFor = (...to: Quest['go'][]) => p?.quests.filter((q) => to.includes(q.go)) ?? []
 
-  /** New cards count too when the deck can be done here; `is:due` leaves them out. */
-  const allReviewed = $derived(due === 0 && (!deck || deck.counts.new + deck.counts.learning + deck.counts.review === 0))
+  /** When a deck can be done here the bed is about that one: its new cards count too, which `is:due` leaves out, and other decks don't. */
+  const allReviewed = $derived(due !== null && (deck ? deck.counts.new + deck.counts.learning + deck.counts.review : due) === 0)
   const isDone = (s: Step) => doneToday(s, day)
 
   async function load() {

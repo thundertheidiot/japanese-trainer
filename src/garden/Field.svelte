@@ -52,6 +52,7 @@
   .faint { opacity: 0.5; }
   /* Seeds only: nothing to leave room for above. */
   .low .spot { height: 66px; }
-  .row { display: flex; height: 134px; overflow: hidden; background: linear-gradient(to top, var(--soil) var(--ground), transparent var(--ground)); }
+  /* What doesn't fit wraps out of sight, so no word is cut in half. */
+  .row { display: flex; flex-wrap: wrap; height: 134px; overflow: hidden; background: linear-gradient(to top, var(--soil) var(--ground), transparent var(--ground)); }
   .row .spot { flex: 0 0 auto; min-width: 76px; background: none; margin: 0; }
 </style>

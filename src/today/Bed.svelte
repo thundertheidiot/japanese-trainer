@@ -16,14 +16,12 @@
     <p>{text}{#if done}{' '}<span class="ok">Done</span>{/if}<QuestNote {quests} /></p>
     <button {disabled} {onclick} aria-label="{action}: {title}">{action}</button>
   </div>
-  <div class="bleed" aria-hidden="true">
-    {#if items.length}<Field {items} row />{/if}
-  </div>
+  {#if items.length}<div class="bleed" aria-hidden="true"><Field {items} row /></div>{/if}
 </li>
 
 <style>
   .bed { position: relative; padding-top: 14px; }
-  .head { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; column-gap: 14px; }
+  .head { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; column-gap: 14px; padding-bottom: 12px; }
   h2 { font-size: 1.35rem; margin: 0; }
   p { margin: 0; color: var(--muted); }
   .ok { color: var(--ok); font-weight: 700; }
@@ -34,7 +32,7 @@
   .minor button { font-size: 0.9rem; font-weight: 500; color: var(--muted); }
   .minor button::after { content: none; }
   .disabled button { color: var(--muted); cursor: not-allowed; text-decoration: none; }
-  .bleed { min-height: 42px; background: linear-gradient(to top, var(--soil) 42px, transparent 42px); overflow: hidden; }
+  .bleed { background: linear-gradient(to top, var(--soil) 42px, transparent 42px); overflow: hidden; }
   @media (max-width: 640px) {
     .head { grid-template-columns: 1fr auto; }
     p { grid-row: 2; grid-column: 1 / -1; font-size: 0.95rem; }
