@@ -157,8 +157,9 @@
   />
   <Bed
     title="Trouble words" done={isDone('drill')} items={planted(drill?.meaning ?? [], isDone('drill'))} quests={questsFor('drill')}
-    text={!drill ? (loading ? 'Collecting…' : 'Unavailable') : drill.meaning.length ? drillFrom : 'Nothing to drill. Practice something first'}
-    action={isDone('drill') ? 'Again' : 'Recall meanings'} disabled={!drill?.meaning.length} onclick={() => ondrill(drill!.meaning, 'meaning')}
+    text={!drill ? (loading ? 'Collecting…' : 'Unavailable') : drill.meaning.length ? drillFrom : 'None right now. Pick some words to practice instead'}
+    action={drill && !drill.meaning.length ? 'Pick words' : isDone('drill') ? 'Again' : 'Recall meanings'} disabled={!drill}
+    onclick={() => (drill!.meaning.length ? ondrill(drill!.meaning, 'meaning') : ontab('anki'))}
   />
   {#if drill?.reading.length}
     <Bed
