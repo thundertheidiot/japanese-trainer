@@ -6,7 +6,7 @@
   import { answerLabel, isCorrect, normalize } from '../../lib/quiz/answer'
   import { shuffle } from '../../lib/quiz/shuffle'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
-  import { speakItem } from '../../lib/speech.svelte'
+  import { prepareItems, speakItem } from '../../lib/speech.svelte'
   import type { QuizItem } from '../../lib/quiz/types'
   import type { QuizModeProps } from '../types'
 
@@ -47,6 +47,11 @@
     if (finished || !run.repeatMissed || c.state !== 'wrong') return
     c.state = 'retry'
     c.value = ''
+  }
+
+  function onfocus(i: number) {
+    reopen(i)
+    if (!finished) prepareItems([...cells.slice(i), ...cells.slice(0, i)].filter(isOpen).map((c) => c.item))
   }
 
   function grade(i: number) {
@@ -133,7 +138,7 @@
         bind:value={cell.value}
         readonly={!isEditable(cell)}
         tabindex={!finished && isOpen(cell) ? 0 : -1}
-        onfocus={() => reopen(i)}
+        onfocus={() => onfocus(i)}
         onkeydown={(e) => onkeydown(i, e)}
         onblur={() => grade(i)}
         autocomplete="off"

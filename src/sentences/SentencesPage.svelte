@@ -9,7 +9,7 @@
   import type { QuizItem } from '../lib/quiz/types'
   import { ankiUrl, checkAnswer, generateSentences, server, serverReady, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
-  import { canSpeak, hush, speak } from '../lib/speech.svelte'
+  import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
   import { parseAnkiFurigana } from '../sources/anki/notes'
   import { findWords, WINDOWS } from '../sources/anki/words'
 
@@ -76,6 +76,8 @@
     const words = used
     // What was asked, even if the choice changes in another tab meanwhile.
     const asked = direction
+    // Made while the answer is checked.
+    if (japanese && settings.speak) prepare(japanese.segments)
     try {
       const r = await checkAnswer({ sentence, words, direction: asked, answer: answer.trim(), grammar: topic.trim() || undefined })
       if (settings.trackProgress) {

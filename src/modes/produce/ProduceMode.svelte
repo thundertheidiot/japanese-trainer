@@ -10,7 +10,7 @@
   import { alsoFits, isWord } from '../../lib/quiz/produce'
   import { shuffle } from '../../lib/quiz/shuffle'
   import { ResultTracker } from '../../lib/quiz/tracker.svelte'
-  import { speakItem } from '../../lib/speech.svelte'
+  import { prepareItems, speakItem } from '../../lib/speech.svelte'
   import type { QuizItem } from '../../lib/quiz/types'
   import type { VocabEntry } from '../../data/vocab/types'
   import { loadVocab } from '../../sources/vocab/load'
@@ -37,6 +37,9 @@
   loadVocab().then((d) => (dictionary = d), () => {})
 
   $effect(() => inputEl?.focus())
+  $effect(() => {
+    if (current) prepareItems([current, ...queue])
+  })
 
   async function advance() {
     input = ''

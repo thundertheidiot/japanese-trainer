@@ -64,7 +64,8 @@
     day = studyDay()
     await syncHistory()
     void refreshProgress()
-    const done = syncDone()
+    // The plan follows by itself when this arrives, so nothing waits for it.
+    void syncDone()
     let url: string | null = await ankiUrl()
     try {
       await requestPermission(url)
@@ -87,7 +88,6 @@
     } catch (e) {
       ankiError ||= e instanceof Error ? e.message : String(e)
     }
-    await done
     loading = false
   }
   load()

@@ -31,6 +31,10 @@ let audio: HTMLAudioElement | null = null
 let turn = 0
 let settle: ((finished: boolean) => void) | null = null
 let waiting: AbortController | null = null
+/** How late a reading may start once the next answer is being typed. */
+const LATE_MS = 300
+let typedAt = 0
+if (typeof window !== 'undefined') window.addEventListener('input', () => (typedAt = Date.now()), { capture: true })
 
 /** Clips take a moment to arrive, by when a phone has forgotten the tap that asked for them. So the first tap anywhere plays nothing, which counts. */
 function unlock() {
@@ -57,15 +61,17 @@ export interface Speaking extends Manner {
   force?: boolean
 }
 
-/** Says something, instead of what is still being said. True once it was heard to the end. */
+/** Says something, instead of what is still being said. True once it was heard to the end. What nobody pressed a button for is skipped when it comes too late. */
 export async function speak(what: string | Segment[], { force = false, ...manner }: Speaking = {}): Promise<boolean> {
   if (!force && !settings.speak) return false
   hush()
   const mine = turn
+  const asked = Date.now()
   waiting = new AbortController()
   const parts: VoicePart[] = typeof what === 'string' ? [{ text: what }] : what.map(({ text, ruby }) => (ruby ? { text, ruby } : { text }))
   const url = await clip(parts, manner, waiting.signal).catch(() => null)
   if (mine !== turn) return false
+  if (!force && typedAt > asked && Date.now() - asked > LATE_MS) return false
   return new Promise((resolve) => {
     settle = resolve
     const end = (finished: boolean) => {
@@ -100,7 +106,18 @@ export function prepare(what: Segment[], manner: Manner = {}): void {
   void clip(what.map(({ text, ruby }) => (ruby ? { text, ruby } : { text })), manner).catch(() => {})
 }
 
-/** Say an item, as it's read on its card. */
+/** An item as it's read on its card. */
+const asRead = (item: QuizItem): Segment[] => [{ text: item.prompt, ruby: item.reading }]
+
+/** How many items are made ahead: the one being asked and what follows, as easy ones are answered faster than a clip is made. */
+const AHEAD = 3
+
+/** Fetches what will be read aloud after the next answers. `items` starts with the one being asked. */
+export function prepareItems(items: QuizItem[]): void {
+  if (settings.speak) for (const item of items.slice(0, AHEAD)) prepare(asRead(item))
+}
+
+/** Says an item. */
 export function speakItem(item: QuizItem, force = false): void {
-  void speak([{ text: item.prompt, ruby: item.reading }], { force })
+  void speak(asRead(item), { force })
 }
