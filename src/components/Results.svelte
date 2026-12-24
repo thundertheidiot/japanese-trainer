@@ -69,7 +69,7 @@
 
   <div class="actions">
     {#if missed.length}<button class="btn" onclick={onretry}>Retry missed ({missed.length})</button>{/if}
-    <button class="btn ghost" onclick={onagain}>Same set again <kbd>Enter</kbd></button>
+    <button class="btn ghost" onclick={onagain}>Same set again <kbd class="keys">Enter</kbd></button>
     <button class="btn ghost" onclick={onback}>Change set</button>
   </div>
 </section>

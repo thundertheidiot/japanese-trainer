@@ -42,7 +42,7 @@
   )
 </script>
 
-<section data-script={script.id}>
+<section data-script={script.id} id={plants ? `script-${script.id}` : undefined}>
   <h2>
     <span class="title">{script.name} <span class="jp" lang="ja">{script.nativeName}</span></span>
     <button class="link" onclick={() => ontoggle(allKeys)}>All / none</button>

@@ -86,7 +86,7 @@
 </script>
 
 {#if duel}
-  <Duel a={duel.a} b={duel.b} onanswer={(e) => (answers = [...answers, { uid: '', ...e }])} onclose={close} />
+  <div class="narrow"><Duel a={duel.a} b={duel.b} onanswer={(e) => (answers = [...answers, { uid: '', ...e }])} onclose={close} /></div>
 {:else}
   {#if serverError}
     <p class="error" role="alert">{serverError} <button class="link" onclick={load}>Retry</button></p>

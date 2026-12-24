@@ -9,7 +9,7 @@
 <div class="modes">
   <div class="chips" role="radiogroup" aria-label="How to practice">
     {#each modes as m (m.id)}
-      <button class="chip" role="radio" aria-checked={m.id === active.id} onclick={() => setCurrentModeId(m.id)}>{m.name}</button>
+      <label class="chip"><input type="radio" name="mode" checked={m.id === active.id} onchange={() => setCurrentModeId(m.id)} />{m.name}</label>
     {/each}
   </div>
   <p class="muted">{active.description}</p>

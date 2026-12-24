@@ -123,16 +123,17 @@
   }
 </script>
 
-<div class="bar">
-  <button class="link" onclick={onquit}>← {finished ? 'Back' : 'Quit'}</button>
-  <span class="count">{settled} / {cells.length}</span>
-  <span class="ok">✓ {tracker.firstTryCorrect}</span>
-  <span class="bad">✗ {tracker.misses}</span>
-  <span class="spacer"></span>
-  {#if !finished}
+<!-- Once finished, the results above have the score and what to do next. -->
+{#if !finished}
+  <div class="bar">
+    <button class="link" onclick={onquit}>← Quit</button>
+    <span class="count">{settled} / {cells.length}</span>
+    <span class="ok">✓ {tracker.firstTryCorrect}</span>
+    <span class="bad">✗ {tracker.misses}</span>
+    <span class="spacer"></span>
     <button class="btn small" onclick={finish}>Finish</button>
-  {/if}
-</div>
+  </div>
+{/if}
 
 <div class="grid" class:wide>
   {#each cells as cell, i (cell.item.id)}
@@ -161,7 +162,7 @@
     </label>
   {/each}
 </div>
-<p class="hint">Enter, Space or Tab moves on (in sentences Space types a space until the sentence is complete). Backspace in an empty box goes back.{run.repeatMissed ? ' Missed ones come back around until you get them.' : ''}</p>
+{#if !finished}<p class="hint keys">Enter, Space or Tab moves on (in sentences Space types a space until the sentence is complete). Backspace in an empty box goes back.{run.repeatMissed ? ' Missed ones come back around until you get them.' : ''}</p>{/if}
 
 <style>
   .bar {
