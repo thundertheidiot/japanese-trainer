@@ -2,10 +2,10 @@
   import type { Snippet } from 'svelte'
   import { grammarItemId, grammarQuestions } from '../../server/grammar'
   import type { StoryEpisode } from '../../server/types'
-  import { history, recordAnswer } from '../lib/history.svelte'
-  import { syncHistory } from '../lib/server.svelte'
+  import { history } from '../lib/history.svelte'
   import { settings } from '../lib/settings.svelte'
   import { pointOf } from './explain'
+  import { markKnown } from './known'
   import Line from './Line.svelte'
   import PointCard from './PointCard.svelte'
   import Quiz from './Quiz.svelte'
@@ -28,8 +28,7 @@
   let phase = $state<'intro' | 'read' | 'quiz' | 'done'>(fresh && introduced && !history[grammarItemId(introduced.id)] ? 'intro' : 'read')
 
   function known() {
-    recordAnswer({ id: grammarItemId(introduced!.id), prompt: introduced!.name, meaning: introduced!.short }, true, { mode: 'known' })
-    void syncHistory()
+    markKnown(introduced!.id)
     go('read')
   }
 

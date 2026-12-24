@@ -99,35 +99,39 @@
   <GrammarList />
 {/snippet}
 
-{#if error}
-  <div class="error" role="alert">
-    <p>{error}</p>
-    <button class="btn small ghost" onclick={() => retry()}>Try again</button>
-  </div>
-{/if}
+<div class="story">
+  {#if error}
+    <div class="error" role="alert">
+      <p>{error}</p>
+      <button class="btn small ghost" onclick={() => retry()}>Try again</button>
+    </div>
+  {/if}
 
-{#if ready && !server.ai}
-  <p class="muted">
-    {server.online ? 'The server has no AI model set up.' : 'This needs the trainer\'s server, which isn\'t running here.'}
-    See “Server” in docs/guide.md.
-  </p>
-{/if}
+  {#if ready && !server.ai}
+    <p class="muted">
+      {server.online ? 'The server has no AI model set up.' : 'This needs the trainer\'s server, which isn\'t running here.'}
+      See “Server” in docs/guide.md.
+    </p>
+  {/if}
 
-{#if shown}
-  {#key shown.day}
-    <Episode episode={shown} fresh={shown.day === info?.today} onfinish={() => shown?.day === info?.today && onfinish?.()}>
-      {@render rest()}
-    </Episode>
-  {/key}
-{:else if info?.writing || (busy && ready && !hasToday)}
-  <p class="muted" role="status">{info?.writing ? 'Writing today\'s episode and checking its words. This can take a few minutes; you can leave and come back.' : 'Loading…'}</p>
-{:else if info && server.ai && !hasToday && !error}
-  <p class="muted">A story that goes on day by day, written with the words on your cards. Each episode has at most one new piece of grammar.</p>
-  <button class="btn" disabled={busy} onclick={() => load(true)}>Write today's episode</button>
-{/if}
-{#if info && !info.writing && !shown}{@render rest()}{/if}
+  {#if shown}
+    {#key shown.day}
+      <Episode episode={shown} fresh={shown.day === info?.today} onfinish={() => shown?.day === info?.today && onfinish?.()}>
+        {@render rest()}
+      </Episode>
+    {/key}
+  {:else if info?.writing || (busy && ready && !hasToday)}
+    <p class="muted" role="status">{info?.writing ? 'Writing today\'s episode and checking its words. This can take a few minutes; you can leave and come back.' : 'Loading…'}</p>
+  {:else if info && server.ai && !hasToday && !error}
+    <p class="muted">A story that goes on day by day, written with the words on your cards. Each episode has at most one new piece of grammar.</p>
+    <button class="btn" disabled={busy} onclick={() => load(true)}>Write today's episode</button>
+  {/if}
+  {#if info && !info.writing && !shown}{@render rest()}{/if}
+</div>
 
 <style>
+  /* Explanations mix English with Japanese. */
+  .story { font-family: var(--font-ui), var(--font-jp); }
   .muted { color: var(--muted); }
   .error {
     display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 10px 16px;
