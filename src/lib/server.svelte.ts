@@ -211,6 +211,9 @@ export const practiceConversation = () => call<Conversation>('/api/ai/conversati
 export const freshConversation = () => call<Conversation>('/api/ai/conversation/fresh', {}).then((r) => r.conversation)
 export const checkAnswer = (req: CheckRequest) => call<CheckResult>('/api/ai/check', req)
 
+/** Ids of the Anki cards that keep being failed, worst first. */
+export const stuckCards = () => call<{ cards: number[] }>('/api/anki/stuck').then((r) => r.cards)
+
 /** Wrong answers and duels of the last months, for the Mix-ups tab. */
 export const mixupAnswers = () => call<{ answers: StudyEvent[] }>('/api/mixups').then((r) => r.answers)
 /** Sends changes to the pairs you added, if any, and gets them all. */

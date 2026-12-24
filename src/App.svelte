@@ -15,19 +15,22 @@
   import type { Plant } from '../server/types'
   import Celebrate from './progress/Celebrate.svelte'
   import ProgressPage from './progress/ProgressPage.svelte'
-  import { itemsFor } from './today/today'
+  import { buildDrill, itemsFor, lengthDrill, type Drill } from './today/today'
+  import { planSession, type Planned } from './today/session'
+  import SessionBar from './today/SessionBar.svelte'
+  import { knowWords } from './mixups/studied.svelte'
   import { ankiUrl, server, serverReady, syncHistory } from './lib/server.svelte'
   import ReviewPage from './review/ReviewPage.svelte'
   import { currentModeId, settings } from './lib/settings.svelte'
   import { getMode, MODES, resolveOptions } from './modes/registry'
   import SentencesPage from './sentences/SentencesPage.svelte'
   import { SOURCES, getSource } from './sources/registry'
-  import TodayPage, { markDone, type Step } from './today/TodayPage.svelte'
+  import TodayPage, { doneToday, markDone, type Step } from './today/TodayPage.svelte'
 
   /** Words in one go from the garden. */
   const WATER = 15
 
-  type Phase = 'setup' | 'quiz' | 'results' | 'review' | 'progress'
+  type Phase = 'setup' | 'quiz' | 'results' | 'review' | 'progress' | 'wait'
 
   let phase = $state<Phase>('setup')
   let items = $state<QuizItem[]>([])
@@ -38,9 +41,17 @@
   /** Today's step being worked on, ticked off when it's finished. */
   let step = $state<Step | null>(null)
   /** Set when Today sends you to the Sentences tab. */
-  let sentences = $state<{ grammar?: string } | null>(null)
+  let sentences = $state<{ grammar?: string; count?: number } | null>(null)
   /** Set when Today sends you to the Listen or Story tab. */
   let autostart = $state(false)
+  /** The day's session, when one is under way, and which of its steps this is. */
+  let session = $state.raw<{ plan: Planned[]; at: number; drill: Drill } | null>(null)
+  /** Its current step is finished; what comes next waits for you. */
+  let stepDone = $state(false)
+  /** Goes up whenever something is opened, so that what was still being looked up doesn't take its place. */
+  let moves = 0
+  /** The review page is saving something the next step depends on. */
+  let settling = $state(false)
 
   // Always open on the day's plan.
   settings.sourceId = 'today'
@@ -64,8 +75,10 @@
   const options = $derived(resolveOptions(mode, settings.modeOptions[mode.id]))
 
   function openTab(id: string) {
+    moves++
     hush()
     step = null
+    session = null
     sentences = null
     autostart = false
     settings.sourceId = id
@@ -73,13 +86,15 @@
   }
 
   function open(id: 'listen' | 'story') {
+    moves++
     step = id
     autostart = true
     settings.sourceId = id
   }
 
   function practice(grammar?: string) {
-    step = grammar ? 'grammar' : 'sentences'
+    moves++
+    step = 'sentences'
     sentences = { grammar }
     settings.sourceId = 'sentences'
   }
@@ -87,15 +102,80 @@
   function finishStep() {
     if (step) markDone(step)
     step = null
+    stepDone = !!session
+  }
+
+  function startSession(plan: Planned[], drill: Drill) {
+    session = { plan, at: 0, drill }
+    runStep()
+  }
+
+  function runStep() {
+    if (!session) return
+    hush()
+    moves++
+    const { plan, at, drill } = session
+    const { step: what, count } = plan[at]
+    stepDone = false
+    autostart = false
+    sentences = null
+    settings.sourceId = 'today'
+    window.scrollTo({ top: 0 })
+    if (what === 'review') phase = 'review'
+    else if (what === 'drill') start(drill.meaning.slice(0, count), 'meaning')
+    else if (what === 'readings') start(drill.reading.slice(0, count), 'single')
+    else {
+      phase = 'setup'
+      if (what === 'listen') autostart = true
+      else sentences = { count }
+      settings.sourceId = what
+    }
+    step = what
+  }
+
+  function nextStep() {
+    if (!session) return
+    step = null
+    if (session.plan[session.at].step === 'review') return void afterReviews()
+    advance()
+  }
+
+  function advance() {
+    if (!session) return
+    if (session.at + 1 >= session.plan.length) return endSession()
+    session = { ...session, at: session.at + 1 }
+    runStep()
+  }
+
+  /** What was just failed in the reviews belongs in the drills, which may not have had any words before. */
+  async function afterReviews() {
+    const mine = session!
+    stepDone = false
+    phase = 'wait'
+    const drill = await ankiUrl().then(buildDrill).catch(() => mine.drill)
+    if (session !== mine) return
+    const planned = (what: Planned['step']) => mine.plan.find((p) => p.step === what)?.count ?? 0
+    const rest = planSession({ review: 0, drill: drill.meaning.length, readings: drill.reading.length, listen: planned('listen'), sentences: planned('sentences') }, doneToday)
+    session = { plan: [mine.plan[0], ...rest], at: 0, drill }
+    advance()
+  }
+
+  function endSession() {
+    openTab('today')
+    phase = 'setup'
+    window.scrollTo({ top: 0 })
   }
 
   function start(next: QuizItem[], modeId: string | null = null) {
+    moves++
     items = next
     ownMode = modeId
     result = null
     runId++
     startedAt = Date.now()
     phase = 'quiz'
+    // So a wrong answer can be named after the word it belongs to.
+    void knowWords()
     window.scrollTo({ top: 0 })
   }
 
@@ -118,9 +198,22 @@
   }
 
   function toSetup() {
+    if (session) return endSession()
+    moves++
     hush()
     step = null
     phase = 'setup'
+  }
+
+  /** The mode that drills a skill, for what is started from the garden. */
+  const MODE_FOR: Record<Exclude<Skill, 'listening'>, string> = { reading: 'single', meaning: 'meaning', production: 'produce' }
+
+  const STEP_SKILL = { drill: 'meaning', readings: 'reading', production: 'production' } as const
+
+  async function practiceLength(slipped: QuizItem[] = []) {
+    const mine = ++moves
+    const items = await lengthDrill(await ankiUrl(), slipped)
+    if (mine === moves) start(items, 'single')
   }
 
   /** Drills some of the plants in the garden that are due for a skill. */
@@ -129,9 +222,11 @@
       toSetup()
       return open('listen')
     }
+    const mine = ++moves
     const items = await itemsFor(plants.slice(0, WATER).map((p) => p.id), await ankiUrl())
+    if (mine !== moves) return
     if (!items.length) throw new Error("These words can't be found any more. Is Anki running?")
-    start(items, skill === 'meaning' ? 'meaning' : 'single')
+    start(items, MODE_FOR[skill])
   }
 
   let pickingVoice = $state(false)
@@ -148,15 +243,20 @@
 <svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && void loadVoice(true)} />
 
 <main>
+  {#if session}<SessionBar plan={session.plan} at={session.at} done={stepDone} waiting={phase === 'wait' || (phase === 'review' && settling)} onnext={nextStep} onend={endSession} />{/if}
   {#if !ready}
     <!-- Asking the server who you are takes a moment; don't flash a page you may not see. -->
   {:else if server.loginNeeded && phase === 'setup'}
     <Login />
   {:else if phase === 'review'}
-    <ReviewPage onclose={toSetup} />
+    <ReviewPage onclose={session ? nextStep : toSetup} limit={session?.plan[session.at].count} onfinish={session ? finishStep : undefined} onsettling={(yes) => (settling = yes)} />
+  {:else if phase === 'wait'}
+    <p class="muted" role="status">Picking your words…</p>
   {:else if phase === 'progress'}
-    <ProgressPage onclose={toSetup} onwater={water} />
+    <ProgressPage onclose={toSetup} onwater={water} onlength={() => practiceLength()} onmove={() => moves++} />
   {:else if phase === 'setup'}
+    <!-- A session leads from one thing to the next by itself. -->
+    {#if !session}
     <header>
       <nav aria-label="Main">
         <button aria-current={settings.sourceId === 'today'} onclick={() => openTab('today')}>Garden</button>
@@ -170,14 +270,19 @@
         {#each PRACTICE as s (s.id)}<button aria-current={s.id === settings.sourceId} onclick={() => openTab(s.id)}>{s.name}</button>{/each}
       </nav>
     {/if}
+    {/if}
     {#if settings.sourceId === 'today'}
-      <TodayPage onreview={() => (phase = 'review')} ondrill={(items, skill) => { step = skill === 'meaning' ? 'drill' : 'readings'; start(items, skill === 'meaning' ? 'meaning' : null) }} onsentences={practice} onopen={open} ontab={openTab} onprogress={() => { phase = 'progress'; window.scrollTo({ top: 0 }) }} />
+      <TodayPage
+        onreview={() => { moves++; phase = 'review' }} onsentences={practice} onopen={open} ontab={openTab} onsession={startSession}
+        ondrill={(items, what) => { start(items, MODE_FOR[STEP_SKILL[what]]); step = what }}
+        onprogress={() => { moves++; phase = 'progress'; window.scrollTo({ top: 0 }) }}
+      />
     {:else if settings.sourceId === 'sentences'}
       {#key sentences}
-        <div class="narrow"><SentencesPage grammar={sentences?.grammar} autostart={!!sentences} onfinish={finishStep} /></div>
+        <div class="narrow"><SentencesPage grammar={sentences?.grammar} count={sentences?.count} autostart={!!sentences} onfinish={finishStep} /></div>
       {/key}
     {:else if settings.sourceId === 'listen'}
-      <div class="narrow"><ListenPage {autostart} onfinish={finishStep} /></div>
+      <div class="narrow"><ListenPage {autostart} count={session?.plan[session.at].count} onfinish={finishStep} /></div>
     {:else if settings.sourceId === 'story'}
       <!-- May come late, when another step is under way already. -->
       <StoryPage {autostart} onfinish={() => markDone('story')} />
@@ -193,9 +298,11 @@
         {result}
         showMissed={!mode.keepMountedOnFinish}
         skill={mode.skill}
-        onretry={() => start(result!.items.filter((r) => !r.firstTry).map((r) => r.item), ownMode)}
+        onretry={() => { stepDone = false; start(result!.items.filter((r) => !r.firstTry).map((r) => r.item), ownMode) }}
         onagain={() => start(items, ownMode)}
         onback={toSetup}
+        onlength={session ? undefined : practiceLength}
+        onnext={session ? nextStep : undefined}
       />
     {/if}
     {#if phase === 'quiz' || mode.keepMountedOnFinish}

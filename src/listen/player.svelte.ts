@@ -4,9 +4,11 @@ import type { Clip } from './clips'
 
 const TYPES: Record<string, string> = { mp3: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' }
 export const SLOW = 0.75
+/** Which file of which note. */
+type Recording = Pick<Clip, 'noteId' | 'file'>
 
 /** The recording's file, or null when Anki doesn't have it. */
-export async function fetchClip({ noteId, file }: Pick<Clip, 'noteId' | 'file'>): Promise<Blob | null> {
+export async function fetchClip({ noteId, file }: Recording): Promise<Blob | null> {
   const url = await ankiUrl()
   if (server.online) {
     const res = await fetch(`/api/anki/audio?note=${noteId}&name=${encodeURIComponent(file)}`).catch(() => null)
@@ -44,7 +46,7 @@ export class Player {
   }
 
   /** Fetches a recording; false when Anki doesn't have it. */
-  async load(clip: Clip): Promise<boolean> {
+  async load(clip: Recording): Promise<boolean> {
     const key = `${clip.noteId}/${clip.file}`
     let url = this.#urls.get(key)
     if (!url) {
@@ -56,7 +58,7 @@ export class Player {
     return !!(await url)
   }
 
-  async play(clip: Clip, rate = 1): Promise<void> {
+  async play(clip: Recording, rate = 1): Promise<void> {
     const url = await this.#urls.get(`${clip.noteId}/${clip.file}`)
     if (!url) return
     const audio = this.#audio

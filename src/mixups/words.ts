@@ -7,7 +7,7 @@ import { compileReading } from '../lib/japanese/romaji'
 import { rowKey } from '../lib/quiz/selection'
 import type { QuizItem } from '../lib/quiz/types'
 import { settings } from '../lib/settings.svelte'
-import { cleanField, guessFields, noteToEntries, parseAnkiFurigana, type FieldMap } from '../sources/anki/notes'
+import { cleanField, guessFields, noteAudio, noteToEntries, parseAnkiFurigana, type FieldMap, type NoteAudio } from '../sources/anki/notes'
 import { NOT_GRAMMAR, readingLookup } from '../sources/anki/words'
 import { buildKanaPool } from '../sources/kana/pool'
 import { toQuizItem } from '../sources/vocab/items'
@@ -22,6 +22,8 @@ export interface Sentence {
 /** Something that can be mixed up: a kana or a word. */
 export interface Word extends QuizItem {
   sentence?: Sentence
+  /** Files with the card's recordings. */
+  audio?: NoteAudio
 }
 
 /** From the Listen tab, where the prompt may be a whole sentence. */
@@ -52,7 +54,7 @@ export function wordsOf(notes: AnkiNote[], fieldsFor: (n: AnkiNote) => FieldMap,
     const field = (name?: string) => (name ? n.fields[name]?.value : '') ?? ''
     const entry = noteToEntries(n, map, i, lookup).entries.find((e) => e.kind === 'word')
     const item = entry && toQuizItem(entry, { showFurigana: true })
-    return item ? [{ ...item, sentence: parseSentence(field(map.sentence), cleanField(field(map.sentenceMeaning))) }] : []
+    return item ? [{ ...item, audio: noteAudio(n, map), sentence: parseSentence(field(map.sentence), cleanField(field(map.sentenceMeaning))) }] : []
   })
 }
 

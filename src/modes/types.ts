@@ -33,7 +33,7 @@ export interface QuizMode {
   keepMountedOnFinish?: boolean
   /** Source ids (tabs) this mode is offered on; omit for all. */
   sources?: string[]
-  /** What it tests, and so which schedule it moves. Answers are English for 'meaning', else rōmaji. */
+  /** What it tests, and so which schedule it moves. Answers are English for 'meaning', else Japanese. */
   skill: Skill
   /** Leave example sentences out, for modes that can't grade a whole translation. */
   noSentences?: boolean

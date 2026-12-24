@@ -38,6 +38,12 @@ export async function findClips(url: string, query: string, s: Pick<ListenSettin
   return { clips: notes.map((n) => clipOf(n, s, (t) => readings.get(t))).filter((c) => !!c), notes: notes.length }
 }
 
+/** Kaishi uses some sentences on two cards; the second time you'd know the answer. */
+export function distinctClips(clips: Clip[]): Clip[] {
+  const seen = new Set<string>()
+  return clips.filter((c) => !seen.has(c.entry.text + c.entry.reading) && seen.add(c.entry.text + c.entry.reading))
+}
+
 /** Clips for a round: due ones first (most overdue first), then ones never heard, then those due soonest. */
 export function pickClips(clips: Clip[], count: number, history: Record<string, ItemStat>, now = Date.now()): Clip[] {
   const rank = (c: Clip) => {
@@ -46,7 +52,5 @@ export function pickClips(clips: Clip[], count: number, history: Record<string, 
   }
   const due = (c: Clip) => history[listenId(c)]?.due ?? 0
   const sorted = shuffle(clips).sort((a, b) => rank(a) - rank(b) || due(a) - due(b))
-  // Kaishi uses some sentences on two cards; the second time you'd know the answer.
-  const seen = new Set<string>()
-  return sorted.filter((c) => !seen.has(c.entry.text + c.entry.reading) && seen.add(c.entry.text + c.entry.reading)).slice(0, count)
+  return distinctClips(sorted).slice(0, count)
 }

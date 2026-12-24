@@ -12,9 +12,11 @@
   import SentenceText from './SentenceText.svelte'
   import { isKana, type Word } from './words'
 
-  let { a, b, onanswer, onclose }: {
+  let { a, b, back = 'Back to the map', onanswer, onclose }: {
     a: Word
     b: Word
+    /** Where closing it leads. */
+    back?: string
     /** Called with each answer that was recorded. */
     onanswer: (e: Omit<StudyEvent, 'uid'>) => void
     onclose: () => void
@@ -110,7 +112,7 @@
   <div class="both">{@render card(a)}{@render card(b)}</div>
   <div class="actions">
     <button class="btn" onclick={again}>Again</button>
-    <button class="btn ghost" onclick={close}>Back to the map</button>
+    <button class="btn ghost" onclick={close}>{back}</button>
   </div>
 {:else}
   <div class="top">

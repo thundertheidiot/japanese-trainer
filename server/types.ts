@@ -363,7 +363,7 @@ export interface Plant {
   /** 0 seed, 1 sprout, 2 leaves, 3 bud, 4 in bloom. */
   stage: number
   /** Skills that are due. */
-  thirsty: ('reading' | 'meaning' | 'listening')[]
+  thirsty: ('reading' | 'meaning' | 'listening' | 'production')[]
 }
 
 export interface ProgressState {

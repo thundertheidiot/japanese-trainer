@@ -1,15 +1,20 @@
 <script lang="ts">
   import type { Plant as PlantInfo } from '../../server/types'
   import type { Skill } from '../../server/schedule'
+  import { tick } from 'svelte'
   import Field from '../garden/Field.svelte'
+  import WordPage from '../word/WordPage.svelte'
   import { progress, refreshProgress, setGoal } from './progress.svelte'
 
   /** The garden, the last two weeks and the badges. */
-  let { onclose, onwater }: { onclose: () => void; onwater: (plants: PlantInfo[], skill: Skill) => Promise<void> } = $props()
+  let { onclose, onwater, onlength, onmove }: {
+    /** Another word or the list was opened, so a drill still being picked is no longer wanted. */
+    onmove: () => void
+    onclose: () => void; onwater: (plants: PlantInfo[], skill: Skill) => Promise<void>; onlength: () => Promise<void> } = $props()
 
   const STAGES = ['seed', 'sprout', 'leaves', 'bud', 'flower']
   const GOALS = [{ xp: 100, label: 'Relaxed' }, { xp: 200, label: 'Steady' }, { xp: 400, label: 'Grinding' }]
-  const NEEDS: { skill: Skill; label: string }[] = [{ skill: 'meaning', label: 'Meaning' }, { skill: 'reading', label: 'Reading' }, { skill: 'listening', label: 'By ear' }]
+  const NEEDS: { skill: Skill; label: string }[] = [{ skill: 'meaning', label: 'Meaning' }, { skill: 'reading', label: 'Reading' }, { skill: 'listening', label: 'By ear' }, { skill: 'production', label: 'From English' }]
   /** Drawing thousands of plants takes a while, and nobody looks at them all. */
   const PAGE = 120
 
@@ -18,8 +23,22 @@
   const sorted = $derived([...(p?.garden ?? [])].sort((a, b) => Number(!!b.thirsty.length) - Number(!!a.thirsty.length) || b.stage - a.stage))
   const most = $derived(Math.max(p?.today.goal ?? 1, ...(p?.days.map((d) => d.xp) ?? [])))
   let limit = $state(PAGE)
-  let picked = $state<string | null>(null)
-  const plant = $derived(p?.garden.find((g) => g.id === picked))
+  /** The word whose page is open, and how far down the list it was tapped. */
+  let open = $state<string | null>(null)
+  let scrolled = 0
+
+  function show(id: string) {
+    onmove()
+    scrolled = window.scrollY
+    open = id
+    window.scrollTo({ top: 0 })
+  }
+  async function back() {
+    onmove()
+    open = null
+    await tick()
+    window.scrollTo({ top: scrolled })
+  }
   let error = $state('')
   let busy = $state(false)
 
@@ -41,9 +60,11 @@
   const weekday = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'narrow' })
 </script>
 
-<div class="top"><button class="link" onclick={onclose}>← Back</button></div>
+{#if !open}<div class="top"><button class="link" onclick={onclose}>← Back</button></div>{/if}
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
-{#if p}
+{#if open}
+  <WordPage id={open} onclose={back} {onmove} onlength={() => attempt(onlength)} />
+{:else if p}
   <h1>Level {p.level} <span class="muted"><span class="jp" lang="ja">{p.rank.ja}</span> {p.rank.en}</span></h1>
   <p class="muted">
     {p.xp.toLocaleString()} XP, {(p.size - p.into).toLocaleString()} to level {p.level + 1}. {p.streak.days} {p.streak.days === 1 ? 'day' : 'days'} in a row.
@@ -52,7 +73,7 @@
 
   <section>
     <h2>All words</h2>
-    <p class="muted">Seed, sprout, leaves, bud, flower: how well you can read a word, know what it means and recognize it by ear. A drooping one is due.</p>
+    <p class="muted">Seed, sprout, leaves, bud, flower: how well you can read a word, know what it means, recognize it by ear and come up with it. A drooping one is due. Tap a word to see more about it.</p>
     {#if thirsty.length}
       <div class="water">
         <span>Practice what is due:</span>
@@ -64,10 +85,7 @@
     {:else if !p.garden.length}
       <p>Nothing here yet. Words you practice show up by themselves.</p>
     {/if}
-    <p class="about" class:shown={!!plant} role="status">
-      {#if plant}<span class="jp" lang="ja">{plant.prompt}{plant.reading ? ` ${plant.reading}` : ''}</span>{plant.meaning ? `: ${plant.meaning}` : ''}, {STAGES[plant.stage]}{plant.thirsty.length ? `. Due: ${plant.thirsty.join(', ')}` : ''}{/if}
-    </p>
-    <Field items={planted} picked={new Set(picked ? [picked] : [])} onpick={(id) => (picked = picked === id ? null : id)} />
+    <Field items={planted} onpick={show} />
     {#if sorted.length > limit}<button class="link" onclick={() => (limit += PAGE)}>Show more ({sorted.length - limit})</button>{/if}
   </section>
 
@@ -105,7 +123,7 @@
 
   <details>
     <summary>How XP works</summary>
-    <p class="muted">Each word pays once a day, more for the harder drills: 1 for speed typing, 3 for recalling a meaning, 4 for listening and grammar. The big rewards are for remembering something after a longer wait than before, up to 28 when it becomes known. An Anki card you get right is 3, a finished story 20, a quest 25, and all three quests 50 more. A day counts for the streak from 20 XP; every seventh day in a row earns an <span class="jp" lang="ja">お守り</span>, a charm that saves one missed day.</p>
+    <p class="muted">Each word pays once a day, more for the harder drills: 1 for speed typing, 3 for recalling a meaning, 4 for listening, recalling the Japanese and grammar. The big rewards are for remembering something after a longer wait than before, up to 28 when it becomes known. An Anki card you get right is 3, a finished story 20, a quest 25, and all three quests 50 more. A day counts for the streak from 20 XP; every seventh day in a row earns an <span class="jp" lang="ja">お守り</span>, a charm that saves one missed day.</p>
   </details>
 {:else}
   <p class="muted" role="status">Counting…</p>
@@ -120,9 +138,6 @@
   .small { font-size: 0.8rem; font-weight: 400; }
   .bad { color: var(--bad); }
   p { margin: 0 0 12px; }
-  .about { min-height: 1.5em; margin: 12px 0 6px; }
-  /* Comes along, so it can be read wherever the tapped word is. */
-  .about.shown { position: sticky; top: 0; z-index: 1; padding: 10px 0; background: var(--bg); font-size: 1.1rem; }
   .water { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
   .count { opacity: 0.75; font-variant-numeric: tabular-nums; }
   .days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; align-items: end; height: 116px; margin-bottom: 8px; }

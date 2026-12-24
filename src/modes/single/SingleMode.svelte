@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte'
   import AnswerDiff from '../../components/AnswerDiff.svelte'
   import LastWord from '../../components/LastWord.svelte'
+  import MistakeNote from '../../components/MistakeNote.svelte'
   import Prompt from '../../components/Prompt.svelte'
   import ScriptTag from '../../components/ScriptTag.svelte'
   import Scene from '../../garden/Scene.svelte'
@@ -111,6 +112,7 @@
       />
       <div role="status">{#if missed}<p class="feedback">Correct: <strong>{answerLabel(current)}</strong></p>{/if}</div>
       {#if missed && normalize(input)}<div class="diff"><AnswerDiff item={current} typed={input} /></div>{/if}
+      {#if missed && normalize(input)}<MistakeNote item={current} typed={input} />{/if}
       {#if missed && current.meaning}<div class="meaning">{current.meaning}</div>{/if}
       <!-- Pressing it leaves the focus where it is, so a phone keeps its keyboard open. -->
       <button class="btn small act" class:ghost={!missed && !input.trim()} onmousedown={(e) => e.preventDefault()} onclick={submit}>{missed ? 'Next' : input.trim() ? 'Check' : "I don't know"}</button>

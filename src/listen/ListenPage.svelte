@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import type { CheckResult } from '../../server/types'
   import AnswerDiff from '../components/AnswerDiff.svelte'
+  import MistakeNote from '../components/MistakeNote.svelte'
   import Prompt from '../components/Prompt.svelte'
   import { requestPermission } from '../lib/anki'
   import { history, recordAnswer } from '../lib/history.svelte'
@@ -16,8 +17,8 @@
   import { findClips, listenId, pickClips, type Clip } from './clips'
   import { Player, SLOW } from './player.svelte'
 
-  /** `autostart` skips the setup screen (used from Today). */
-  let { autostart = false, onfinish }: { autostart?: boolean; onfinish?: () => void } = $props()
+  /** `autostart` skips the setup screen (used from Today), and `count` is how many to play instead of the number set there. */
+  let { autostart = false, count = 0, onfinish }: { autostart?: boolean; count?: number; onfinish?: () => void } = $props()
 
   interface Outcome {
     clip: Clip
@@ -78,7 +79,7 @@
       if (mine !== round) return
       if (!found.notes) throw new Error('No cards found for that choice. Pick a wider one.')
       if (!found.clips.length) throw new Error(`None of these cards have a recording of the ${asked.what} to ask about.`)
-      clips = pickClips(found.clips, s.count, history)
+      clips = pickClips(found.clips, count || s.count, history)
       log = []
       missing = 0
       if (!(await open(0)) || mine !== round) return
@@ -273,9 +274,9 @@
     <label><span class="label">Type</span>
       <select bind:value={s.answer}><option value="meaning">What it means</option><option value="heard">What you heard</option></select>
     </label>
-    <label><span class="label">How many</span>
+    {#if !count}<label><span class="label">How many</span>
       <select bind:value={s.count}>{#each [5, 10, 20] as n (n)}<option value={n}>{n}</option>{/each}</select>
-    </label>
+    </label>{/if}
   </div>
   {#if ready && !server.ai && s.what === 'sentence' && s.answer === 'meaning'}
     <p class="muted small">No AI is set up to check translations, so you'll compare your answer yourself.</p>
@@ -318,6 +319,7 @@
         {#if asked.answer === 'heard' && outcome?.typed && !outcome.right}
           <div class="diff"><AnswerDiff item={itemOf(clip)} typed={kanaToRomaji(outcome.typed)} /></div>
         {/if}
+        {#if outcome?.typed && !outcome.right && (outcome.dictated || asked.what === 'word')}<MistakeNote item={itemOf(clip)} typed={outcome.typed} english={!outcome.dictated} />{/if}
       </div>
     {/if}
     <div class="actions">

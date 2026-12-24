@@ -94,7 +94,7 @@ export function overview(store: Store, days: number, now = Date.now()) {
   }
   const studied = new Set(store.all('SELECT at FROM events UNION ALL SELECT at FROM practice').map((r) => studyDay(r.at as number)))
   const counts: Record<string, Record<Status, number>> = {}
-  for (const i of items(store, now)) (counts[i.skill === 'meaning' || i.skill === 'listening' ? `${i.kind} (${i.skill})` : i.kind] ??= { due: 0, learning: 0, known: 0 })[i.status]++
+  for (const i of items(store, now)) (counts[i.skill === 'reading' || i.skill === 'grammar' ? i.kind : `${i.kind} (${i.skill})`] ??= { due: 0, learning: 0, known: 0 })[i.status]++
   const { weak, notes, drills } = store.profile(days, now)
   return {
     days,
@@ -166,6 +166,34 @@ export function rounds(store: Store, q: { days: number; mode?: string; limit: nu
       .all(`SELECT at, mode, source, items, correct, seconds, wpm, accuracy ${sql} ORDER BY at DESC LIMIT ? OFFSET ?`, ...params, q.limit, q.offset)
       .map((r) => ({ ...r, at: iso(r.at) })),
   }
+}
+
+const STUCK_DAYS = 30
+/** Failed on this many different days, or this many times in all. A new card is often failed a few times on its first day. */
+const STUCK_ON = 3
+const STUCK_TIMES = 5
+/** Days with nothing but right answers after which a card is off the list. */
+const CLEAN_DAYS = 3
+const MAX_STUCK = 20
+
+/** Ids of the Anki cards that keep being failed, from the copy of Anki's log: the least recovered first, then the most failed. */
+export function stuckCards(store: Store, now = Date.now()): number[] {
+  const cards = new Map<number, { failedOn: Set<string>; times: number; cleanOn: Set<string> }>()
+  for (const r of store.all('SELECT id, card, ease FROM anki_log WHERE id >= ? ORDER BY id', now - STUCK_DAYS * DAY)) {
+    const day = studyDay(r.id as number)
+    let c = cards.get(r.card as number)
+    if (!c) cards.set(r.card as number, (c = { failedOn: new Set(), times: 0, cleanOn: new Set() }))
+    if (r.ease === 1) {
+      c.failedOn.add(day)
+      c.times++
+      c.cleanOn.clear()
+    } else if (!c.failedOn.has(day)) c.cleanOn.add(day)
+  }
+  return [...cards]
+    .filter(([, c]) => (c.failedOn.size >= STUCK_ON || c.times >= STUCK_TIMES) && c.cleanOn.size < CLEAN_DAYS)
+    .sort(([, a], [, b]) => a.cleanOn.size - b.cleanOn.size || b.times - a.times)
+    .slice(0, MAX_STUCK)
+    .map(([id]) => id)
 }
 
 const plain = (html: string) => html.replace(/\[sound:[^\]]*\]/g, '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()

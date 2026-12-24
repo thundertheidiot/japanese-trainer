@@ -13,8 +13,8 @@
   import { parseAnkiFurigana } from '../sources/anki/notes'
   import { findWords, WINDOWS } from '../sources/anki/words'
 
-  /** `autostart` skips the setup screen (used from Today); `grammar` presets the grammar point. */
-  let { grammar = '', autostart = false, onfinish }: { grammar?: string; autostart?: boolean; onfinish?: () => void } = $props()
+  /** `autostart` skips the setup screen (used from Today); `grammar` presets the grammar point, and `count` goes before the number set there. */
+  let { grammar = '', autostart = false, count = 0, onfinish }: { grammar?: string; autostart?: boolean; count?: number; onfinish?: () => void } = $props()
 
   /** Enough for variety without swamping the prompt. */
   const MAX_WORDS = 40
@@ -54,7 +54,7 @@
       if (!entries.length && autostart) entries = await findWords(url, '-is:new')
       if (!entries.length) throw new Error('No words found for that choice. Pick a wider one.')
       words = shuffle(entries).slice(0, MAX_WORDS).map(({ id, text, reading, meaning }) => ({ id, text, reading, meaning }))
-      sentences = await generateSentences({ words, count: s.count, direction: s.direction, grammar: topic.trim() || undefined })
+      sentences = await generateSentences({ words, count: count || s.count, direction: s.direction, grammar: topic.trim() || undefined })
       index = 0
       log = []
       answer = ''
@@ -73,11 +73,13 @@
     const mine = round
     const sentence = $state.snapshot(current)
     const words = used
+    // What was asked, even if the choice changes in another tab meanwhile.
+    const { direction } = s
     try {
-      const r = await checkAnswer({ sentence, words, direction: s.direction, answer: answer.trim(), grammar: topic.trim() || undefined })
+      const r = await checkAnswer({ sentence, words, direction, answer: answer.trim(), grammar: topic.trim() || undefined })
       if (settings.trackProgress) {
         for (const w of words)
-          recordAnswer({ id: skillId(w.id, 'meaning'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !r.missedIds.includes(w.id), { mode: 'sentences' })
+          recordAnswer({ id: skillId(w.id, direction === 'ja-en' ? 'meaning' : 'production'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !r.missedIds.includes(w.id), { mode: 'sentences' })
         void syncHistory()
       }
       if (mine !== round) return
@@ -151,9 +153,9 @@
     <label><span class="label">Direction</span>
       <select bind:value={s.direction}>{#each DIRECTIONS as d (d.id)}<option value={d.id}>{d.label}</option>{/each}</select>
     </label>
-    <label><span class="label">Sentences</span>
+    {#if !count}<label><span class="label">Sentences</span>
       <select bind:value={s.count}>{#each [3, 5, 10] as n (n)}<option value={n}>{n}</option>{/each}</select>
-    </label>
+    </label>{/if}
     <label class="wide"><span class="label">Grammar point (optional)</span>
       <input bind:value={topic} placeholder="e.g. て-form, 〜たい" />
     </label>

@@ -1,6 +1,7 @@
 import GridMode from './grid/GridMode.svelte'
 import MatchMode from './match/MatchMode.svelte'
 import MeaningMode from './meaning/MeaningMode.svelte'
+import ProduceMode from './produce/ProduceMode.svelte'
 import SingleMode from './single/SingleMode.svelte'
 import TypeMode from './type/TypeMode.svelte'
 import type { QuizMode } from './types'
@@ -26,6 +27,16 @@ export const MODES: QuizMode[] = [
     noSentences: true,
   },
   {
+    id: 'produce',
+    name: 'Recall the Japanese',
+    description: 'See the English, type the word in rōmaji, kana or kanji.',
+    component: ProduceMode,
+    skill: 'production',
+    options: [{ key: 'repeatMissed', label: 'Repeat missed until correct', default: true }],
+    sources: ['vocab', 'anki'],
+    noSentences: true,
+  },
+  {
     id: 'grid',
     name: 'All at once',
     description: 'Everything on one page, so you can compare look-alikes.',
@@ -36,6 +47,7 @@ export const MODES: QuizMode[] = [
       { key: 'repeatMissed', label: 'Repeat missed until correct', default: true },
     ],
     keepMountedOnFinish: true,
+    sources: ['kana'],
   },
   {
     id: 'match',

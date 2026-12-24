@@ -7,7 +7,7 @@ const MAX_BOX = INTERVAL_DAYS.length - 1
 /** Boxes at or above this (a week or more between reviews) count as known. */
 export const KNOWN_BOX = 4
 
-/** Boxes count up to "known" in each skill; a flower takes nearly all three. */
+/** Boxes count up to "known" in each skill; a flower takes nearly three known skills, whichever they are. */
 const STAGES = [2, 4, 7, 10]
 /** Kana are only ever read, so reading alone makes them bloom. */
 export const growth = (id: string, box: number): number => Math.min(box, KNOWN_BOX) * (/^(hira|kata)/.test(id) ? 3 : 1)
@@ -15,14 +15,15 @@ export const growth = (id: string, box: number): number => Math.min(box, KNOWN_B
 export const stageOf = (points: number): number => STAGES.filter((n) => points >= n).length
 
 /** What an answer shows you can do with an item. Each skill has a schedule of its own. */
-export type Skill = 'reading' | 'meaning' | 'listening'
-export const SKILLS: Skill[] = ['reading', 'meaning', 'listening']
+export type Skill = 'reading' | 'meaning' | 'listening' | 'production'
+/** Production is coming up with the Japanese for the English. */
+export const SKILLS: Skill[] = ['reading', 'meaning', 'listening', 'production']
 
 /** History id of an item's skill: "anki:1" for reading, "anki:1#meaning" for the others. */
 export const skillId = (id: string, skill: Skill): string => (skill === 'reading' ? id : `${id}#${skill}`)
 
 export function splitSkill(id: string): { id: string; skill: Skill } {
-  const m = /^(.+)#(meaning|listening)$/.exec(id)
+  const m = /^(.+)#(meaning|listening|production)$/.exec(id)
   return m ? { id: m[1], skill: m[2] as Skill } : { id, skill: 'reading' }
 }
 

@@ -1,9 +1,12 @@
 <script lang="ts" module>
   import { persisted } from '../lib/persisted.svelte'
+  import type { SessionStep } from './session'
   import { studyDay } from './today'
 
-  export type Step = 'drill' | 'readings' | 'sentences' | 'grammar' | 'listen' | 'story'
+  export type Step = SessionStep | 'production' | 'story'
   const progress = persisted<{ day: string; done: Step[] }>('japanese:today:v1', { day: '', done: [] })
+
+  export const doneToday = (step: Step): boolean => progress.day === studyDay() && progress.done.includes(step)
 
   export function markDone(step: Step) {
     const day = studyDay()
@@ -14,21 +17,27 @@
 
 <script lang="ts">
   import { countCards, requestPermission, syncAnki, type SyncStatus } from '../lib/anki'
-  import type { Skill } from '../../server/schedule'
+  import { chooseGrammar, grammarItemId } from '../../server/grammar'
   import type { QuizItem } from '../lib/quiz/types'
   import type { Quest, ReviewStatus } from '../../server/types'
   import type { Planted } from '../garden/Field.svelte'
   import { stageById } from '../garden/plants'
+  import { distinctClips, findClips } from '../listen/clips'
+  import { settings } from '../lib/settings.svelte'
   import { findWords } from '../sources/anki/words'
   import Bed from './Bed.svelte'
   import QuestNote from './QuestNote.svelte'
   import { progress as earned, refreshProgress } from '../progress/progress.svelte'
+  import { history, statusOf } from '../lib/history.svelte'
+  import PointCard from '../story/PointCard.svelte'
   import { ankiUrl, review, server, syncHistory } from '../lib/server.svelte'
-  import { buildDrill, grammarOfTheDay, type Drill, type GrammarPoint } from './today'
+  import { minutesFor, planSession, stepName, type Planned } from './session'
+  import { buildDrill, type Drill } from './today'
 
-  let { onreview, ondrill, onsentences, onopen, ontab, onprogress }: {
+  let { onreview, ondrill, onsentences, onopen, ontab, onprogress, onsession }: {
+    onsession: (plan: Planned[], drill: Drill) => void
     ontab: (id: string) => void; onprogress: () => void
-    onreview: () => void; ondrill: (items: QuizItem[], skill: Skill) => void; onsentences: (grammar?: string) => void; onopen: (tab: 'listen' | 'story') => void
+    onreview: () => void; ondrill: (items: QuizItem[], what: 'drill' | 'readings' | 'production') => void; onsentences: (grammar?: string) => void; onopen: (tab: 'listen' | 'story') => void
   } = $props()
 
   /** Where a quest without a bed of its own is done. */
@@ -42,8 +51,9 @@
   let deck = $state<ReviewStatus | null>(null)
   let sync = $state<SyncStatus | null>(null)
   let drill = $state<Drill | null>(null)
-  let grammar = $state<GrammarPoint | null>(null)
-  let showAnswer = $state(false)
+  let ankiThere = $state(false)
+  /** Recordings there are to listen to, picked like the Listening tab does. */
+  let clips = $state(0)
   /** Words on the cards due in Anki, or once those are done, on today's. */
   let cards = $state.raw<Planted[]>([])
 
@@ -64,10 +74,7 @@
   async function load() {
     loading = true
     ankiError = ''
-    if (day !== studyDay()) {
-      day = studyDay()
-      showAnswer = false
-    }
+    day = studyDay()
     await syncHistory()
     void refreshProgress()
     let url: string | null = await ankiUrl()
@@ -75,16 +82,17 @@
       await requestPermission(url)
       sync = await syncAnki(url)
       if (server.reviewDeck) deck = await review.status()
-      ;[due, reviewed, grammar] = await Promise.all([
+      ;[due, reviewed] = await Promise.all([
         countCards(url, 'is:due -is:suspended -is:buried'),
         countCards(url, 'rated:1'),
-        grammarOfTheDay(url, day),
       ])
     } catch (e) {
       ankiError = e instanceof Error ? e.message : String(e)
       due = null
       url = null
     }
+    ankiThere = !!url
+    clips = url ? await countClips(url).catch(() => 0) : 0
     if (url) void showCards(url)
     try {
       drill = await buildDrill(url)
@@ -94,6 +102,12 @@
     loading = false
   }
   load()
+
+  async function countClips(url: string): Promise<number> {
+    const s = settings.listen
+    const count = async (query: string) => distinctClips((await findClips(url, query, s)).clips).length
+    return (await count(s.window)) || count('-is:new')
+  }
 
   async function showCards(url: string) {
     const left = !allReviewed
@@ -118,10 +132,22 @@
   const drillFrom = $derived.by(() => {
     if (!drill) return ''
     const parts = []
+    if (drill.stuck) parts.push(`${drill.stuck} that keep failing in Anki`)
     if (drill.failed) parts.push(`${drill.failed} failed in Anki since yesterday`)
     if (drill.trouble) parts.push(`${drill.trouble} missed here before`)
     return parts.join(', ') || "Some of this week's words, as nothing failed lately"
   })
+  const plan = $derived(planSession({
+    review: deck ? deck.counts.new + deck.counts.learning + deck.counts.review : 0,
+    drill: drill?.meaning.length ?? 0, readings: drill?.reading.length ?? 0,
+    listen: clips,
+    // As many as you like are written.
+    sentences: ankiThere && server.ai ? Infinity : 0,
+  }, isDone))
+  const begun = $derived(progress.day === day && progress.done.some((s) => s !== 'story'))
+
+  /** Points of the story's grammar that are due. */
+  const grammar = $derived(chooseGrammar(history).practise.filter((g) => statusOf(grammarItemId(g.id)) === 'due'))
 </script>
 
 <svelte:document onvisibilitychange={onvisible} />
@@ -149,6 +175,20 @@
 {#if deck?.syncError}<p class="error-box" role="alert">{deck.syncError}</p>{/if}
 {#if server.syncError}<p class="muted">Progress isn't syncing: {server.syncError}</p>{/if}
 
+{#if loading || plan.length || begun}
+  <section class="session">
+    <div>
+      <h2>Today's session</h2>
+      <p class="muted" role="status">
+        {#if loading}Planning…
+        {:else if plan.length}About {minutesFor(plan)} {minutesFor(plan) === 1 ? 'minute' : 'minutes'}: {plan.map(stepName).join(', ')}
+        {:else}Done for today. Everything below is there if you want more.{/if}
+      </p>
+    </div>
+    {#if loading || plan.length}<button class="btn" disabled={loading || !drill} onclick={() => onsession(plan, drill!)}>{begun ? 'Continue today' : 'Start today'}</button>{/if}
+  </section>
+{/if}
+
 <ul class="beds">
   <Bed
     title="Reviews" text={reviewText} items={cards} done={allReviewed} quests={questsFor('review')}
@@ -159,12 +199,18 @@
     title="Trouble words" done={isDone('drill')} items={planted(drill?.meaning ?? [], isDone('drill'))} quests={questsFor('drill')}
     text={!drill ? (loading ? 'Collecting…' : 'Unavailable') : drill.meaning.length ? drillFrom : 'None right now. Pick some words to practice instead'}
     action={drill && !drill.meaning.length ? 'Pick words' : isDone('drill') ? 'Again' : 'Recall meanings'} disabled={!drill}
-    onclick={() => (drill!.meaning.length ? ondrill(drill!.meaning, 'meaning') : ontab('anki'))}
+    onclick={() => (drill!.meaning.length ? ondrill(drill!.meaning, 'drill') : ontab('anki'))}
   />
   {#if drill?.reading.length}
     <Bed
       title="Reading mistakes" text="{drill.reading.length} to read again" done={isDone('readings')} items={planted(drill.reading, isDone('readings'))}
-      action={isDone('readings') ? 'Again' : 'Practice readings'} onclick={() => ondrill(drill!.reading, 'reading')}
+      action={isDone('readings') ? 'Again' : 'Practice readings'} onclick={() => ondrill(drill!.reading, 'readings')}
+    />
+  {/if}
+  {#if drill?.production.length}
+    <Bed
+      title="From English" text="{drill.production.length} to come up with again" done={isDone('production')} items={planted(drill.production, isDone('production'))}
+      action={isDone('production') ? 'Again' : 'Recall the Japanese'} onclick={() => ondrill(drill!.production, 'production')}
     />
   {/if}
   <Bed
@@ -182,18 +228,19 @@
     <div><h2>Sentences {#if isDone('sentences')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? 'Translate a few made from your recent words' : 'Needs an AI model set up on the server'}<QuestNote quests={questsFor('sentences')} /></p></div>
     <button class="btn small ghost" disabled={!server.ai} onclick={() => onsentences()}>Translate</button>
   </li>
-  {#if grammar}
+  {#if grammar.length}
     <li>
       <div>
-        <h2>Grammar card {#if isDone('grammar')}<span class="ok">Done</span>{/if}</h2>
-        <p class="jp">{grammar.question}</p>
-        {#if showAnswer}<p class="jp">{grammar.answer}</p>{/if}
+        <h2>Grammar due</h2>
+        <p>{server.ai ? 'The story works these in and asks about them.' : 'Met in the story.'}</p>
+        {#each grammar as g (g.id)}
+          <details>
+            <summary><span class="jp" lang="ja">{g.name}</span> {g.short}</summary>
+            <PointCard point={g} />
+            {#if server.ai}<button class="btn small ghost" onclick={() => onsentences(`${g.name}: ${g.short}`)}>Use it in sentences</button>{/if}
+          </details>
+        {/each}
       </div>
-      {#if !showAnswer}
-        <button class="btn small ghost" onclick={() => { showAnswer = true; if (!server.ai) markDone('grammar') }}>Show</button>
-      {:else if server.ai}
-        <button class="btn small ghost" onclick={() => onsentences(`${grammar!.question} ${grammar!.answer}`)}>Use it</button>
-      {/if}
     </li>
   {/if}
   {#each questsFor('mixups', 'anki') as q (q.id)}
@@ -214,6 +261,11 @@
   .bar { width: 90px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
   .bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); transition: width 0.6s; }
   .bar.full i { background: var(--ok); }
+  .session { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin: 8px 0 6px; padding: 16px 20px; background: var(--card); border-radius: 20px; }
+  .session div { flex: 1 1 16em; }
+  .session p { margin: 0; }
+  summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 44px; cursor: pointer; }
+  summary .jp { font-weight: 700; color: var(--accent); }
   ul { list-style: none; margin-block: 0; }
   .beds { padding: 0; }
   /* The rest of the day has no words of its own to show, so it's all ground. */
