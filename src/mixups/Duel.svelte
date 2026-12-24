@@ -36,6 +36,9 @@
 
   const q = $derived(questions[index])
   const done = $derived(index >= questions.length)
+  /** Readings tell most pairs apart by themselves, so before you answer they only show if you ask for them. */
+  const readings = $derived(!!picked || settings.mixups.furigana)
+  const shown = (w: Word): Word => (readings ? w : { ...w, segments: undefined })
   const missed = $derived(!!picked && picked !== q?.target)
 
   function pick(w: Word) {
@@ -112,6 +115,7 @@
 {:else}
   <div class="top">
     <span>{index + 1} / {questions.length}</span>
+    {#if !kana}<label><input type="checkbox" bind:checked={settings.mixups.furigana} /> Furigana</label>{/if}
     <button class="link" onclick={close}>Quit</button>
   </div>
   {#key q}
@@ -122,11 +126,11 @@
       {:else}
         <p class="ask">{kana ? 'How is this read?' : q.target.sentence ? 'What does the marked word mean?' : 'What does this mean?'}</p>
         {#if q.target.sentence}
-          {#if !q.target.sentence.parts.some((p) => p.hit)}<p class="word"><Prompt item={q.target} /></p>{/if}
-          <!-- With one spelling and two readings, the reading would give it away. -->
-          <p class="sentence"><SentenceText sentence={q.target.sentence} hideReading={!picked && sameSpelling(a, b)} /></p>
+          {#if !q.target.sentence.parts.some((p) => p.hit)}<p class="word"><Prompt item={shown(q.target)} /></p>{/if}
+          <!-- With one spelling and two readings, the reading would give it away, asked for or not. -->
+          <p class="sentence"><SentenceText sentence={q.target.sentence} furigana={readings} hideReading={!picked && sameSpelling(a, b)} /></p>
         {:else}
-          <p class="big"><Prompt item={q.target} /></p>
+          <p class="big"><Prompt item={shown(q.target)} /></p>
         {/if}
       {/if}
     </div>
@@ -134,7 +138,7 @@
       {#each q.options as w, i (w.id)}
         <button class="option" class:jp={q.kind === 'word'} class:ok={picked && w === q.target} class:bad={picked === w && missed} disabled={!!picked} onclick={() => pick(w)}>
           <kbd aria-hidden="true">{i + 1}</kbd>
-          {#if q.kind === 'word'}<Prompt item={w} />{:else}{optionText(q.kind, w)}{/if}
+          {#if q.kind === 'word'}<Prompt item={shown(w)} />{:else}{optionText(q.kind, w)}{/if}
         </button>
       {/each}
     </div>
