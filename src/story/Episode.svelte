@@ -1,9 +1,10 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { onDestroy, type Snippet } from 'svelte'
   import { grammarItemId, grammarQuestions } from '../../server/grammar'
   import type { StoryEpisode } from '../../server/types'
   import { history } from '../lib/history.svelte'
   import { settings } from '../lib/settings.svelte'
+  import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
   import { pointOf } from './explain'
   import { markKnown } from './known'
   import Line from './Line.svelte'
@@ -32,7 +33,31 @@
     go('read')
   }
 
+  /** Line being read aloud in "Listen to it all", or -1. */
+  let playing = $state(-1)
+  const segments = (i: number) => episode.lines[i].pieces.flatMap((p) => p.segments)
+
+  async function playAll() {
+    if (playing >= 0) return stop()
+    for (let i = 0; i < episode.lines.length; i++) {
+      playing = i
+      const heard = speak(segments(i), { force: true, speaker: episode.lines[i].speaker })
+      const next = episode.lines[i + 1]
+      if (next) prepare(segments(i + 1), { speaker: next.speaker })
+      // Anything else that speaks, or leaving, ends it.
+      if (!(await heard)) break
+    }
+    playing = -1
+  }
+
+  function stop() {
+    playing = -1
+    hush()
+  }
+  onDestroy(hush)
+
   function go(next: typeof phase) {
+    stop()
     phase = next
     window.scrollTo({ top: 0 })
     if (next !== 'done') return
@@ -54,14 +79,15 @@
     </div>
   </div>
 {:else if phase === 'read'}
-  <div class="bar">
+  <div class="bar" class:playing={playing >= 0}>
     <label class="muted"><input type="checkbox" bind:checked={settings.story.furigana} /> Furigana</label>
+    {#if canSpeak()}<button class="link" onclick={playAll}>{playing >= 0 ? 'Stop' : 'Listen to it all'}</button>{/if}
     <span class="muted">Tap a word to see what it does.{#if hasNew}{' '}<span class="dotted">Dotted</span> words are new.{/if}</span>
   </div>
   {#if missing}<p class="muted">Today's new grammar was to be <span class="jp">{missing.name}</span>, but the story ended up without it. It gets another chance next time.</p>{/if}
   {#if over}<p class="muted">{over === 1 ? 'One line has' : `${over} lines have`} more than one new word.</p>{/if}
   <ol class="card">
-    {#each episode.lines as line, i (i)}<Line {line} words={episode.words} />{/each}
+    {#each episode.lines as line, i (i)}<Line {line} words={episode.words} reading={playing === i} />{/each}
   </ol>
   <details>
     <summary>Who's who</summary>
@@ -91,6 +117,8 @@
   .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 4px; }
   ol { list-style: none; margin: 0 0 14px; padding: 4px 16px; }
   .bar { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; font-size: 0.9rem; }
+  /* The page follows the reading, so Stop has to come along. */
+  .bar.playing { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 8px 0; }
   .dotted { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 4px; }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
   details { color: var(--muted); }

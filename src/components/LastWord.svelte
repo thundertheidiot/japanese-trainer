@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fade } from 'svelte/transition'
   import { answerLabel } from '../lib/quiz/answer'
-  import { speakItem, speechSupported } from '../lib/speech.svelte'
+  import { canSpeak, speakItem } from '../lib/speech.svelte'
   import type { QuizItem } from '../lib/quiz/types'
 
   /** The word just answered, with reading and meaning. `empty` shows until there is one. */
@@ -17,7 +17,7 @@
         <span class="romaji">{answerLabel(item)}</span>
         <span class="muted">{item.meaning}</span>
         {#if note}<span class="note">{note}</span>{/if}
-        {#if speechSupported}
+        {#if canSpeak()}
           <button class="link say" onclick={() => speakItem(item, true)} aria-label="Say it again" title="Say it again">🔊</button>
         {/if}
       </div>

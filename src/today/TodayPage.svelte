@@ -106,7 +106,7 @@
       <p>
         {#if due === null}{loading ? 'Checking…' : 'Unavailable while Anki is'}
         {:else if allReviewed}All caught up. {reviewed} reviewed today.
-        {:else}{due} due, {reviewed} reviewed today.{#if !server.reviewDeck} Do these in the Anki app, then sync it.{/if}{/if}
+        {:else}{due} due, {reviewed} reviewed today.{#if !server.reviewDeck}{' '}Do these in the Anki app, then sync it.{/if}{/if}
       </p>
       {#if deck}
         <p>{server.reviewDeck}: {deck.counts.new} new, {deck.counts.learning} learning, {deck.counts.review} to review</p>

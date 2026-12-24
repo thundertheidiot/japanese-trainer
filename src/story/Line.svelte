@@ -1,12 +1,20 @@
 <script lang="ts">
   import type { StoryLine, StoryPiece, StudyWord } from '../../server/types'
   import { settings } from '../lib/settings.svelte'
-  import { speak, speechSupported } from '../lib/speech.svelte'
+  import { canSpeak, speak } from '../lib/speech.svelte'
   import { breakDown, chunks, notesFor, textOf, type Chunk } from './explain'
   import Furigana from './Furigana.svelte'
   import { dictionary, type Lookup } from './words'
 
-  let { line, words }: { line: StoryLine; words: StudyWord[] } = $props()
+  /** `reading`: it's being read aloud as part of the whole story. */
+  let { line, words, reading = false }: { line: StoryLine; words: StudyWord[]; reading?: boolean } = $props()
+
+  const say = (slow = false) => speak(line.pieces.flatMap((p) => p.segments), { force: true, speaker: line.speaker, slow })
+  /** Follows the story down the page. */
+  let el: HTMLElement
+  $effect(() => {
+    if (reading) el.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  })
 
   const parts = $derived(chunks(line))
   const tappable = $derived(parts.filter((c) => !c.mark))
@@ -66,7 +74,7 @@
   }
 </script>
 
-<li>
+<li class:reading bind:this={el}>
   {#if line.speaker}<span class="speaker jp">{line.speaker}</span>{/if}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <p class="ja jp" bind:this={row} {onkeydown} role="group" aria-label={line.speaker || 'Narrator'} class:furigana={settings.story.furigana}>
@@ -111,7 +119,7 @@
   {/if}
 
   <div class="tools">
-    {#if speechSupported}<button class="link" onclick={() => speak(line.tokens.map((t) => t.text).join(''), true)}>Listen</button>{/if}
+    {#if canSpeak()}<button class="link" onclick={() => say()}>Listen</button> <button class="link" onclick={() => say(true)}>Slower</button>{/if}
     <button class="link" aria-expanded={english} onclick={() => (english = !english)}>English</button>
     <button class="link" aria-expanded={pieces} onclick={() => (pieces = !pieces)}>Break it down</button>
   </div>
@@ -120,6 +128,7 @@
 <style>
   li { padding: 12px 0 8px; border-bottom: 1px solid var(--line); }
   li:last-child { border-bottom: 0; }
+  li.reading { box-shadow: -10px 0 0 -7px var(--accent); }
   p { margin: 0; }
   .speaker { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
   .ja { font-size: 1.4rem; line-height: 1.7; }

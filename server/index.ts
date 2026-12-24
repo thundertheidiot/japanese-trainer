@@ -5,6 +5,7 @@ import { createApp } from './app.ts'
 import { Oidc } from './auth.ts'
 import { Reviews } from './review.ts'
 import { Store } from './store.ts'
+import { Voice } from './voice.ts'
 
 /**
  * Configuration (all optional). Secrets can also be given as NAME_FILE, a file holding them.
@@ -14,6 +15,7 @@ import { Store } from './store.ts'
  *   STATIC_DIR          the built web app (./dist)
  *   ANKI_URL            AnkiConnect or the headless bridge (http://127.0.0.1:8765)
  *   AI_BASE_URL, AI_MODEL, AI_API_KEY              any OpenAI-compatible API
+ *   VOICE_URL           VOICEVOX engine to speak with, e.g. http://127.0.0.1:50021; browsers use their own voice without it
  *   OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET   login; also needs PUBLIC_URL
  *   API_TOKEN           lets AI agents read the learner's data at /mcp and leave notes
  *   REVIEW_DECK         Anki deck to review here. Needs an AnkiConnect whose Anki nobody else uses.
@@ -42,7 +44,8 @@ function oidcOptions() {
   return { issuer: env.OIDC_ISSUER, clientId: env.OIDC_CLIENT_ID, clientSecret, publicUrl: env.PUBLIC_URL }
 }
 
-const store = new Store(join(env.DATA_DIR || join(root, 'data'), 'trainer.db'))
+const dataDir = env.DATA_DIR || join(root, 'data')
+const store = new Store(join(dataDir, 'trainer.db'))
 const ankiUrl = env.ANKI_URL || 'http://127.0.0.1:8765'
 const ai = env.AI_BASE_URL && env.AI_MODEL ? { baseUrl: env.AI_BASE_URL, model: env.AI_MODEL, apiKey: secret('AI_API_KEY') } : null
 const oidc = oidcOptions()
@@ -57,7 +60,8 @@ createApp({
   auth: oidc && new Oidc(oidc, store),
   apiToken: secret('API_TOKEN'),
   reviews: env.REVIEW_DECK ? new Reviews(ankiClient(ankiUrl), env.REVIEW_DECK) : null,
+  voice: env.VOICE_URL ? new Voice(env.VOICE_URL, join(dataDir, 'voice')) : null,
   publicUrl: env.PUBLIC_URL,
 }).listen(port, host, () =>
-  console.log(`Japanese trainer on http://${host}:${port} (AI: ${ai?.model ?? 'off'}, login: ${oidc ? 'on' : 'off'}, reviews: ${env.REVIEW_DECK || 'off'})`),
+  console.log(`Japanese trainer on http://${host}:${port} (AI: ${ai?.model ?? 'off'}, login: ${oidc ? 'on' : 'off'}, reviews: ${env.REVIEW_DECK || 'off'}, voice: ${env.VOICE_URL ? 'VOICEVOX' : 'browser'})`),
 )

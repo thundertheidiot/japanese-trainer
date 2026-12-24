@@ -13,7 +13,9 @@ import { mixupAnswers } from './mixups.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import { Stories } from './story.ts'
-import type { CheckRequest, GenerateRequest, ServerConfig, StoryRequest, SyncRequest } from './types.ts'
+import type { CheckRequest, GenerateRequest, ServerConfig, StoryRequest, SyncRequest, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import { cleanVoices } from './voice-cast.ts'
+import { VoiceError, type Voice } from './voice.ts'
 
 export interface AppOptions {
   store: Store
@@ -27,6 +29,8 @@ export interface AppOptions {
   /** Lets AI agents and other programs read the learner's data (/mcp, /api/profile) and leave notes. */
   apiToken?: string
   reviews?: Reviews | null
+  /** Speaks with VOICEVOX; without it browsers use their own voices. */
+  voice?: Voice | null
   /** Address people open the trainer at, when it's behind a proxy. */
   publicUrl?: string
 }
@@ -104,7 +108,7 @@ function pagePolicy(html: string): string {
 }
 
 export function createApp(opts: AppOptions): Server {
-  const { store, ai, auth = null, reviews = null } = opts
+  const { store, ai, auth = null, reviews = null, voice = null } = opts
   const callAnki = ankiClient(opts.ankiUrl)
   const mcp = createMcp(store, callAnki, reviews?.deck ?? null)
   const stories = new Stories(store)
@@ -124,6 +128,19 @@ export function createApp(opts: AppOptions): Server {
   function requireReviews(): Reviews {
     if (!reviews) throw new HttpError(404, 'Reviews are not turned on')
     return reviews
+  }
+
+  function requireVoice(): Voice {
+    if (!voice) throw new HttpError(404, 'No voice is set up on the server')
+    return voice
+  }
+
+  async function voiceState(change?: Partial<VoiceSettings>): Promise<VoiceState> {
+    const voices = await requireVoice().voices()
+    const styles = new Set(voices.flatMap((v) => v.styles.map((s) => s.id)))
+    const settings = cleanVoices(change ?? store.setting<VoiceSettings>('voices'), (id) => styles.has(id))
+    if (change) store.setSetting('voices', settings)
+    return { voices, settings, cast: stories.cast() }
   }
 
   /** Who is asking, or an error. */
@@ -164,7 +181,7 @@ export function createApp(opts: AppOptions): Server {
     const route = `${req.method} ${url.pathname}`
     if (route === 'GET /api/config')
       return {
-        app: 'japanese-trainer', ai: ai?.model ?? null, reviewDeck: reviews?.deck ?? null, login: auth && { user: auth.user(req) },
+        app: 'japanese-trainer', ai: ai?.model ?? null, voice: !!voice, reviewDeck: reviews?.deck ?? null, login: auth && { user: auth.user(req) },
       } satisfies ServerConfig
     requireLogin(req, route)
     switch (route) {
@@ -218,6 +235,10 @@ export function createApp(opts: AppOptions): Server {
         if (!body.heard) store.addPractice(body, result)
         return result
       }
+      case 'GET /api/voice':
+        return voiceState()
+      case 'POST /api/voice/settings':
+        return voiceState(await readJson<Partial<VoiceSettings>>(req))
       case 'GET /api/story':
         return stories.state()
       case 'POST /api/story': {
@@ -255,6 +276,13 @@ export function createApp(opts: AppOptions): Server {
     }
     if (!data) throw new HttpError(404, 'Not found')
     sendMedia(res, type, data)
+  }
+
+  async function serveVoice(req: IncomingMessage, res: ServerResponse) {
+    requireLogin(req, 'POST /api/voice/speak')
+    const data = await requireVoice().speak(await readJson<Partial<VoiceRequest>>(req))
+    if (!data) throw new HttpError(400, 'Expected parts and a style that exists')
+    sendMedia(res, 'audio/wav', data)
   }
 
   function sendMedia(res: ServerResponse, type: string, data: Buffer) {
@@ -327,10 +355,11 @@ export function createApp(opts: AppOptions): Server {
       if (req.method === 'GET' && url.pathname === '/api/review/media') return await serveMedia(req, res, url.searchParams.get('name') ?? '')
       if (req.method === 'GET' && url.pathname === '/api/anki/audio')
         return await serveAudio(req, res, url.searchParams.get('note') ?? '', url.searchParams.get('name') ?? '')
+      if (req.method === 'POST' && url.pathname === '/api/voice/speak') return await serveVoice(req, res)
       const body = JSON.stringify(await api(req, url))
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(body)
     } catch (e) {
-      const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof AiError || e instanceof AnkiCallError ? 502 : 500
+      const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof AiError || e instanceof AnkiCallError || e instanceof VoiceError ? 502 : 500
       if (status === 500) console.error(e)
       const message = status === 500 ? 'Something went wrong on the server' : (e as Error).message
       if (res.headersSent) res.destroy()

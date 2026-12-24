@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { server } from '../lib/server.svelte'
   import { currentModeId, settings } from '../lib/settings.svelte'
-  import { speech, speechSupported } from '../lib/speech.svelte'
+  import { canSpeak, speech } from '../lib/speech.svelte'
   import { getMode, resolveOptions } from '../modes/registry'
 
   /** Sticky footer with shared + mode options and the Start button. `children` adds source options. */
@@ -27,9 +28,9 @@
     <label title="Save results to your word history, which schedules reviews. Off: rounds don't change anything.">
       <input type="checkbox" bind:checked={settings.trackProgress} /> Track progress
     </label>
-    {#if speechSupported}
-      <label title={speech.hasJapaneseVoice ? 'Read words aloud after answering' : 'No Japanese voice found; install one in your OS/browser'}>
-        <input type="checkbox" bind:checked={settings.speak} /> Speak words{#if !speech.hasJapaneseVoice}<span class="warn">(no Japanese voice)</span>{/if}
+    {#if canSpeak()}
+      <label title={server.voice || speech.hasJapaneseVoice ? 'Read words aloud after answering' : 'No Japanese voice found; install one in your OS/browser'}>
+        <input type="checkbox" bind:checked={settings.speak} /> Speak words{#if !server.voice && !speech.hasJapaneseVoice}<span class="warn">(no Japanese voice)</span>{/if}
       </label>
     {/if}
     {#each mode.options as opt (opt.key)}

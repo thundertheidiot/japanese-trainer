@@ -5,6 +5,8 @@
   import Login from './components/Login.svelte'
   import Results from './components/Results.svelte'
   import ThemeToggle from './components/ThemeToggle.svelte'
+  import { credits, loadVoice } from './voice/voice.svelte'
+  import VoicePicker from './voice/VoicePicker.svelte'
   import { recordRun } from './lib/history.svelte'
   import { queueRound } from './lib/outbox.svelte'
   import type { QuizItem, QuizResult } from './lib/quiz/types'
@@ -100,8 +102,13 @@
     phase = 'setup'
   }
 
+  let pickingVoice = $state(false)
+
   let ready = $state(false)
-  void serverReady.then(() => (ready = true))
+  void serverReady.then(() => {
+    ready = true
+    void loadVoice()
+  })
   void syncHistory()
 </script>
 
@@ -123,6 +130,7 @@
             </button>
           {/each}
         </nav>
+        {#if server.voice}<button class="voices" onclick={() => (pickingVoice = true)}>Voices</button>{/if}
         <ThemeToggle />
       </div>
     </header>
@@ -141,6 +149,7 @@
     {:else}
       <Setup onstart={(items) => start(items)} />
     {/if}
+    {#if credits().length}<footer>{credits().join(', ')}</footer>{/if}
   {:else}
     {#if phase === 'results' && result}
       <Results
@@ -159,21 +168,26 @@
     {/if}
   {/if}
 </main>
+{#if pickingVoice}<VoicePicker onclose={() => (pickingVoice = false)} />{/if}
 
 <style>
   main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 64px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
   h1 { font-size: 1.6rem; margin: 0; }
-  .right { display: flex; gap: 8px; align-items: center; }
-  .tabs { display: flex; min-width: 0; overflow-x: auto; background: var(--chip); border-radius: 10px; padding: 3px; }
+  .right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; max-width: 100%; }
+  .tabs { display: flex; min-width: 0; max-width: 100%; overflow-x: auto; background: var(--chip); border-radius: 10px; padding: 3px; }
   .tabs button {
     font: inherit; font-weight: 600; border: 0; background: none; color: var(--muted); white-space: nowrap;
     padding: 7px 14px; border-radius: 8px; cursor: pointer;
   }
   .tabs button.on { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+  .voices { font: inherit; font-size: 0.9rem; font-weight: 600; color: var(--muted); background: var(--chip); border: 0; border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .voices:hover { color: var(--fg); }
+  footer { margin-top: 32px; text-align: center; font-size: 0.8rem; color: var(--muted); font-family: var(--font-ui), var(--font-jp); }
   @media (max-width: 560px) {
     main { padding: 14px 12px 48px; }
-    h1 { font-size: 1.3rem; }
+    header { gap: 8px; }
+    h1 { flex: 1; font-size: 1.15rem; }
     .right { display: contents; }
     .tabs { order: 1; width: 100%; }
     .tabs button { flex: 1 0 auto; padding: 9px 10px; font-size: 0.9rem; }

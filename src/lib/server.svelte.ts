@@ -1,6 +1,6 @@
 import type {
   CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState,
-  StudyEvent, SyncRequest, SyncResponse,
+  StudyEvent, SyncRequest, SyncResponse, VoiceRequest, VoiceSettings, VoiceState,
 } from '../../server/types'
 import { history, updateHistory } from './history.svelte'
 import { outbox, updateOutbox } from './outbox.svelte'
@@ -10,6 +10,8 @@ import { settings } from './settings.svelte'
 export const server = $state({
   online: false,
   ai: null as string | null,
+  /** Whether it can speak with VOICEVOX. */
+  voice: false,
   reviewDeck: null as string | null,
   syncError: '',
   /** Whether the server has a login, who is logged in, and whether it's waiting for you to. */
@@ -46,6 +48,7 @@ export const serverReady: Promise<void> = call<ServerConfig>('/api/config').then
     if (c.app !== 'japanese-trainer') return
     server.online = true
     server.ai = c.ai
+    server.voice = !!c.voice
     server.reviewDeck = c.reviewDeck
     server.hasLogin = !!c.login
     server.user = c.login?.user ?? null
@@ -146,6 +149,17 @@ export const story = {
   /** Starts writing; `state` tells when it's done. */
   write: (req: StoryRequest) => call<StoryState>('/api/story', req),
   episode: (day: string) => call<StoryEpisode>(`/api/story/episode?day=${day}`),
+}
+
+export const voiceApi = {
+  state: () => call<VoiceState>('/api/voice'),
+  save: (s: VoiceSettings) => call<VoiceState>('/api/voice/settings', s),
+  async speak(req: VoiceRequest): Promise<Blob> {
+    const res = await fetch('/api/voice/speak', { method: 'POST', body: JSON.stringify(req) })
+    if (res.status === 401) server.loginNeeded = true
+    if (!res.ok) throw new ServerError(res.status, (await res.json().catch(() => null))?.error ?? `The trainer's server answered ${res.status}.`)
+    return res.blob()
+  },
 }
 
 export async function logout(): Promise<void> {

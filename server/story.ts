@@ -46,6 +46,12 @@ export class Stories {
     }
   }
 
+  /** Names of everybody in the story so far. */
+  cast(): string[] {
+    const last = this.#store.episodeList().at(0)
+    return ((last && this.#store.episode(last.day)?.cast) || FIRST_CAST).map((p) => p.name)
+  }
+
   /**
    * Starts on today's episode, unless it's there or being written. Doesn't wait for it: that can take
    * minutes, longer than proxies and phones keep a request open. False when there are no words to use.
