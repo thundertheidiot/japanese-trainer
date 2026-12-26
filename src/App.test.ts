@@ -312,6 +312,30 @@ describe('reviews', () => {
     expect(asked).not.toContain('花')
   })
 
+  it('have the settings, whose keys leave the card alone', async () => {
+    // Without one there are no models to pick from in the menu.
+    fake.ai = null
+    await openApp(fake)
+    await press('Start today')
+    await press('Show answer')
+    const menu = document.querySelector('#settings-menu')!
+    // happy-dom has no popovers.
+    const toggled = async (newState: string) => {
+      menu.dispatchEvent(Object.assign(new Event('toggle'), { newState }))
+      await quiet()
+    }
+    expect(button('Settings')).toBeDefined()
+    expect(document.querySelector('.text.vertical')).toBeNull()
+    await toggled('open')
+    menu.querySelector<HTMLInputElement>('input[type=checkbox]')!.click()
+    await key('3')
+    expect(document.querySelector('.text.vertical')).not.toBeNull()
+    expect(fake.count('/api/review/answer')).toBe(0)
+    await toggled('closed')
+    await key('3')
+    expect(fake.count('/api/review/answer')).toBe(1)
+  })
+
   it("can't be undone with the u key once there were enough", async () => {
     await openApp(fake)
     await press('Start today')

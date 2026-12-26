@@ -261,7 +261,7 @@
   {:else if server.loginNeeded && phase === 'setup'}
     <Login />
   {:else if phase === 'review'}
-    <ReviewPage onclose={session ? nextStep : toSetup} limit={session?.plan[session.at].count} onfinish={session ? finishStep : undefined} onsettling={(yes) => (settling = yes)} />
+    <ReviewPage onclose={session ? nextStep : toSetup} limit={session?.plan[session.at].count} onfinish={session ? finishStep : undefined} onsettling={(yes) => (settling = yes)} onvoices={() => (pickingVoice = true)} />
   {:else if phase === 'duel' && session?.pair}
     <div class="narrow"><Duel a={session.pair.a} b={session.pair.b} onclose={endSession} onfinish={finishStep} /></div>
   {:else if phase === 'wait'}
