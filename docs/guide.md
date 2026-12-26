@@ -111,8 +111,10 @@ In both reader views, tapping a word asks you to guess its meaning from context 
 help when you're stuck.
 
 After reading come questions, on the episode's own lines where possible. Reading alone isn't progress; answers
-are, under ids like `grammar:te-iru`. "I know this already" gives a point the schedule of one right answer
-without recording an answer, so it counts as met and comes back for a check.
+are, under ids like `grammar:te-iru`. **Grammar**, below the episode, lists everything the story teaches (`server/grammar-points.ts`). Tick what
+you know already, one by one or a whole section, and save: the next episode brings in the first point that is left. A ticked point gets the
+schedule of a known one without an answer being recorded, so it doesn't hold up new grammar, and it's checked 8 to 35 days later.
+Taking a tick away starts the point over. "I know this already" on an episode's new point does the same as a tick.
 
 Writing takes up to three AI calls of at most two minutes each, so `POST /api/story` only starts it and
 `GET /api/story` says when it's done. The tokenizer needs about 400 MB for a second. It runs in a process of

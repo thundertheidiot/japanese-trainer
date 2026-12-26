@@ -22,6 +22,15 @@ const point = (id: string, name: string, short: string, explain: string, ja: str
   ...(needs && { needs }),
 })
 
+/** Headings for the list, each with the point it starts at. */
+export const GRAMMAR_SECTIONS: { title: string; from: string }[] = [
+  { title: 'Saying what something is', from: 'desu' },
+  { title: 'Being and doing', from: 'ga' },
+  { title: 'Plain forms', from: 'dict' },
+  { title: 'Asking, wanting, suggesting', from: 'tai' },
+  { title: 'Joining sentences', from: 'kara-because' },
+]
+
 /** Particles get one entry per job, since that's what has to be learned: に does four things here. */
 export const GRAMMAR: GrammarPoint[] = [
   // Saying what something is

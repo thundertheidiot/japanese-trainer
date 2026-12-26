@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
+import { afterMarkedKnown } from './grammar.ts'
 import { afterAnswer } from './schedule.ts'
 import type { CheckRequest, CheckResult, FailedSentence, HistoryRow, ItemStat, StoryEpisode, StoryState, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
 
@@ -118,10 +119,10 @@ export class Store {
         for (const e of eventsAfter.all(id, at)) stat = afterAnswer(stat, !!e.correct, e.at as number)
         save(id, stat, at)
       }
-      // Another device may have answered since: that says more than "I know this".
+      // Another device may have answered since: that says more than "I know this". Older answers don't.
       for (const [id, at] of Object.entries(req.known ?? {})) {
         const mine = load(id)
-        if (!mine?.stat && (mine?.resetAt ?? 0) < at) save(id, afterAnswer(null, true, at), mine?.resetAt ?? 0)
+        if (Math.max(mine?.stat?.last ?? 0, mine?.resetAt ?? 0) < at) save(id, afterMarkedKnown(mine?.stat, id, at), mine?.resetAt ?? 0)
       }
       const answered = new Set(req.events.map((e) => e.itemId))
       /** Items whose sent progress was taken over, which already includes the answers sent along. */
