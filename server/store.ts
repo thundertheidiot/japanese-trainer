@@ -4,7 +4,7 @@ import { dirname } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import { afterMarkedKnown } from './grammar.ts'
 import { afterAnswer } from './schedule.ts'
-import type { CheckRequest, CheckResult, FailedSentence, HistoryRow, ItemStat, StoryEpisode, StoryState, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
+import type { CheckRequest, CheckResult, FailedSentence, HistoryRow, ItemStat, StoryEpisode, StoryReply, StoryState, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -218,6 +218,15 @@ export class Store {
   episode(day: string): StoryEpisode | null {
     const row = this.#db.prepare('SELECT episode FROM episodes WHERE day = ?').get(day)
     return row ? JSON.parse(row.episode as string) : null
+  }
+
+  /** Adds what the learner wrote about an episode; the oldest go when there are very many. */
+  addReply(day: string, reply: StoryReply, max: number): StoryEpisode | null {
+    const e = this.episode(day)
+    if (!e) return null
+    e.replies = [...(e.replies ?? []), reply].slice(-max)
+    this.#db.prepare('UPDATE episodes SET episode = ? WHERE day = ?').run(JSON.stringify(e), day)
+    return e
   }
 
   /** Newest first. */

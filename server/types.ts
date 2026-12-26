@@ -255,6 +255,32 @@ export interface StoryEpisode {
   words: StudyWord[]
   /** Grammar point ids. `missing` was meant to be introduced, but the AI didn't use it. Of the `planned` reviews, `practised` are in the story. */
   grammar: { introduced: string | null; missing: string | null; practised: string[]; planned?: string[] }
+  /** About what happens. Older episodes have none. */
+  questions?: StoryQuestion[]
+  /** What someone in the story asks the reader at the end. */
+  ask?: StoryLine
+  /** What the learner wrote back, oldest first. */
+  replies?: StoryReply[]
+}
+
+export interface StoryQuestion {
+  /** In English, as are the options. */
+  question: string
+  options: string[]
+  answer: string
+  /** The line that says so, counting from 0. */
+  line: number
+}
+
+/** Something the learner wrote to a person in the story, with the correction and that person's answer. */
+export interface StoryReply {
+  at: number
+  text: string
+  verdict: CheckResult['verdict']
+  /** How it's said, with 漢字[かんじ] furigana markup; empty when there is nothing to correct. */
+  corrected: string
+  feedback: string
+  answer: { ja: string; en: string }
 }
 
 export interface StoryRequest {

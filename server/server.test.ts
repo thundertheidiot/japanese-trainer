@@ -272,6 +272,16 @@ describe('HTTP', () => {
     ])
   })
 
+  it('tells the AI which grammar it may use', async () => {
+    const words = [{ id: 'anki:1', text: '学校', reading: 'がっこう', meaning: 'school' }]
+    aiReply = '{"sentences": [{"ja": "学校です。", "en": "It is a school.", "words": [1]}]}'
+    await post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })
+    expect(aiPrompt).not.toContain('Grammar the learner knows')
+    await post('/api/sync', { resets: {}, rows: {}, events: [], known: { 'grammar:te-miru': Date.now(), 'grammar:o#production': Date.now() } })
+    await post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })
+    expect(aiPrompt).toContain('Grammar the learner knows: 〜てみる.')
+  })
+
   it('writes sentences for a duel', async () => {
     const words = [{ id: 'anki:1', text: 'あげる', reading: 'あげる', meaning: 'to give' }, { id: 'anki:2', text: 'もらう', reading: 'もらう', meaning: 'to receive' }]
     aiReply = JSON.stringify({ sentences: [

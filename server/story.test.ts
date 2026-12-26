@@ -279,3 +279,53 @@ it('uses the model picked for the story', async () => {
   expect(requests[0].model).toBe('big')
   expect(await (await pick({ story: null })).json()).toEqual({ chosen: {} })
 })
+
+const question = (line: unknown, more = {}) => ({ question: 'What is it?', options: ['A book', 'A dog', 'A school'], line, ...more })
+
+it('asks about the plot, but not about lines that were rewritten or are not there', async () => {
+  replies = [
+    story([OK, HARD, OK], { questions: [question(1), question(2, { question: 'Rewritten?' }), question(9), question(3, { options: ['A', 'A', 'B'] }), question('x'), 'x', question(3, { question: 'And then?' })] }),
+    { lines: [{ number: 2, ...OK }] },
+  ]
+  const { questions } = await write()
+  expect(questions!.map((q) => [q.question, q.line, q.answer])).toEqual([['What is it?', 0, 'A book'], ['And then?', 2, 'A book']])
+  for (const q of questions!) expect(q.options.toSorted()).toEqual(['A book', 'A dog', 'A school'])
+})
+
+it('drops the plot questions when a line was left out, as the numbers are off then', async () => {
+  replies = [story([{ ja: '' }, OK, OK], { questions: [question(2)] })]
+  expect((await write()).questions).toEqual([])
+})
+
+const reply = (body: object) => fetch(`${base}/api/story/reply`, { method: 'POST', body: JSON.stringify(body) })
+const ASK = { speaker: 'ケン', ja: 'これは本[ほん]ですか。', en: 'Is this a book?' }
+
+it('lets you write back to someone in the story', async () => {
+  replies = [story([OK], { ask: ASK })]
+  const { day, ask, lines } = await write()
+  expect(ask).toMatchObject({ ...ASK, newWords: 0 })
+  expect(lines).toHaveLength(1)
+
+  const answer = { ja: 'いいね。', en: 'Nice.' }
+  replies = [{ verdict: 'close', corrected: '本[ほん]です。', feedback: 'You need です.', answer }, { verdict: 'correct', corrected: 'the same', feedback: '', answer }]
+  expect(((await (await reply({ day, text: ' 本だす ' })).json()) as StoryEpisode).replies).toMatchObject([{ text: '本だす', verdict: 'close', corrected: '本[ほん]です。', feedback: 'You need です.', answer }])
+  expect(prompts.at(-1)).toContain('ケン (Ann\'s friend from school')
+  await reply({ day, text: 'はい' })
+  expect(prompts.at(-1)).toContain('The learner wrote: "本だす"')
+  // It's there on other devices too, and nothing is corrected that was right.
+  expect(store.episode(day)!.replies!.map((r) => r.corrected)).toEqual(['本[ほん]です。', ''])
+
+  expect((await reply({ day, text: ' ' })).status).toBe(400)
+  expect((await reply({ day, text: 'あ'.repeat(501) })).status).toBe(400)
+  expect((await reply({ day: '2000-01-01', text: 'はい' })).status).toBe(404)
+  replies = [{ verdict: 'fine' }]
+  expect((await reply({ day, text: 'はい' })).status).toBe(502)
+  expect(store.episode(day)!.replies).toHaveLength(2)
+})
+
+it('has nobody ask when it would be too hard, or is nobody from the story', async () => {
+  replies = [story([OK], { ask: { ...HARD, speaker: 'ケン' } })]
+  const { day, ask } = await write()
+  expect(ask).toBeUndefined()
+  expect((await reply({ day, text: 'はい' })).status).toBe(400)
+})

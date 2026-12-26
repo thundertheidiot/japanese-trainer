@@ -5,7 +5,7 @@
  * says. So where IPADIC can't tell two uses apart, the rules want a neighbour that settles it.
  */
 
-import { ALONG, BE_THERE, CLOCK, ERRAND, GO, LANGUAGE, LIKED, MEANS, NEEDED, NOT_CAN, NOT_DESCRIBED, PERSON, PLACE, PLACE_END, SKILL, SPOT, STAY, TIME, TOGETHER, TO_PERSON, TRAVEL, VEHICLE } from './grammar-words.ts'
+import { ALONG, BE_THERE, CAN, CAN_RARERU, CLOCK, ERRAND, GO, LANGUAGE, LIKED, MEANS, NEEDED, NOT_CAN, NOT_DESCRIBED, PERSON, PLACE, PLACE_END, SKILL, SPOT, STAY, TIME, TOGETHER, TO_PERSON, TRAVEL, VEHICLE } from './grammar-words.ts'
 
 /** A kuromoji token: surface_form, basic_form, pos, pos_detail_1, reading. */
 export interface Token {
@@ -195,7 +195,7 @@ const RULES: Record<string, Rule> = {
   },
 
   ga: (t, i) => {
-    if (!isCase(at(t, i), 'が') || !isNoun(at(t, i - 1)) || /^(こと|はず|筈|わけ)$/.test(at(t, i - 1).text) || RULES['ga-suki'](t, i)) return null
+    if (!isCase(at(t, i), 'が') || !isNoun(at(t, i - 1)) || /^(こと|はず|筈|わけ|方|ほう)$/.test(at(t, i - 1).text) || RULES['ga-suki'](t, i)) return null
     // お茶が飲みたい and 日本語が話せる: が marks what you want or can do. 話せる looks like any
     // other verb in IPADIC, so verbs that end like it have to be ones known not to be "can".
     for (let j = i + 1; j < t.length && t[j].pos !== '記号'; j++) {
@@ -262,6 +262,8 @@ const RULES: Record<string, Rule> = {
     if (isPerson(prev) || prev.detail === '形容動詞語幹' || /^(それ|これ|あれ|何)$/.test(prev.text) || at(t, i + 1).text === '興味') return null
     // IPADIC doesn't say whether ジュネ is a town or a man, unless he'd have to live there.
     if (prev.detail === '固有名詞' && !isPlace(t, i - 1) && verb !== '住む') return null
+    // 安いのに and 行くために join sentences.
+    if (prev.detail === '非自立' && !isPlace(t, i - 1)) return null
     if (prev.detail === '副詞可能' && !isPlace(t, i - 1)) return null
     return one(!/^(一緒|別|他|ほか|頃|ため|為|次|最後|最初|本当|前|後|実際|確か)$/.test(prev.text) || isPlace(t, i - 1), i)
   },
@@ -504,6 +506,122 @@ const RULES: Record<string, Rule> = {
     // 行こうと思う is a plan, and 行こうとする an attempt.
     return one(k.pos === '助動詞' && /^(う|よう)$/.test(k.text) && isVerb(at(t, i - 1)) && !/^(と|が)$/.test(at(t, i + 1).text), i - 1, 2)
   },
+
+  'koto-no': (t, i) => {
+    const next = at(t, i + 1)
+    if (!/^(の|こと)$/.test(at(t, i).text) || at(t, i).detail !== '非自立' || !isPlainVerb(t, i - 1) || !/^(が|は|を|も)$/.test(next.text) || next.pos !== '助詞') return null
+    // 〜ことができる and 〜ことがある are patterns of their own.
+    return one(!(at(t, i).text === 'こと' && /^(できる|出来る|ある)$/.test(at(t, i + 2).base)), i)
+  },
+  'koto-dekiru': (t, i) =>
+    one(at(t, i).text === 'こと' && isPlainVerb(t, i - 1) && /^(が|は|も)$/.test(at(t, i + 1).text) && /^(できる|出来る)$/.test(at(t, i + 2).base), i, 3),
+  can: (t, i) => {
+    const k = at(t, i)
+    // 行っては行けない is "must not".
+    if (isVerb(k) && CAN.has(k.base)) return one(!(/^(は|ば|と)$/.test(at(t, i - 1).text) && at(t, i - 1).detail !== '係助詞') && !(at(t, i - 1).text === 'は' && isTe(at(t, i - 2))), i)
+    return one(isCanRareru(t, i), i, 2)
+  },
+  'ta-koto': (t, i) => one(isTa(t, i) && isVerb(at(t, i - 1)) && at(t, i + 1).text === 'こと' && /^(が|は|も)$/.test(at(t, i + 2).text) && isVerb(at(t, i + 3)) && at(t, i + 3).base === 'ある', i, 4),
+  tsumori: (t, i) => one(at(t, i).text === 'つもり' && isPlainVerb(t, i - 1), i),
+  'you-to-omou': (t, i) =>
+    one(at(t, i).pos === '助動詞' && /^(う|よう)$/.test(at(t, i).text) && isVerb(at(t, i - 1)) && at(t, i + 1).text === 'と' && /^(思う|おもう)$/.test(at(t, i + 2).base), i - 1, 4),
+  'hou-ga-ii': (t, i) =>
+    one(isVerb(at(t, i)) && (isTa(t, i + 1) || (isNai(at(t, i + 1)) && at(t, i + 1).text === 'ない')) && /^(方|ほう)$/.test(at(t, i + 2).text) && at(t, i + 3).text === 'が' && /^(いい|良い|よい)$/.test(at(t, i + 4).base), i, 5),
+  'nakute-mo-ii': (t, i) =>
+    one(isNai(at(t, i)) && at(t, i).text === 'なく' && isVerb(at(t, i - 1)) && at(t, i + 1).text === 'て' && at(t, i + 2).text === 'も' && /^(いい|良い|よい|かまう|構う|大丈夫)$/.test(at(t, i + 3).base === '*' ? at(t, i + 3).text : at(t, i + 3).base), i, 4),
+
+  'te-ageru': (t, i) => one(isHelper(t, i, /^(あげる|上げる)$/), i, 2),
+  // 〜てください asks, and has a point of its own.
+  'te-kureru': (t, i) => one(isHelper(t, i, /^(くれる|くださる|下さる)$/) && !/^(ください|下さい)$/.test(at(t, i + 1).text), i, 2),
+  'te-morau': (t, i) => one(isHelper(t, i, /^(もらう|貰う|いただく|頂く)$/), i, 2),
+  'te-miru': (t, i) => one(isHelper(t, i, /^(みる|見る)$/), i, 2),
+  'te-shimau': (t, i) => {
+    const k = at(t, i)
+    if (isVerb(k) && k.detail === '非自立' && /^(ちゃう|じゃう)$/.test(k.base) && isVerb(at(t, i - 1))) return [i, i + 1]
+    return one(isHelper(t, i, /^(しまう|仕舞う)$/), i, 2)
+  },
+  'te-oku': (t, i) => one(isHelper(t, i, /^(おく|置く)$/), i, 2),
+  nagara: (t, i) => one(isJoin(at(t, i), 'ながら') && isVerb(at(t, i - 1)), i),
+  naide: (t, i) => one(isNai(at(t, i)) && at(t, i).text === 'ない' && isVerb(at(t, i - 1)) && at(t, i + 1).text === 'で' && !isEnd(at(t, i + 2)) && !/^(ください|下さい|ほしい|欲しい|くれ|ね|よ)$/.test(at(t, i + 2).text), i, 2),
+  tari: (t, i) => one(/^(たり|だり)$/.test(at(t, i).text) && at(t, i).pos === '助詞' && isVerb(at(t, i - 1)), i),
+  sugiru: (t, i) => {
+    const prev = at(t, i - 1)
+    // 時が過ぎる and 八時過ぎ: time goes by.
+    return one(isVerb(at(t, i)) && /^(すぎる|過ぎる)$/.test(at(t, i).base) && (isVerb(prev) || isAdj(prev) || prev.detail === '形容動詞語幹'), i)
+  },
+  'yasui-nikui': (t, i) => one(isAdj(at(t, i)) && /^(やすい|にくい|易い|難い)$/.test(at(t, i).base) && isVerb(at(t, i - 1)), i),
+  'you-ni-naru': (t, i) => one(at(t, i).text === 'よう' && isPlainVerb(t, i - 1) && at(t, i + 1).text === 'に' && at(t, i + 2).base === 'なる', i, 3),
+
+  ba: (t, i) => {
+    const prev = at(t, i - 1)
+    // 〜なければ is mostly "must", 〜ばいい advice, and 例えば a word.
+    if (!isJoin(at(t, i), 'ば') || !(isVerb(prev) || (isAdj(prev) && !/^(ない|無い)$/.test(prev.base)))) return null
+    return one(!/^(いい|よい|良い|いける|なる|よかっ)$/.test(at(t, i + 1).base === '*' ? at(t, i + 1).text : at(t, i + 1).base) && !isEnd(at(t, i + 1)), i - 1, 2)
+  },
+  'to-when': (t, i) => {
+    const prev = at(t, i - 1)
+    if (!isJoin(at(t, i), 'と') || !(isVerb(prev) || isAdj(prev)) || prev.text !== prev.base) return null
+    // といい hopes, and という names.
+    return one(!/^(いい|よい|良い|思う|言う|いう|する)$/.test(at(t, i + 1).base) && !isEnd(at(t, i + 1)), i)
+  },
+  noni: (t, i) => {
+    const one_ = isJoin(at(t, i), 'のに')
+    const two = at(t, i).text === 'の' && at(t, i).detail === '非自立' && at(t, i + 1).text === 'に'
+    if (!one_ && !two) return null
+    const to = one_ ? i + 1 : i + 2
+    const prev = at(t, i - 1)
+    // 切るのに使う is "for cutting". A comma, or a word that can't have a purpose, settles it.
+    const settled = isAdj(prev) || (prev.text === 'な' && prev.base === 'だ') || isTa(t, i - 1) || isNai(prev) || at(t, to).text === '、'
+    return settled && !isEnd(at(t, to)) ? [i, to] : null
+  },
+  shi: (t, i) => one(isJoin(at(t, i), 'し') && i > 0 && !isEnd(at(t, i + 1)), i),
+  tame: (t, i) => one(/^(ため|為)$/.test(at(t, i).text) && isVerb(at(t, i - 1)) && at(t, i - 1).text === at(t, i - 1).base && at(t, i + 1).text === 'に', i, 2),
+  'ni-iku': (t, i) => {
+    const prev = at(t, i - 1)
+    if (!isCase(at(t, i), 'に') || !/^(行く|いく|来る|くる|帰る|戻る)$/.test(at(t, i + 1).base) || !isVerb(at(t, i + 1))) return null
+    return one((isVerb(prev) && prev.text !== prev.base) || /^(買い物|散歩|食事|旅行|見学|勉強|留学|遊び|釣り)$/.test(prev.text), i, 2)
+  },
+  kamoshirenai: (t, i) => {
+    if (at(t, i).text !== 'かも' || !/^(しれる|知れる)$/.test(at(t, i + 1).base)) return null
+    if (isNai(at(t, i + 2)) && at(t, i + 2).text === 'ない') return [i, i + 3]
+    return one(isMasu(at(t, i + 2)) && at(t, i + 3).text === 'ん' && at(t, i + 4).text !== 'でし', i, 4)
+  },
+  deshou: (t, i) => one(/^(でしょ|だろ)$/.test(at(t, i).text) && at(t, i).pos === '助動詞' && at(t, i + 1).text === 'う' && i > 0, i, 2),
+  'sou-looks': (t, i) => one(at(t, i).text === 'そう' && at(t, i).detail === '接尾' && !isToldSou(t, i) && (isVerb(at(t, i - 1)) || isAdj(at(t, i - 1)) || at(t, i - 1).detail === '形容動詞語幹' || at(t, i - 1).text === 'さ'), i),
+  'sou-hear': (t, i) => one(isToldSou(t, i) && isDesu(at(t, i + 1)), i),
+  hazu: (t, i) => {
+    const prev = at(t, i - 1)
+    // 〜はずがない is "can't be".
+    return one(/^(はず|筈)$/.test(at(t, i).text) && at(t, i + 1).text !== 'が' && at(t, i + 1).text !== 'は' && (isVerb(prev) || isAdj(prev) || prev.pos === '助動詞' || prev.text === 'の'), i)
+  },
+
+  passive: (t, i) => {
+    const k = at(t, i)
+    if (!isVerb(k) || k.detail !== '接尾' || !/^(れる|られる)$/.test(k.base) || !isVerb(at(t, i - 1)) || at(t, i - 1).detail === '接尾') return null
+    return isCanRareru(t, i - 1) ? null : [i - 1, i + 1]
+  },
+  causative: (t, i) => one(isVerb(at(t, i)) && at(t, i).detail === '接尾' && /^(せる|させる)$/.test(at(t, i).base) && isVerb(at(t, i - 1)), i - 1, 2),
+}
+
+/** The そう of 安いそう, "I hear it's cheap". IPADIC takes it for the one of 安そう, but there the い is gone. */
+function isToldSou(t: Token[], i: number): boolean {
+  const prev = at(t, i - 1)
+  return at(t, i).text === 'そう' && (at(t, i).detail === '特殊' || (at(t, i).detail === '接尾' && isAdj(prev) && prev.text === prev.base))
+}
+/** A plain verb about now, or its "not": 行く, 行かない. */
+function isPlainVerb(t: Token[], i: number): boolean {
+  const k = at(t, i)
+  return (isVerb(k) && k.text === k.base) || (isNai(k) && k.text === 'ない' && isVerb(at(t, i - 1)))
+}
+/** 〜て at `i`, and after it a verb that helps the one before: 読んでみる. */
+function isHelper(t: Token[], i: number, base: RegExp): boolean {
+  return isTe(at(t, i)) && isVerb(at(t, i - 1)) && isVerb(at(t, i + 1)) && at(t, i + 1).detail === '非自立' && base.test(at(t, i + 1).base)
+}
+/** 食べ|られる as "can eat". With somebody in front who may have done it, 〜られる is the passive. */
+function isCanRareru(t: Token[], i: number): boolean {
+  if (!isVerb(at(t, i)) || !CAN_RARERU.has(at(t, i).base) || at(t, i + 1).base !== 'られる') return false
+  for (let j = i - 1; j > 0 && !isBreak(at(t, j)); j--) if (/^(に|から)$/.test(at(t, j).text) && (isPerson(at(t, j - 1)) || at(t, j - 1).detail === '固有名詞')) return false
+  return true
 }
 
 function isNi(t: Token[], i: number): boolean {

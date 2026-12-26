@@ -1,4 +1,5 @@
 import { AnkiCallError, type AnkiCall } from './anki.ts'
+import { GRAMMAR } from './grammar.ts'
 import { items } from './learner.ts'
 import { afterAnswer, growth, KNOWN_BOX, stageOf, studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
@@ -16,7 +17,7 @@ const DAY = 24 * 60 * 60 * 1000
 /** No study day begins in the middle of one, not even where clocks are half or three quarters of an hour off. */
 const SLOT = 15 * 60 * 1000
 /** For the day's first right answer on an item, by how much it takes to give one. */
-const RIGHT: Record<string, number> = { type: 1, sentences: 1, grid: 2, single: 2, match: 2, duel: 2, meaning: 3, listen: 4, dictation: 4, produce: 4, story: 4, build: 4 }
+const RIGHT: Record<string, number> = { type: 1, sentences: 1, grid: 2, single: 2, match: 2, duel: 2, meaning: 3, listen: 4, dictation: 4, produce: 4, story: 4, build: 4, conjugate: 3 }
 /** For the day's first wrong one: trying counts. */
 const TRIED = 1
 /** Times the new box, for each step up the schedule, and once more on reaching "known". */
@@ -273,7 +274,8 @@ const BADGES: { id: string; name: string; about: string; goal: number; count: (x
   { id: 'stories-10', name: 'Page turner', about: '10 stories read', goal: 10, count: (x) => x.totals.stories },
   { id: 'stories-100', name: 'Bookworm', about: '100 stories read', goal: 100, count: (x) => x.totals.stories },
   { id: 'grammar-10', name: 'Builder', about: '10 grammar points known', goal: 10, count: (x) => x.totals.grammar },
-  { id: 'grammar-61', name: 'Architect', about: 'All 61 grammar points known', goal: 61, count: (x) => x.totals.grammar },
+  { id: 'grammar-61', name: 'Architect', about: '61 grammar points known', goal: 61, count: (x) => x.totals.grammar },
+  { id: 'grammar-all', name: 'Master builder', about: `All ${GRAMMAR.length} grammar points known`, goal: GRAMMAR.length, count: (x) => x.totals.grammar },
   { id: 'listen-200', name: 'Good ears', about: '200 recordings understood', goal: 200, count: (x) => x.totals.listened },
   { id: 'duels-25', name: 'Duellist', about: '25 duels fought', goal: 25, count: (x) => x.totals.duels },
   { id: 'quests-50', name: 'Adventurer', about: '50 quests done', goal: 50, count: (x) => x.quests },

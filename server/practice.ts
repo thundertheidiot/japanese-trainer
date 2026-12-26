@@ -1,5 +1,6 @@
 import { AiError, AiForgotten, ask, type AiOptions } from './ai.ts'
 import { customInstructions, withCustom } from './custom.ts'
+import { chooseGrammar, metGrammar } from './grammar.ts'
 import { studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
 import type { CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, GenerateRequest, PracticeConversation, PracticeSentence, StudyWord } from './types.ts'
@@ -9,7 +10,7 @@ const INSTRUCTIONS = `You are a patient Japanese tutor for a beginner (around JL
 
 Asked to write sentences, write short, natural Japanese ones:
 - Every sentence uses at least one listed word; combine two or three when that sounds natural.
-- Keep all other vocabulary and grammar very basic.
+- Keep all other vocabulary very basic. As for grammar, keep to what the request says the learner knows, or to the very basics when it doesn't say.
 - Vary the topics and sentence patterns, and don't repeat sentences from earlier in the conversation.
 - Come back to what the learner got wrong where it fits.
 - Mark the reading of every kanji run in square brackets right after it: 学校[がっこう]へ行[い]きます。
@@ -103,11 +104,20 @@ async function say(ai: AiOptions, store: Store, input: string, now = Date.now())
   return reply.json
 }
 
+/** Which grammar sentences may use. In every request, as it changes in the course of a day. */
+function grammarFor(store: Store, now = Date.now()): string {
+  const stats = store.grammarStats()
+  const met = metGrammar(stats)
+  if (!met.length) return ''
+  const { practise } = chooseGrammar(stats, now)
+  return `\n\nGrammar the learner knows: ${met.map((g) => g.name).join('、')}. Use all of it, not just the easiest, where it sounds natural.${practise.length ? ` These they are still practicing, so use some of them: ${practise.map((g) => `${g.name} (${g.short})`).join('; ')}.` : ''}`
+}
+
 export async function generate(ai: AiOptions, store: Store, req: GenerateRequest): Promise<PracticeSentence[]> {
   const reply = await say(
     ai,
     store,
-    `Write ${req.count} practice sentences.${req.grammar ? ` Every one practises this grammar point: ${req.grammar}` : ''}
+    `Write ${req.count} practice sentences.${req.grammar ? ` Every one practises this grammar point: ${req.grammar}` : ''}${grammarFor(store)}
 
 Words the learner is studying:
 ${listWords(req.words)}`,
@@ -128,7 +138,7 @@ export async function duelSentences(ai: AiOptions, store: Store, { words, count 
     store,
     `Write sentences for a quiz on two words the learner keeps mixing up. They see one sentence with one of the words marked, and pick which of the two meanings it has.
 
-For each word, write ${count} sentence${count > 1 ? 's' : ''} using it and not the other one. Wrap the word, in the form it has there, in <b></b>: <b>行[い]きました</b>. Where it stays natural, choose a situation that would fit either word, so that only reading the marked word tells which it is.
+For each word, write ${count} sentence${count > 1 ? 's' : ''} using it and not the other one. Wrap the word, in the form it has there, in <b></b>: <b>行[い]きました</b>. Where it stays natural, choose a situation that would fit either word, so that only reading the marked word tells which it is.${grammarFor(store)}
 Reply as {"sentences": [{"word": number of the word, "ja": "...", "en": "..."}]}
 
 The words:

@@ -18,7 +18,7 @@ import { check, conversation, duelSentences, forget, generate } from './practice
 import { AnkiLog, GOALS, progress } from './progress.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
-import { Stories } from './story.ts'
+import { MAX_REPLY, replyTo, Stories } from './story.ts'
 import { addDone } from './today.ts'
 import { cleanQuestion, type Tutor } from './tutor.ts'
 import type { AiModels, AiTask, CheckRequest, DuelSentencesRequest, GenerateRequest, ServerConfig, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
@@ -407,6 +407,14 @@ export function createApp(opts: AppOptions): Server {
       }
       case 'GET /api/story/episode':
         return requireEpisode(url.searchParams.get('day'))
+      case 'POST /api/story/reply': {
+        const { day, text } = await readJson<{ day?: unknown; text?: unknown }>(req)
+        const episode = requireEpisode(day)
+        if (typeof text !== 'string' || !text.trim() || text.length > MAX_REPLY) throw new HttpError(400, `Expected a text of at most ${MAX_REPLY} characters`)
+        const answered = await replyTo(requireAi('story'), store, episode, text.trim())
+        if (!answered) throw new HttpError(400, 'Nobody asked anything in this episode')
+        return answered
+      }
       case 'POST /api/story/chat': {
         const body = await readJson<{ day?: unknown; question?: unknown; about?: unknown }>(req)
         const episode = requireEpisode(body.day)

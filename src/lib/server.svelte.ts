@@ -239,6 +239,7 @@ export const story = {
   /** Starts writing; `state` tells when it's done. */
   write: (req: StoryRequest) => call<StoryState>('/api/story', req),
   steer: (steer: StorySteer) => call<StoryState>('/api/story/steer', steer),
+  reply: (day: string, text: string) => call<StoryEpisode>('/api/story/reply', { day, text }),
   episode: (day: string) => call<StoryEpisode>(`/api/story/episode?day=${day}`),
 }
 

@@ -1,11 +1,11 @@
 import { AiError, ask, type AiOptions, type AiReply } from './ai.ts'
 import { customInstructions, withCustom } from './custom.ts'
-import { chooseGrammar, findGrammar, GRAMMAR, grammarItemId, type GrammarPoint } from './grammar.ts'
+import { chooseGrammar, findGrammar, metGrammar, type GrammarPoint } from './grammar.ts'
 import { splitSkill, studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
 import { Lexicon, newWords, parseMarkup, splitLine } from './story-words.ts'
 import { tokenize, type RawToken } from './tokenizer.ts'
-import type { StoryEpisode, StoryLine, StoryPerson, StoryRequest, StoryState, StorySteer, StudyWord } from './types.ts'
+import type { StoryEpisode, StoryLine, StoryPerson, StoryQuestion, StoryReply, StoryRequest, StoryState, StorySteer, StudyWord } from './types.ts'
 
 const MAX_WORDS = 2000
 const MAX_UPCOMING = 10
@@ -20,6 +20,9 @@ const MAX_WEAK = 8
 const WEAK_DAYS = 14
 const MAX_NOTES = 5
 const MAX_STEER = 500
+const MAX_QUESTIONS = 4
+const MAX_REPLIES = 20
+export const MAX_REPLY = 500
 const STEER = 'story-steer'
 
 const INSTRUCTIONS = 'You are a patient Japanese tutor for a beginner (around JLPT N5/N4). Reply with a single JSON object and nothing else.'
@@ -150,7 +153,7 @@ async function writeEpisode(ai: AiOptions, store: Store, req: StoryRequest, wish
   const notes = store.profile().notes.slice(0, MAX_NOTES).map((n) => text((n as unknown as { text: string }).text, 500))
   const stats = store.grammarStats()
   const { introduce, practise } = chooseGrammar(stats, now)
-  const met = GRAMMAR.filter((g) => stats[grammarItemId(g.id)])
+  const met = metGrammar(stats)
   let cast = last?.cast ?? FIRST_CAST
   const rules = `Words the learner knows:
 ${req.words.map((w) => (w.text === w.reading ? w.text : `${w.text}(${w.reading})`)).join('、')}
@@ -173,7 +176,10 @@ ${rules}
 ${weak.length ? `\nWords the learner got wrong lately. Use ${weak.length > 3 ? 'at least three' : 'some'} of them where they fit the story, and leave out those that don't: ${weak.map((w) => `${w.text}(${w.reading}) ${w.meaning}`).join('; ')}\n` : ''}
 Write 16 to 22 lines. They are shown as one block of text, so they have to read as one: narration that carries the story, with dialogue in between. You may bring in one new person if the story needs one. Names are always in katakana.
 
-Reply as {"title": "short English title", "lines": [{"speaker": "name from the cast, or empty for the narrator", "ja": "...", "en": "literal English translation that keeps the tense and the grammar, as one sentence"}], "summary": "two or three English sentences on what happened and what is still open, for whoever writes the next episode", "soFar": "the whole story up to and including this episode in at most 150 English words: what matters later, and every thread still open", "cast": [{"name": "only someone new", "about": "a few English words"}]}`,
+Reply as {"title": "short English title", "lines": [{"speaker": "name from the cast, or empty for the narrator", "ja": "...", "en": "literal English translation that keeps the tense and the grammar, as one sentence"}], "summary": "two or three English sentences on what happened and what is still open, for whoever writes the next episode", "soFar": "the whole story up to and including this episode in at most 150 English words: what matters later, and every thread still open", "cast": [{"name": "only someone new", "about": "a few English words"}], "questions": [{"question": "...", "options": ["the right answer", "a wrong one", "another wrong one"], "line": number of the line that says so, counting from 1}], "ask": {"speaker": "...", "ja": "...", "en": "..."}}
+
+questions: ${MAX_QUESTIONS} short English ones about what happens in this episode and why, from different parts of it. Only someone who understood the line can tell: not from other questions, common sense or earlier episodes. The wrong answers fit the scene and are about as long as the right one.
+ask: at the very end, one person of the cast turns to the reader with one easy, open question about the reader's own life or opinion that this episode brings up. One sentence, by the same rules for the Japanese.`,
   )
   const reply = said.json
   const written = drafts(reply.lines).slice(0, MAX_LINES)
@@ -185,7 +191,12 @@ Reply as {"title": "short English title", "lines": [{"speaker": "name from the c
   cast = [...cast, ...joined.slice(0, 1)].slice(0, MAX_CAST)
 
   const check = checker(req, cast)
-  const lines = await check(written)
+  const [toReader] = drafts([reply.ask]).filter((d) => had.has(d.speaker) || cast.some((p) => p.name === d.speaker))
+  const lines = await check(toReader ? [...written, toReader] : written)
+  const asked = toReader && lines.pop()
+  /** With a line left out, the numbers no longer say which one a question is about. */
+  const questions = written.length === list(reply.lines).length ? plotQuestions(reply.questions, lines.length) : []
+  const changed = new Set<number>()
   const isMissing = () => !!introduce && !uses(lines, introduce.id)
 
   for (let round = 0; round < MAX_REWRITES; round++) {
@@ -223,7 +234,9 @@ Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en":
     fixes.forEach(({ i }, n) => {
       const line = checked[n]
       const helps = missing && uses([line], introduce!.id) && line.newWords <= Math.max(1, lines[i].newWords)
-      if (line.newWords < lines[i].newWords || helps) lines[i] = line
+      if (line.newWords >= lines[i].newWords && !helps) return
+      lines[i] = line
+      changed.add(i)
     })
   }
 
@@ -243,7 +256,58 @@ Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en":
       practised: practise.map((g) => g.id).filter((id) => uses(lines, id)),
       planned: practise.map((g) => g.id),
     },
+    // A line that was rewritten may say something else now.
+    questions: questions.filter((q) => !changed.has(q.line)),
+    ...(asked && asked.newWords <= 1 && { ask: asked }),
   }
+}
+
+/** The AI puts the right answer first. */
+function plotQuestions(v: unknown, lines: number): StoryQuestion[] {
+  return list(v).flatMap((q) => {
+    const question = text(q.question, 200)
+    const options = Array.isArray(q.options) ? [...new Set(q.options.map((o) => text(o, 120)).filter(Boolean))].slice(0, 4) : []
+    const line = Number(q.line) - 1
+    if (!question || options.length < 3 || !Number.isInteger(line) || line < 0 || line >= lines) return []
+    const [answer] = options
+    return [{ question, options: options.map((o) => ({ o, n: Math.random() })).sort((a, b) => a.n - b.n).map((x) => x.o), answer, line }]
+  }).slice(0, MAX_QUESTIONS)
+}
+
+const REPLY_INSTRUCTIONS = `You are a patient Japanese tutor for a learner around JLPT N5/N4. Someone in a story asked the learner a question, and the learner writes back in Japanese. You correct it, and then answer as that person. Reply with a single JSON object and nothing else:
+{"verdict": "...", "corrected": "...", "feedback": "...", "answer": {"ja": "...", "en": "..."}}
+
+verdict: "correct" when it is right and natural; "close" when it is easy to understand but has a real mistake; "wrong" when it can't be understood or isn't an answer in Japanese.
+corrected: the learner's text with as little changed as possible, keeping what they wanted to say and their level of politeness. Empty when nothing is wrong. Kana for kanji, missing punctuation and rōmaji are not mistakes; write rōmaji out in Japanese here.
+feedback: one to four short sentences in English: what was wrong and why, most important first. Mention a more natural way to say it if there is one. Empty when there is nothing to say.
+answer: one or two short, simple sentences in Japanese from the person in the story, reacting to what the learner said and in character, with the English.
+Mark the reading of every kanji run in square brackets right after it: 学校[がっこう]へ行[い]きます。`
+
+/** Has what the learner wrote to someone in the story corrected and answered. Null when nobody asked anything. */
+export async function replyTo(ai: AiOptions, store: Store, episode: StoryEpisode, said: string, now = Date.now()): Promise<StoryEpisode | null> {
+  const { ask: question, cast, lines, replies = [], day } = episode
+  if (!question) return null
+  const person = cast.find((p) => p.name === question.speaker)
+  const met = metGrammar(store.grammarStats())
+  const { json } = await ask(
+    ai,
+    withCustom(REPLY_INSTRUCTIONS, customInstructions(store).story),
+    `The story:
+${lines.map((l) => `${l.speaker || '(narrator)'}: ${l.ja}`).join('\n')}
+
+${question.speaker}${person?.about ? ` (${person.about})` : ''} asked the learner: ${question.ja} (${question.en})
+${replies.slice(-3).map((r) => `The learner wrote: ${JSON.stringify(r.text)}\n${question.speaker} answered: ${r.answer.ja}\n`).join('')}
+Grammar the learner knows: ${met.map((g) => g.name).join('、') || 'only the very basics'}
+
+The learner writes now: ${JSON.stringify(said)}`,
+  )
+  const { verdict } = json
+  const [answer] = drafts([json.answer])
+  if ((verdict !== 'correct' && verdict !== 'close' && verdict !== 'wrong') || !answer) throw new AiError("The AI's reply wasn't in the expected format. Try again.")
+  const reply: StoryReply = {
+    at: now, text: said, verdict, corrected: verdict === 'correct' ? '' : text(json.corrected, 2 * MAX_REPLY), feedback: text(json.feedback, 1000), answer: { ja: answer.ja, en: answer.en },
+  }
+  return store.addReply(day, reply, MAX_REPLIES)
 }
 
 const describe = (g: GrammarPoint) => `${g.name} (${g.short}): ${g.explain} Example: ${g.example.ja}`

@@ -8,7 +8,7 @@ text-to-speech. Svelte 5 + TypeScript + Vite.
 
 It has three pages. **Garden** is the day's work: your Anki reviews, which you can do right here, a drill of the meanings of words you failed,
 listening, the story, a few AI-written sentences using your recent words, and the story's grammar that is due. **Start today** goes through reviews, trouble words, a duel, recordings, sentences and more in one go. **Practice** has everything you choose
-yourself: kana, vocabulary, your Anki cards, sentences, building sentences, listening and mix-ups. **Read** is the daily story. Everything you answer goes into one learner profile on
+yourself: kana, vocabulary, your Anki cards, sentences, building sentences, verb forms, listening and mix-ups. **Read** is the daily story. Everything you answer goes into one learner profile on
 the server, shared by all your devices and readable by any AI you study with.
 
 ```sh
@@ -50,6 +50,9 @@ only what is new, and the provider has the rest cached. Writing sentences and ch
 (`server/practice.ts`), so the AI knows what it wrote and what you got wrong. It starts over after 40 turns, on a new day, with another
 model, or when the proxy no longer has it, and then gets your latest mistakes and notes again. An episode of the story is a
 conversation of its own, which the rewrites go on with. 
+
+Every request for sentences lists the grammar you've met or ticked (`metGrammar`), so they use that and not just the basics.
+
 The Sentences tab shows how big that conversation is, how much of the last request came from cache, and how long the cache
 lasts: an hour after each request with a `claude/` model, as albedo asks for; other providers don't promise a time.
 **Start fresh** drops the conversation, so an expired one isn't sent again in full.
@@ -110,7 +113,15 @@ In both reader views, tapping a word asks you to guess its meaning from context 
 **Show meaning** lets you check. A line's translation and breakdown work the same way, so you can still get
 help when you're stuck.
 
-After reading come questions, on the episode's own lines where possible. Reading alone isn't progress; answers
+**Listen first** plays an episode without its text, with buttons to repeat a line, go back one, or slow it down.
+
+After reading come up to four questions about what happened, which the AI writes along with the episode (`plotQuestions`). One whose line had to be
+rewritten is dropped, as it may no longer be true. They have no schedule. Episodes from before this have none.
+
+At the end, someone from the story asks you something. Write back in Japanese, and the AI corrects it and answers as that person
+(`replyTo`, `POST /api/story/reply`). It's kept with the episode. The question goes through the same check as the lines, and is left out when it's too hard.
+
+Then there are questions on grammar, on the episode's own lines where possible. Reading alone isn't progress; answers
 are, under ids like `grammar:te-iru`. **Grammar**, below the episode, lists everything the story teaches (`server/grammar-points.ts`). Tick what
 you know already, one by one or a whole section, and save: the next episode brings in the first point that is left. A ticked point gets the
 schedule of a known one without an answer being recorded, so it doesn't hold up new grammar, and it's checked 8 to 35 days later.
@@ -225,6 +236,18 @@ every right answer and the reason for it, and what you can learn from it is the 
 To add a verb, put it in `FRAMES` with its slots, and nouns for them in `words.ts`. Every wrong particle has to be wrong for the English shown, so leave out a slot that allows a second
 reading, or list what is possible under `maybe`. `builder.test.ts` compares the uses with what the story's grammar finder says about the same sentences.
 
+### Verb forms
+
+The **Verb forms** tab under Practice gives you a verb and a form to put it in: 〜て, 〜ない, 〜ば, the passive and so on. Like Build, it needs neither the AI nor a
+connection. The code is in `src/forms/`; `server/grammar-forms.ts` does the conjugating.
+
+- **Verbs** are picked from about 80 common ones, those on your cards first. Every kind (食べる, 飲む, 書く…) takes its turn, whatever is on the cards.
+- **Forms** come in two at a time, but the ones you know from the story's grammar list are there from the start.
+- **A mistake** is explained with the sounds of that verb, and brings the same change back with another verb of its kind.
+- Answers are kept under ids like `grammar:te#production`, apart from what the story asks.
+
+To add a verb, put it in `LIST` in `verbs.ts`. One that looks like 食べる but changes like 作る also has to be in `LIKE_TSUKURU`.
+
 ### On a NixOS server
 
 The flake's module runs the trainer. It reads your cards from an official Anki with AnkiConnect on the same
@@ -322,6 +345,7 @@ src/
   listen/               Listen tab: play a card's recording, type what it was
   builder/              Build tab: frames.ts (verbs and what they take), words.ts, jobs.ts (what particles do), make.ts (sentences),
                         check.ts (what is right), plan.ts (what comes next), Board.svelte (dragging)
+  forms/                Verb forms tab: verbs.ts (verbs and their readings), forms.ts (what is asked, and why it's so)
   mixups/               Mix-ups tab: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
                         duel.ts (questions with one right answer), layout.ts (where the map puts words),
                         own.svelte.ts (pairs you added), search.ts (looking up words for them)
@@ -374,7 +398,7 @@ with a suffix (`anki:1#meaning`, `anki:1#listening`, `anki:1#production`; `skill
 | reading | One at a time, All at once (kana), Speed typing |
 | meaning | Recall meanings, Match meanings, Sentences into English |
 | listening | Listening |
-| production | Recall the Japanese, Sentences into Japanese; for grammar, Build |
+| production | Recall the Japanese, Sentences into Japanese; for grammar, Build and Verb forms |
 
 - **Progress from before this split stays where it was**, on the plain id. So it now counts as reading, including
   what came from matching meanings and from sentences, and every word starts as new for its meaning.

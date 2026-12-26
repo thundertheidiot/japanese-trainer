@@ -13,7 +13,7 @@ const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const INSTRUCTIONS = `Study data of one person learning Japanese (beginner). Start with "overview".
 - Drills in the trainer (kana, vocabulary, sentences) are stored here answer by answer; "correct" means right on the first try, "wrong" lists what was typed.
 - Knowing how a word is read, what it means, recognising it by ear and producing it from the English are separate skills, each with its own schedule: "skill" says which one was tested. Until December 2026 every answer counted as reading, so older reading progress includes some meaning practice.
-- Modes: single and grid (type the reading), type (speed typing, reading only; a word broken off by accident isn't stored), meaning (type the English), match (pair words with meanings), listen (by ear, type the English), dictation (by ear, type what was said), produce (see the English, type the Japanese), duel (two easily confused items; "against" is the other one), sentences (translation; counts as meaning, or as production when translating into Japanese), story (grammar questions about a story).
+- Modes: single and grid (type the reading), type (speed typing, reading only; a word broken off by accident isn't stored), meaning (type the English), match (pair words with meanings), listen (by ear, type the English), dictation (by ear, type what was said), produce (see the English, type the Japanese), duel (two easily confused items; "against" is the other one), sentences (translation; counts as meaning, or as production when translating into Japanese), story (grammar questions about a story), build (particles in a sentence), conjugate (turn a verb into a given form; counts for production of that grammar point).
 - Items follow a simple spaced-repetition schedule: due, learning, or known (a week or more between reviews).
 - Flashcard reviews live in Anki; "anki_reviews" reads its log.
 - Times are UTC; "date" is a study day, which starts at 4am local time.
@@ -21,7 +21,7 @@ const INSTRUCTIONS = `Study data of one person learning Japanese (beginner). Sta
 
 type Schema = { type: 'integer' | 'string'; description: string; enum?: string[]; minimum?: number; maximum?: number; default?: number | string }
 /** Every drill mode answers can come from. */
-const MODES = ['single', 'grid', 'type', 'meaning', 'match', 'listen', 'dictation', 'produce', 'duel', 'story', 'build']
+const MODES = ['single', 'grid', 'type', 'meaning', 'match', 'listen', 'dictation', 'produce', 'duel', 'story', 'build', 'conjugate']
 
 type Args = Record<string, string | number | undefined>
 
@@ -50,7 +50,7 @@ function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool
     },
     {
       name: 'items',
-      description: 'Drilled kana, words, sentences and grammar points with their schedule and miss counts, one entry per skill tested. For grammar, skill "grammar" is recognising a point in stories and "production" using it to build sentences. Search by Japanese, reading, meaning or id.',
+      description: 'Drilled kana, words, sentences and grammar points with their schedule and miss counts, one entry per skill tested. For grammar, skill "grammar" is recognising a point in stories and "production" using it: building sentences, or making the form of a verb. Search by Japanese, reading, meaning or id.',
       input: {
         search: { type: 'string', description: 'Text to find' },
         status: { type: 'string', description: 'Only items with this status', enum: ['due', 'learning', 'known'] },

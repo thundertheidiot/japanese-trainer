@@ -39,6 +39,9 @@ export function afterMarkedKnown(before: ItemStat | null | undefined, itemId: st
   }
 }
 
+/** The points answered or marked as known so far. */
+export const metGrammar = (stats: Record<string, ItemStat | undefined>): GrammarPoint[] => GRAMMAR.filter((g) => stats[grammarItemId(g.id)]?.seen)
+
 /** Below this box (right on two different days) a point is still shaky. */
 const STEADY_BOX = 2
 /** No new points while this many are shaky. */

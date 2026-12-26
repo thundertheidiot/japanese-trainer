@@ -365,6 +365,120 @@ const BLANKS: Record<string, (s: Spot) => Blank> = {
     const f = formsAt(s.t, s.from - 1)
     return f && f.ta + 'ら' === textOf(s.t, s.from - 1, s.to) && /\b(if|when|once|after|as soon as)\b/.test(s.low) ? blank(s.from - 1, s.to, `${f.ta}けど`, `${f.ta}のに`, `${f.dict}まで`) : null
   },
+
+  'koto-no': (s) => (/ing\b|\bto\b/.test(s.low) ? blank(s.from, s.to, 'まで', 'から', 'と') : null),
+  'koto-dekiru': (s) => closing(s, s.from - 1, /\b(can|able|possible)\b/, (w) => [w.want, w.did, w.mustNot]),
+  can: (s) => closing(s, s.from, /\b(can|able)\b/, (w) => [w.want, w.did, w.mustNot], canOf(s.t, s.from)),
+  'ta-koto': (s) => closing(s, s.from - 1, /\b(have|has|ever|once)\b|'(ve|s)\b/, (w) => [w.want, w.plan, w.mustNot]),
+  tsumori: (s) => closing(s, s.from - 1, /\b(plan|plans|planning|intend|intends|going to|mean to)\b/, (w) => [w.did, w.have, w.mustNot]),
+  'you-to-omou': (s) => closing(s, s.from, /\b(thinking (of|about)|planning|going to|think (i'll|i will))/, (w) => [w.did, w.have, w.mustNot]),
+  'hou-ga-ii': (s) => (at(s.t, s.from + 1).text === 'ない' ? null : closing(s, s.from, /\b(should|better|ought)\b/, (w) => [w.did, w.plan, w.mustNot])),
+  'nakute-mo-ii': (s) =>
+    /\b(don't|doesn't|needn't|no need|not necessary|not have) ?(have|need|to)?\b/.test(s.low) && /\b(have to|need|needn't|necessary)\b/.test(s.low)
+      ? whole(s, (f, isPolite) => (isPolite ? [`${f.te}はいけません`, `${f.not.slice(0, -1)}ければなりません`, `${f.stem}たくないです`] : [`${f.te}はいけない`, `${f.not.slice(0, -1)}ければならない`, `${f.stem}たくない`]))
+      : null,
+  'te-ageru': (s) => favour(s, /^(i|we|i'll|we'll)\b/),
+  // Somebody who does it for me, not 母に: に would make them the one asked.
+  'te-kureru': (s) => (/^(が|は)$/.test(at(s.t, personBefore(s.t, s.from) + 1).text) && !/^(私|僕|わたし|ぼく|俺)$/.test(at(s.t, personBefore(s.t, s.from)).text) ? favour(s, /\b(me|us|my|our)\b/) : null),
+  'te-morau': (s) => (at(s.t, personBefore(s.t, s.from) + 1).text === 'に' ? favour(s, /^(i|we) (had|got|have|get|asked)\b|\bfor (me|us)\b/) : null),
+  'te-miru': (s) => closing(s, s.from - 1, /\btry\b/, (w) => [w.mustNot, w.have, w.did]),
+  nagara: (s) => {
+    const f = formsAt(s.t, s.from - 1)
+    return f && /\bwhile\b/.test(s.low) ? blank(s.from - 1, s.to, `${f.dict}前に`, `${f.ta}後で`, `${f.not}で`) : null
+  },
+  naide: (s) => {
+    const f = formsAt(s.t, s.from - 1)
+    return f && /\bwithout \w+ing\b/.test(s.low) ? blank(s.from - 1, s.to, f.te, `${f.stem}ながら`, `${f.ta}後で`) : null
+  },
+  sugiru: (s) => {
+    const f = adjForms(at(s.t, s.from - 1))
+    const polite = at(s.t, s.to).text === 'ます'
+    const to = polite ? s.to + 1 : s.to
+    if (!f || !isSingle(s.t) || !isLast(s.t, to) || isNegative(s.en) || !/\btoo\b/.test(s.low) || !(polite || s.t[s.from].text.endsWith('る'))) return null
+    return blank(s.from - 1, to, ...[f.not, f.was, `${f.root}くなかった`].map((a) => (polite ? `${a}です` : a)))
+  },
+  'yasui-nikui': (s) => (s.t[s.from].text === s.t[s.from].base && /\b(easy|easily|hard|difficult)\b/.test(s.low) ? blank(s.from, s.to, s.t[s.from].text.endsWith('すい') ? 'にくい' : 'やすい', 'たい', 'たくない') : null),
+  'you-ni-naru': (s) => (/\b(able|learned|now|started|become|became|come|came)\b/.test(s.low) ? blank(s.from, s.from + 1, 'ため', '前', 'まで') : null),
+
+  ba: (s) => {
+    const adj = adjForms(s.t[s.from])
+    const f = adj ? null : formsAt(s.t, s.from)
+    if (!/\bif\b/.test(s.low) || /\beven if\b/.test(s.low) || !(adj ?? f)) return null
+    return adj ? blank(s.from, s.to, `${adj.is}けど`, `${adj.is}のに`, `${adj.is}から`) : blank(s.from, s.to, `${f!.dict}けど`, `${f!.dict}のに`, `${f!.dict}まで`)
+  },
+  'to-when': (s) => (/\b(when|whenever|if|every time)\b/.test(s.low) ? blank(s.from, s.to, 'けど', 'のに', 'まで') : null),
+  noni: (s) => (/\b(although|though|but|despite)\b/.test(s.low) ? blank(s.from, s.to, 'ので', 'から', 'まで') : null),
+  tame: (s) => (/\bto\b/.test(s.low) ? blank(s.from, s.to, '前に', 'まで', 'けど') : null),
+  'ni-iku': (s) => (/\b(to|for)\b/.test(s.low) && isVerb(at(s.t, s.from - 1)) ? blank(s.from, s.from + 1, 'を', 'で', 'から') : null),
+  kamoshirenai: (s) => (isVerb(at(s.t, s.from - 1)) && !isNegative(s.en) && /\b(might|may|maybe|perhaps|possibly)\b/.test(s.low) && isLast(s.t, s.to) ? (/ん$/.test(textOf(s.t, s.from, s.to)) ? blank(s.from, s.to, 'つもりです', 'ことができます', 'はずがありません') : blank(s.from, s.to, 'つもりだ', 'ことができる', 'はずがない')) : null),
+  deshou: (s) => (isVerb(at(s.t, s.from - 1)) && !isNegative(s.en) && /\b(probably|likely|i think|i guess|i suppose)\b/.test(s.low) && isLast(s.t, s.to) ? (s.t[s.from].text === 'でしょ' ? blank(s.from, s.to, 'つもりです', 'ことができます', 'はずがありません') : blank(s.from, s.to, 'つもりだ', 'ことができる', 'はずがない')) : null),
+  'sou-looks': (s) => {
+    const f = adjForms(at(s.t, s.from - 1))
+    // おいしいそう is what someone said, and おいしそう what you see.
+    return f && /\b(looks?|seems?)\b/.test(s.low) && !isNegative(s.en) && isDesu(at(s.t, s.to)) ? blank(s.from - 1, s.to, `${f.is}そう`, `${f.root}くなさそう`, `${f.was}そう`) : null
+  },
+  'sou-hear': (s) => (/\b(i hear|i heard|they say|people say|apparently|i'm told|it is said)\b/.test(s.low) ? blank(s.from, s.to, 'つもり', 'まま', 'だけ') : null),
+  hazu: (s) => (isVerb(at(s.t, s.from - 1)) && /\b(should|supposed|must|expected)\b/.test(s.low) ? blank(s.from, s.to, 'つもり', 'まま', 'だけ') : null),
+
+  passive: (s) => turned(s, /\b(was|were|got|been)\b.*\bby\b/, (f) => [f.stem, f.make.slice(0, -1), `${f.stem}たかっ`]),
+  causative: (s) => turned(s, /\b(made|let|had)\b/, (f) => [f.stem, f.done.slice(0, -1), `${f.stem}たかっ`]),
+}
+
+/** 褒められました: the same past with someone else doing it. `wrong` gives [active, the other voice, wanting], without their endings. */
+function turned(s: Spot, en: RegExp, wrong: (f: VerbForms) => string[]): Blank {
+  const { t } = s
+  const f = formsAt(t, s.from)
+  const polite = at(t, s.to).text === 'まし'
+  const to = s.to + (polite ? 2 : 1)
+  if (!f || at(t, to - 1).text !== 'た' || !isSingle(t) || !isLast(t, to) || isNegative(s.en) || !en.test(s.low)) return null
+  const [active, other, wanted] = wrong(f)
+  return blank(s.from, to, ...(polite ? [`${active}ました`, `${other}ました`, `${wanted}たです`] : [f.ta, `${other}た`, `${wanted}た`]))
+}
+/** The last person before `i` who has a particle, or -1 when there is none. */
+function personBefore(t: Token[], i: number): number {
+  for (let j = i - 1; j > 0; j--) if (/^(が|は|に)$/.test(t[j].text) && isPerson(t[j - 1])) return j - 1
+  return -2
+}
+const isDesu = (k: Token) => k.pos === '助動詞' && (k.base === 'です' || k.base === 'だ')
+
+/**
+ * A verb with everything after it, to the end of the sentence: 読む+ことができます. Only for statements about now
+ * that aren't a "not", so that the other endings differ in what they say and in nothing else.
+ */
+function closing(s: Spot, verb: number, en: RegExp, wrong: (w: Endings) => string[], forms = formsAt(s.t, verb)): Blank {
+  const { t } = s
+  let to = s.to
+  while (at(t, to).pos === '助動詞' || at(t, to).text === 'いる' || (/^[てい]$/.test(at(t, to).text) && isVerb(at(t, to - 1)) !== (at(t, to).text === 'い'))) to++
+  const text = textOf(t, verb, to)
+  if (!forms || !isSingle(t) || !isLast(t, to) || !en.test(s.low) || isNegative(s.en) || /(た|たです|ん|ない|ないです|だろう|でしょう)$/.test(text)) return null
+  const polite = /(です|ます)$/.test(text)
+  const say = (plainly: string, politely: string) => (polite ? politely : plainly)
+  return blank(verb, to, ...wrong({
+    f: forms,
+    want: `${forms.stem}たい${say('', 'です')}`,
+    did: say(forms.ta, `${forms.stem}ました`),
+    mustNot: `${forms.te}は${say('いけない', 'いけません')}`,
+    mayDo: `${forms.te}もいい${say('', 'です')}`,
+    plan: `${forms.dict}つもり${say('だ', 'です')}`,
+    have: `${forms.ta}ことが${say('ある', 'あります')}`,
+  }))
+}
+interface Endings { f: VerbForms; want: string; did: string; mustNot: string; mayDo: string; plan: string; have: string }
+
+/** The verb "can" comes from: 話せる is 話す, 食べ|られる is 食べる. */
+function canOf(t: Token[], i: number): VerbForms | null {
+  if (at(t, i + 1).base === 'られる') return formsAt(t, i)
+  const base = t[i].base.slice(0, -2) + ('うくぐすつぬぶむる'['えけげせてねべめれ'.indexOf(t[i].base.at(-2)!)] ?? '')
+  return verbForms({ ...t[i], base, text: base, reading: '' })
+}
+
+/** あげる, くれる and もらう in the same form: who does it for whom is all they differ in. */
+function favour(s: Spot, en: RegExp): Blank {
+  const { t, from } = s
+  const next = at(t, s.to)
+  const rows = next.base === 'ます' ? ['あげ', 'くれ', 'もらい'] : /^[たて]$/.test(next.text) ? ['あげ', 'くれ', 'もらっ'] : isLast(t, s.to) ? ['あげる', 'くれる', 'もらう'] : []
+  const verb = t[from + 1].text
+  return isSingle(t) && en.test(s.low) && rows.includes(verb) ? blank(from + 1, s.to, ...rows.filter((r) => r !== verb)) : null
 }
 
 function goal(s: Spot, verbs: RegExp): Blank {
@@ -446,8 +560,9 @@ function askUse(id: string, lines: Line[], random: () => number): GrammarQuestio
   if (out.length) return out
   // There's no tokenizer here, so the example says itself which piece it's about.
   const { ja, en, piece } = point.example
-  const [before, after] = ja.replace(/\[[^\]]*\]/g, '').split(piece)
-  return [ask(-1, en, before, piece, after, [])]
+  const plain = ja.replace(/\[[^\]]*\]/g, '')
+  const at = plain.indexOf(piece)
+  return [ask(-1, en, plain.slice(0, at), piece, plain.slice(at + piece.length), [])]
 }
 
 /**

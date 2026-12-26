@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { bar, button, closeApp, grade, key, openApp, plan, planned, play, press, quiet, quiz, text, type, until, warmUp } from './testing/app'
+import { FORMS } from './forms/forms'
+import { conjugate, VERBS } from './forms/verbs'
 import { cards, Fake, wrongAnswer } from './testing/fake'
 import { MOST, REPLANS, type SessionStep } from './today/session'
 
@@ -575,6 +577,36 @@ describe('building sentences', () => {
     expect(built.filter((e) => e.itemId.startsWith('grammar:wa#')).every((e) => e.correct)).toBe(true)
     expect(built.filter((e) => !e.correct).length).toBeGreaterThan(0)
     expect(built.find((e) => !e.correct)!.wrong[0]).toMatch(/は.+(ます|した|せん|です)か?$/)
+  })
+})
+
+describe('verb forms', () => {
+  it('marks what you type, explains a miss, and keeps both under the form', async () => {
+    await openApp(fake)
+    await press('Practice')
+    await press('Verb forms')
+    await press('Start')
+    const seen: string[] = []
+    for (let i = 1; i <= 20; i++) {
+      expect(text()).toContain(`${i} / 20`)
+      const dict = [...document.querySelectorAll('.verb')].map((e) => {
+        const copy = e.cloneNode(true) as HTMLElement
+        for (const rt of copy.querySelectorAll('rt, rp')) rt.remove()
+        return copy.textContent!.trim()
+      })[0]
+      const form = FORMS.find((f) => document.querySelector('.form .jp')!.textContent === f.name)!
+      seen.push(form.id)
+      const typed = i === 1 ? 'x' : conjugate(VERBS.find((v) => v.dict === dict)!, form.make).reading
+      await type(typed)
+      await press('Check')
+      expect(text()).toContain(i === 1 ? 'Not quite' : 'Right')
+      await press(i < 20 ? 'Next' : 'Finish')
+    }
+    expect(text()).toContain('19 of 20 right')
+    await quiet()
+    const answers = fake.answers.filter((e) => e.mode === 'conjugate')
+    expect(answers.map((e) => e.itemId)).toEqual(seen.map((id) => `grammar:${id}#production`))
+    expect(answers.map((e) => e.correct)).toEqual(seen.map((_, i) => i > 0))
   })
 })
 

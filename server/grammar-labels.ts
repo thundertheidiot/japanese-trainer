@@ -9,8 +9,8 @@ const lists = (text: string[]) => text.map((line) => line.split(' '))
 /** Labels come from points of the same sort: a particle next to verb endings would give itself away. */
 const SORTS = lists([
   'wa ka no mo ne yo ga ga-suki o ni-place ni-goal e ni-time de-place de-means to-with to-and kara-from made ni-person yori na-adj',
-  'desu da janai datta kunai katta janakatta aru-iru masu masen mashita masendeshita kudasai dict nai ta nakatta tai mashou masenka te-kudasai te-iru te-mo-ii te-wa-ikenai naide-kudasai naru you nakereba',
-  'i-adj te te-kara kara-because node kedo toki mae-ato relative to-quote tara',
+  'desu da janai datta kunai katta janakatta aru-iru masu masen mashita masendeshita kudasai dict nai ta nakatta tai mashou masenka te-kudasai te-iru te-mo-ii te-wa-ikenai naide-kudasai naru you nakereba koto-dekiru can ta-koto tsumori you-to-omou hou-ga-ii nakute-mo-ii te-ageru te-kureru te-morau te-miru te-shimau te-oku sugiru yasui-nikui you-ni-naru kamoshirenai deshou sou-looks sou-hear hazu passive causative',
+  'i-adj te te-kara kara-because node kedo toki mae-ato relative to-quote tara koto-no nagara naide tari ba to-when noni shi tame ni-iku',
 ])
 
 /** Points whose labels could both be said of one piece. They're never offered against each other. */
@@ -36,10 +36,29 @@ const ALIKE = lists([
   // 〜て can give a reason too.
   'te kara-because node',
   'te kedo',
+  'koto-dekiru can te-mo-ii you-ni-naru',
+  'tsumori you-to-omou mashou you tai masu dict masenka',
+  'hou-ga-ii nakereba te-wa-ikenai hazu te-mo-ii',
+  'nakute-mo-ii te-mo-ii janai kunai masen nai',
+  'te-ageru te-kureru te-morau causative',
+  'te-morau passive',
+  // "It should", "probably" and "might" are all guesses, and "it is" may only sound surer.
+  'kamoshirenai deshou hazu sou-looks sou-hear desu da masu dict',
+  'you-ni-naru naru',
+  'te-shimau mashita ta te-kara',
+  'te-miru te-oku masu dict',
+  'sugiru yasui-nikui',
+  'koto-no relative i-adj to-quote',
+  'ba to-when tara toki',
+  'noni kedo',
+  'tame ni-iku',
+  'shi te tari kara-because node',
+  'nagara te toki naide',
+  'tame kara-because node',
 ])
 
 /** These leave their ending outside: い in いました. A label for the ending, like "was", would be half right. */
-const BARE = 'te-iru aru-iru tai naru'.split(' ')
+const BARE = 'te-iru aru-iru tai naru koto-dekiru can ta-koto you-to-omou te-ageru te-kureru te-morau te-miru te-shimau te-oku sugiru you-ni-naru passive causative'.split(' ')
 const ENDINGS = 'desu da masu dict janai kunai masen nai datta katta mashita ta janakatta masendeshita nakatta'.split(' ')
 
 const alike = (a: string, b: string) =>

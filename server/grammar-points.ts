@@ -29,6 +29,11 @@ export const GRAMMAR_SECTIONS: { title: string; from: string }[] = [
   { title: 'Plain forms', from: 'dict' },
   { title: 'Asking, wanting, suggesting', from: 'tai' },
   { title: 'Joining sentences', from: 'kara-because' },
+  { title: 'Can, have done, plan to', from: 'koto-no' },
+  { title: 'Doing things for each other', from: 'te-ageru' },
+  { title: 'Adding to a verb', from: 'te-miru' },
+  { title: 'Conditions, reasons and guesses', from: 'ba' },
+  { title: 'Who does it to whom', from: 'passive' },
 ]
 
 /** Particles get one entry per job, since that's what has to be learned: に does four things here. */
@@ -103,4 +108,47 @@ export const GRAMMAR: GrammarPoint[] = [
   point('tara', '〜たら', 'if, when (once)', 'Take the 〜た form and add ら: "if this happens" or "once this has happened". What follows comes after it.', '駅[えき]に着[つ]いたら電話[でんわ]します。', 'たら', "I'll call when I get to the station.", ['ta']),
   point('you', '〜よう・〜おう', "let's (casual)", 'The casual ましょう: 食べよう, 行こう. It suggests doing something, or says what you have just decided to do.', '少[すこ]し休[やす]もう。', '休もう', "Let's rest a little.", ['mashou', 'dict']),
   point('nakereba', '〜なければならない', 'must, have to', 'Says that something has to be done. Word for word it is "it won\'t do if you don\'t". いけない can replace ならない, and なくてはいけない means the same.', '明日[あした]早[はや]く起[お]きなければなりません。', 'なければなりません', 'I have to get up early tomorrow.', ['nai', 'te-wa-ikenai']),
+
+  // Can, have done, plan to
+  point('koto-no', 'verb + の・こと', 'doing something, as a thing', 'の or こと after a plain verb turns the whole action into a thing you can talk about, like "reading" in "I like reading".', '本[ほん]を読[よ]むのが好[す]きです。', 'の', 'I like reading books.', ['dict', 'ga-suki']),
+  point('koto-dekiru', '〜ことができる', 'can, be able to', 'Says that someone is able to do something, or that it is possible. It follows the dictionary form and sounds a little formal.', '私[わたし]は漢字[かんじ]を読[よ]むことができます。', 'ことができ', 'I can read kanji.', ['koto-no']),
+  point('can', '〜える・〜られる', 'can (one word)', 'The shorter way to say "can": 話す becomes 話せる, and 食べる becomes 食べられる. する becomes できる. What you can do often takes が instead of を.', '私[わたし]は日本語[にほんご]が話[はな]せます。', '話せ', 'I can speak Japanese.', ['koto-dekiru']),
+  point('ta-koto', '〜たことがある', 'have ever done', 'Says that you have the experience of doing something, at some time in your life. With ない it is "have never".', '日本[にほん]に行[い]ったことがあります。', 'たことがあり', 'I have been to Japan.', ['ta', 'aru-iru']),
+  point('tsumori', '〜つもり', 'plan to', 'Says what you intend to do, already decided. For what you intend not to do, use ない before it: 行かないつもり.', '来年[らいねん]、車[くるま]を買[か]うつもりです。', 'つもり', "I'm planning to buy a car next year.", ['dict']),
+  point('you-to-omou', '〜ようと思う', "be thinking of doing", 'The 〜よう form plus と思う tells someone what you are thinking of doing. It is softer than つもり.', '夏[なつ]に海[うみ]へ行[い]こうと思[おも]っています。', '行こうと思っ', "I'm thinking of going to the sea in summer.", ['you', 'to-quote']),
+  point('hou-ga-ii', '〜た方がいい', 'had better', 'Gives advice. Use the 〜た form for what to do, and ない for what not to do: 行かない方がいい.', 'もう寝[ね]た方[ほう]がいいですよ。', '寝た方がいい', 'You should go to bed now.', ['ta', 'nai']),
+  point('nakute-mo-ii', '〜なくてもいい', "don't have to", 'Says that something is not necessary: word for word, "it is fine even if you don\'t".', '明日[あした]は早[はや]く起[お]きなくてもいいです。', 'なくてもいい', "I don't have to get up early tomorrow.", ['te-mo-ii', 'nai']),
+
+  // Doing things for each other
+  point('te-ageru', '〜てあげる', 'do it for someone else', 'Says that you, or someone close to you, do something for another person. About a favour to someone above you it can sound pushy.', '妹[いもうと]に本[ほん]を読[よ]んであげました。', 'であげ', 'I read a book to my little sister.', ['te', 'ni-person']),
+  point('te-kureru', '〜てくれる', 'someone does it for me', 'Says that someone kindly does something for you or your family. The person doing it takes が or は.', '友達[ともだち]が手伝[てつだ]ってくれました。', 'てくれ', 'My friend helped me.', ['te', 'ga']),
+  point('te-morau', '〜てもらう', 'get someone to do it', 'Says that you have something done for you, often because you asked. The person who does it takes に.', '母[はは]にケーキを作[つく]ってもらいました。', 'てもらい', 'I had my mother make a cake for me.', ['te-kureru', 'ni-person']),
+
+  // Adding to a verb
+  point('te-miru', '〜てみる', 'try doing', 'Do something to see what it is like. It is written in kana, though it comes from 見る.', '新[あたら]しい店[みせ]に行[い]ってみました。', 'てみ', 'I tried going to the new shop.', ['te']),
+  point('te-shimau', '〜てしまう', 'end up doing, do completely', 'Says that something is done and can\'t be undone, often with regret. In speech it shrinks to ちゃう: 忘れちゃった.', '財布[さいふ]を忘[わす]れてしまいました。', 'てしまい', 'I forgot my wallet (unfortunately).', ['te']),
+  point('te-oku', '〜ておく', 'do in advance', 'Do something now so that it is ready for later.', '切符[きっぷ]を買[か]っておきます。', 'ておき', "I'll buy the tickets in advance.", ['te']),
+  point('nagara', '〜ながら', 'while doing', 'One person does two things at the same time. Swap ます for ながら; the main action comes last.', '音楽[おんがく]を聞[き]きながら勉強[べんきょう]します。', 'ながら', 'I study while listening to music.', ['masu']),
+  point('naide', '〜ないで', 'without doing', 'Says that you do one thing without doing the other first or along with it.', '朝[あさ]ご飯[はん]を食[た]べないで出[で]かけました。', 'ないで', 'I went out without eating breakfast.', ['nai', 'te']),
+  point('tari', '〜たり〜たり', 'do things like', 'Gives a few examples of what you do, out of more. Add り to the 〜た form of each, and end with する.', '週末[しゅうまつ]は本[ほん]を読[よ]んだり、散歩[さんぽ]したりします。', 'だり', 'On weekends I do things like reading and taking walks.', ['ta']),
+  point('sugiru', '〜すぎる', 'too much', 'Says that something goes too far. It takes the place of ます after a verb, and of い after a describing word.', 'このかばんは高[たか]すぎます。', 'すぎ', 'This bag is too expensive.', ['i-adj', 'masu']),
+  point('yasui-nikui', '〜やすい・〜にくい', 'easy to, hard to', 'After a verb without its ます, やすい says it is easy to do and にくい that it is hard. Both change like 高い.', 'この字[じ]は読[よ]みやすいです。', 'やすい', 'This handwriting is easy to read.', ['i-adj', 'masu']),
+  point('you-ni-naru', '〜ようになる', 'come to do, become able to', 'Says that something has changed over time: now you do it, or can do it, and before you did not.', '日本語[にほんご]が読[よ]めるようになりました。', 'ようになり', 'I have become able to read Japanese.', ['naru', 'can']),
+
+  // Conditions, reasons and guesses
+  point('ba', '〜ば', 'if (on condition that)', 'Says what has to be the case: 行く becomes 行けば, 食べる becomes 食べれば, and 安い becomes 安ければ.', '安[やす]ければ買[か]います。', '安ければ', "I'll buy it if it's cheap.", ['tara', 'i-adj']),
+  point('to-when', '〜と (whenever)', 'whenever, if', 'After a plain statement about now: every time the first thing happens, the second follows by itself.', '春[はる]になると、花[はな]が咲[さ]きます。', 'と', 'When spring comes, the flowers bloom.', ['tara', 'naru']),
+  point('noni', '〜のに', 'although, even though', 'Like けど, but surprised or disappointed: it is not what you would expect. After a noun it becomes なのに.', '雨[あめ]なのに、出[で]かけました。', 'のに', 'They went out even though it was raining.', ['kedo', 'node']),
+  point('shi', '〜し', "and what's more", 'Lists reasons or points in the same direction, and hints that there are more.', 'この店[みせ]は安[やす]いし、おいしいです。', 'し', "This restaurant is cheap, and what's more, the food is good.", ['kara-because']),
+  point('tame', '〜ために', 'in order to', 'After a dictionary form, it gives the goal you are working towards.', '日本語[にほんご]を話[はな]すために、毎日[まいにち]練習[れんしゅう]します。', 'ために', 'I practice every day in order to speak Japanese.', ['dict']),
+  point('ni-iku', '〜に行く・〜に来る', 'go or come to do', 'Says what you go or come for: a verb without its ます, or a noun like 買い物, plus に.', '友達[ともだち]に会[あ]いに行[い]きます。', 'に行き', "I'm going to meet a friend.", ['ni-goal']),
+  point('kamoshirenai', '〜かもしれない', 'might, maybe', 'Says that something is possible, but you are not sure. It follows the plain form, and a noun directly.', '明日[あした]は雨[あめ]かもしれません。', 'かもしれません', 'It might rain tomorrow.', ['dict', 'nai']),
+  point('deshou', '〜でしょう・〜だろう', 'probably', 'Says what you think is likely. だろう is the casual form. With a rising voice, it asks "right?".', '明日[あした]は晴[は]れるでしょう。', 'でしょう', 'It will probably be sunny tomorrow.', ['desu', 'dict']),
+  point('sou-looks', '〜そう (looks)', 'looks like, about to', 'Says how something seems from looking at it. It takes the place of い or ます: おいしそう, 降りそう. いい becomes よさそう.', 'このケーキはおいしそうです。', 'そう', 'This cake looks delicious.', ['i-adj', 'masu']),
+  point('sou-hear', '〜そうだ (I hear)', 'I hear that', 'After a whole plain statement, it passes on what you heard or read. おいしいそうだ is "I hear it\'s good", and おいしそうだ "it looks good".', '田中[たなか]さんは来[く]るそうです。', 'そう', "I hear that Tanaka is coming.", ['dict', 'sou-looks']),
+  point('hazu', '〜はず', 'should be, is expected to', 'Says what you expect because you have good reason to. It is not advice: for that, use 〜た方がいい.', '電車[でんしゃ]はもうすぐ来[く]るはずです。', 'はず', 'The train should come soon.', ['dict']),
+
+  // Who does it to whom
+  point('passive', '〜れる・〜られる (passive)', 'is done to', 'Tells it from the side of whoever it happens to: 褒める is "to praise", 褒められる "to be praised". Who does it takes に.', '先生[せんせい]に褒[ほ]められました。', '褒められ', 'I was praised by my teacher.', ['nai', 'ni-person', 'can']),
+  point('causative', '〜せる・〜させる', 'make or let someone do', 'Someone has another person do something, whether they want to or not. Who does it takes に or を.', '母[はは]は弟[おとうと]に野菜[やさい]を食[た]べさせます。', '食べさせ', 'My mother makes my brother eat vegetables.', ['nai', 'ni-person', 'passive']),
 ]

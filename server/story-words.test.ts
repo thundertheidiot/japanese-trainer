@@ -18,6 +18,7 @@ const LINES = [
   '本をください。', '本を下さい。', 'じゃ、また。', '本って何ですか?', '気をつけて!', '日本人が話せます。', '開けて。', '友だちと来た。', '友達とした。',
   '大きな本', '三人で来ました。', '三回来た。', '1つください。二つください。', '私は食べている。', '食べすぎてしまったかもしれない。', '食べ始める。',
   'あの方[かた]は?', '本の方[ほう]', '勉強した。', '茶をください。', 'ミドリさんは犬だ。', 'えっ、本当?', '一昨日[おととい]来た。', '私[わたし] は [x] 来[き]た。',
+  '友達が来た方がいい。', '来るつもりだ。', '友達は来るはずです。', '勉強するために来た。', '食べたり話したりする。',
   '一人で日本に来た。', '本が無くなかった。', '犬と犬と猫',
 ] as const
 let tokens: RawToken[][]
@@ -35,6 +36,10 @@ const fresh = (line: (typeof LINES)[number]) => newWords(split(line))
 const show = (p: StoryPiece) => p.segments.map((s) => (s.ruby ? `${s.text}[${s.ruby}]` : s.text)).join('')
 
 describe('what counts as known', () => {
+  it("doesn't take the words that make up grammar for vocabulary", () => {
+    for (const line of ['友達が来た方がいい。', '来るつもりだ。', '友達は来るはずです。', '勉強するために来た。', '食べたり話したりする。'] as const) expect(fresh(line), line).toEqual([])
+  })
+
   it('knows words by their dictionary form, however they are inflected', () => {
     expect(fresh('私は食べている。')).toEqual([])
     expect(fresh('勉強した。')).toEqual([])

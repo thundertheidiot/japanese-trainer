@@ -160,15 +160,17 @@ function isGrammar(t: RawToken, prev: RawToken | undefined): boolean {
       // かもしれない
       if (t.base === 'しれる' && prev?.text === 'かも') return true
       if (t.detail === '非自立') return HELPERS.has(t.base) || (prev?.pos === '助詞' && prev.detail === '接続助詞')
-      // 勉強する
-      return t.base === 'する' && prev?.detail === 'サ変接続'
+      // 勉強する, 読んだりする
+      return t.base === 'する' && (prev?.detail === 'サ変接続' || (/^[ただ]り$/.test(prev?.text ?? '') && prev?.pos === '助詞'))
     case '形容詞':
       return t.detail !== '自立'
     case '名詞':
       if (t.detail === '数') return !['何', '幾'].includes(t.text)
       if (t.detail === '特殊' || t.detail2 === '助動詞語幹') return true
       if (t.detail === '接尾') return t.detail2 === '人名' || t.detail2 === '特殊' || ['たち', '達'].includes(t.text)
-      if (t.detail === '非自立') return kana && ['の', 'ん', 'こと', 'みたい'].includes(t.text)
+      // 寝た方がいい, but not この方
+      if (t.detail === '非自立' && /^(方|ほう)$/.test(t.text)) return prev?.pos === '助動詞'
+      if (t.detail === '非自立') return kana && ['の', 'ん', 'こと', 'みたい', 'つもり', 'はず', 'ため'].includes(t.text)
       return /^[一二三四五六七八九]つ$/.test(t.text)
   }
   return false

@@ -4,16 +4,19 @@
   import { MediaQuery } from 'svelte/reactivity'
   import type { StoryEpisode, TutorQuote } from '../../server/types'
   import { history } from '../lib/history.svelte'
-  import { server } from '../lib/server.svelte'
+  import { queueRound } from '../lib/outbox.svelte'
+  import { server, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
   import { pointOf } from './explain'
   import { markKnown } from './known'
   import Line from './Line.svelte'
   import Page from './Page.svelte'
+  import PlotQuiz from './PlotQuiz.svelte'
   import PointCard from './PointCard.svelte'
   import { selected } from './quote'
   import Quiz from './Quiz.svelte'
+  import Reply from './Reply.svelte'
   import Tutor from './Tutor.svelte'
 
   /** `fresh`: today's, so its new grammar comes first. `children` go below the text, not next to a question that they'd answer. */
@@ -29,9 +32,12 @@
   const ask = () => grammarQuestions(episode.lines, [g.introduced, ...(g.planned ?? g.practised)].filter((id) => id !== null), QUESTIONS)
   /** Reviews the story left out are asked with an example. There may be nothing to ask. */
   let questions = $state.raw(ask())
+  const plot = $derived(episode.questions ?? [])
+  // svelte-ignore state_referenced_locally
+  let replies = $state.raw(episode.replies ?? [])
 
   // svelte-ignore state_referenced_locally
-  let phase = $state<'intro' | 'read' | 'quiz' | 'done'>(fresh && introduced && !history[grammarItemId(introduced.id)] ? 'intro' : 'read')
+  let phase = $state<'intro' | 'listen' | 'read' | 'plot' | 'quiz' | 'done'>(fresh && introduced && !history[grammarItemId(introduced.id)] ? 'intro' : 'read')
 
   function known() {
     markKnown(introduced!.id)
@@ -76,20 +82,34 @@
   /** Goes up with every start and stop, so an earlier reading can't touch the state of a later one. */
   let run = 0
 
-  async function playAll() {
+  /** The line that listening without the text is at; past the last one when all was heard. */
+  let heardTo = $state(0)
+  let slow = $state(false)
+  const atLine = $derived(Math.min(heardTo, episode.lines.length - 1))
+
+  async function playAll(from = 0) {
     if (playing >= 0) return stop()
+    const slowly = slow && phase === 'listen'
     const mine = ++run
-    for (let i = 0; i < episode.lines.length; i++) {
-      playing = i
-      const heard = speak(segments(i), { force: true, speaker: episode.lines[i].speaker })
+    for (let i = from; i < episode.lines.length; i++) {
+      playing = heardTo = i
+      const heard = speak(segments(i), { force: true, speaker: episode.lines[i].speaker, slow: slowly })
       const next = episode.lines[i + 1]
-      if (next) prepare(segments(i + 1), { speaker: next.speaker })
+      if (next) prepare(segments(i + 1), { speaker: next.speaker, slow: slowly })
       // Anything else that speaks, or leaving, ends it.
       const finished = await heard
       if (mine !== run) return
       if (!finished) break
+      heardTo = i + 1
     }
     playing = -1
+  }
+
+  /** Goes back this many lines and on from there; 0 is the one being heard. */
+  function back(lines: number) {
+    const from = Math.max(0, atLine - lines)
+    stop()
+    void playAll(from)
   }
 
   function stop() {
@@ -99,9 +119,20 @@
   }
   onDestroy(stop)
 
+  function understood(right: number) {
+    if (questions.length) return go('quiz')
+    // The grammar questions would say that the episode was read.
+    if (settings.trackProgress) {
+      queueRound({ at: Date.now(), mode: 'story', source: 'story', items: plot.length, correct: right, seconds: 0 })
+      void syncHistory()
+    }
+    go('done')
+  }
+
   function go(next: typeof phase) {
     stop()
     phase = next
+    if (next === 'listen') heardTo = 0
     window.scrollTo({ top: 0 })
     if (next !== 'done') return
     questions = ask()
@@ -121,8 +152,25 @@
     <PointCard point={introduced} />
     <div class="actions">
       <button class="btn" onclick={() => go('read')}>Read the story</button>
+      {#if canSpeak()}<button class="btn ghost" onclick={() => go('listen')}>Listen first</button>{/if}
       {#if settings.trackProgress}<button class="btn ghost" onclick={known}>I know this already</button>{/if}
     </div>
+  </div>
+{:else if phase === 'listen'}
+  <div class="card">
+    <p>Listen to the episode without its text, and see how much you can follow.</p>
+    <p class="muted" role="status">
+      {#if heardTo >= episode.lines.length}You've heard all of it.
+      {:else}Line {atLine + 1} of {episode.lines.length}{#if episode.lines[atLine].speaker}, <span class="jp">{episode.lines[atLine].speaker}</span>{/if}{/if}
+    </p>
+    <progress max={episode.lines.length} value={heardTo} aria-label="How much you've heard"></progress>
+    <div class="actions">
+      <button class="btn" onclick={() => playAll(heardTo >= episode.lines.length ? 0 : heardTo)}>{playing >= 0 ? 'Stop' : heardTo >= episode.lines.length ? 'Listen again' : heardTo ? 'Go on' : 'Play'}</button>
+      <button class="btn ghost" disabled={!heardTo && playing < 0} onclick={() => back(0)}>Repeat line</button>
+      <button class="btn ghost" disabled={!heardTo} onclick={() => back(1)}>Back one line</button>
+    </div>
+    <p><label class="muted"><input type="checkbox" bind:checked={slow} /> Slower</label></p>
+    <button class="btn" class:ghost={heardTo < episode.lines.length} onclick={() => go('read')}>Read the text</button>
   </div>
 {:else if phase === 'read'}
   <div class="bar" class:playing={playing >= 0}>
@@ -130,7 +178,8 @@
     <label class="muted"><input type="checkbox" bind:checked={() => settings.story.view === 'lines', (on) => (settings.story.view = on ? 'lines' : 'page')} /> Line by line</label>
     {#if settings.story.view === 'page'}<label class="muted"><input type="checkbox" bind:checked={settings.vertical} /> Vertical</label>{/if}
     {#if server.tutor && !asking}<button class="link" onclick={openTutor}>Ask the tutor</button>{/if}
-    {#if canSpeak()}<button class="link" onclick={playAll}>{playing >= 0 ? 'Stop' : 'Listen to it all'}</button>{/if}
+    {#if canSpeak()}<button class="link" onclick={() => playAll()}>{playing >= 0 ? 'Stop' : 'Listen to it all'}</button>{/if}
+    {#if canSpeak() && playing < 0}<button class="link" onclick={() => go('listen')}>Listen without the text</button>{/if}
     <span class="muted">Try to work out the meaning first. Tap a word to check after a short pause.{#if hasNew}{' '}<span class="dotted">Dotted</span> words are new.{/if}</span>
   </div>
   {#if missing}<p class="muted">Today's new grammar was to be <span class="jp">{missing.name}</span>, but the story ended up without it. It gets another chance next time.</p>{/if}
@@ -154,16 +203,19 @@
     <ul>{#each episode.cast as p (p.name)}<li><span class="jp">{p.name}</span>{#if p.about}: {p.about}{/if}</li>{/each}</ul>
   </details>
   <div class="actions">
-    {#if questions.length}
-      <button class="btn" onclick={() => go('quiz')}>Grammar questions</button>
+    {#if plot.length || questions.length}
+      <button class="btn" onclick={() => go(plot.length ? 'plot' : 'quiz')}>Questions</button>
     {:else}
       <button class="btn" onclick={() => go('done')}>Finish</button>
     {/if}
   </div>
+{:else if phase === 'plot'}
+  <PlotQuiz questions={plot} lines={episode.lines} ondone={understood} />
 {:else if phase === 'quiz'}
   <Quiz {questions} ondone={() => go('done')} />
 {:else if phase === 'done'}
   <p role="status">{fresh ? 'Done for today. The story goes on tomorrow.' : 'Done.'}</p>
+  {#if episode.ask && server.ai}<Reply day={episode.day} ask={episode.ask} bind:replies />{/if}
   <button class="btn ghost" onclick={() => go('read')}>Read it again</button>
 {/if}
 {#if phase === 'read' || phase === 'done'}{@render children()}{/if}
@@ -174,6 +226,7 @@
   h3 { font-size: 1.2rem; margin: 0 0 8px; }
   h2 .muted, h3 .muted { font-weight: 400; font-size: 1rem; }
   .card { background: var(--card); border-radius: 20px; padding: 20px; }
+  progress { width: 100%; accent-color: var(--accent); }
   .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 4px; }
   ol { list-style: none; margin: 0 0 14px; padding: 4px 16px; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-bottom: 10px; font-size: 0.9rem; }

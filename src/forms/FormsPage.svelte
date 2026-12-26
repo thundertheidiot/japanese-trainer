@@ -1,0 +1,240 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte'
+  import { grammarItemId } from '../../server/grammar'
+  import { skillId } from '../../server/schedule'
+  import Prompt from '../components/Prompt.svelte'
+  import { history, recordAnswer, statusOf } from '../lib/history.svelte'
+  import { alignFurigana } from '../lib/japanese/furigana'
+  import { compileReading } from '../lib/japanese/romaji'
+  import { queueRound } from '../lib/outbox.svelte'
+  import { isWord } from '../lib/quiz/produce'
+  import type { QuizItem } from '../lib/quiz/types'
+  import { syncHistory } from '../lib/server.svelte'
+  import { settings } from '../lib/settings.svelte'
+  import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
+  import { known, knowWords } from '../mixups/studied.svelte'
+  import { isKnown } from '../story/known'
+  import { FOCUS, FORMS, openForms, Plan, pointOf, reason, spoken, type Question } from './forms'
+  import { conjugate } from './verbs'
+
+  const s = settings.forms
+  /** A schedule of its own: making a form is more than recognising it in the story. */
+  const itemId = (form: string) => skillId(grammarItemId(form), 'production')
+  const stat = (form: string) => history[itemId(form)]
+
+  let phase = $state<'setup' | 'loading' | 'ask' | 'done'>('setup')
+  let plan: Plan
+  let index = $state(0)
+  let question = $state.raw<Question | null>(null)
+  let input = $state('')
+  /** What was typed, once it was checked. */
+  let given = $state<string | null>(null)
+  let right = $state(false)
+  /** What people say, but not what was asked for. */
+  let loose = $state('')
+  let correct = $state(0)
+  let missed = $state.raw<{ q: Question; given: string }[]>([])
+  let startedAt = 0
+  let moves = 0
+
+  const answer = $derived(question && conjugate(question.verb, question.form.make))
+  const ahead = $derived(FOCUS.find((f) => f.id === s.focus)?.forms ?? openForms(stat, isKnown))
+
+  function item(text: string, reading: string): QuizItem {
+    const c = compileReading(reading)
+    return { id: text, prompt: text, segments: alignFurigana(text, reading), answers: [c?.canonical ?? reading], pattern: c?.pattern, script: 'kanji' }
+  }
+
+  async function start() {
+    const mine = ++moves
+    phase = 'loading'
+    // Without Anki, the most common verbs do.
+    await knowWords()
+    if (mine !== moves) return
+    const words = new Set(known.words.map((w) => w.prompt))
+    const weight = (id: string) => {
+      const h = stat(id)
+      return !h ? 2 : h.due <= Date.now() ? 3 : h.box < 2 ? 1.5 : 1
+    }
+    plan = new Plan(ahead, (v) => words.has(v.dict), weight)
+    index = -1
+    correct = 0
+    missed = []
+    startedAt = Date.now()
+    next()
+  }
+
+  function next() {
+    hush()
+    if (index + 1 >= s.count) return finish()
+    index++
+    question = plan.next()
+    input = ''
+    given = null
+    loose = ''
+    phase = 'ask'
+    if (settings.speak) prepare(conjugate(question.verb, question.form.make).segments)
+  }
+
+  function submit() {
+    if (!question || !answer || given !== null) return
+    const typed = input.trim()
+    const ok = isWord(item(answer.text, answer.reading), typed)
+    const said = spoken(question.verb, question.form)
+    if (!ok && said && isWord(item(said.text, said.reading), typed)) {
+      loose = said.text
+      input = ''
+      return
+    }
+    given = typed
+    right = ok
+    if (ok) correct++
+    else {
+      missed = [...missed, { q: question, given: typed }]
+      plan.missed(question)
+    }
+    if (settings.trackProgress) {
+      const { id } = question.form
+      recordAnswer({ id: itemId(id), prompt: pointOf(id).name, meaning: pointOf(id).short }, ok, { mode: 'conjugate', wrong: ok || !typed ? [] : [`${question.verb.dict}: ${typed}`] })
+    }
+    void speak(answer.segments)
+  }
+
+  function finish() {
+    phase = 'done'
+    if (!settings.trackProgress) return
+    const now = Date.now()
+    queueRound({ at: now, mode: 'conjugate', source: 'forms', items: s.count, correct, seconds: Math.round((now - startedAt) / 100) / 10 })
+    void syncHistory()
+  }
+
+  function quit() {
+    moves++
+    hush()
+    void syncHistory()
+    phase = 'setup'
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    // Enter while composing picks an IME candidate.
+    if (e.key !== 'Enter' || e.isComposing || e.repeat) return
+    e.preventDefault()
+    if (given === null) submit()
+    else next()
+  }
+
+  onDestroy(() => {
+    moves++
+    hush()
+    if (phase === 'ask') void syncHistory()
+  })
+
+  const focus = (el: HTMLElement) => el.focus()
+</script>
+
+{#if phase === 'setup' || phase === 'loading'}
+  <p class="muted">Turn a verb into the form asked for. The verbs come from your cards where possible, and every kind of verb takes its turn. A mistake brings the same change back with another verb.</p>
+  <div class="options">
+    <label><span class="label">Practice</span>
+      <select bind:value={s.focus}>{#each FOCUS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}</select>
+    </label>
+    <label><span class="label">Questions</span>
+      <select bind:value={s.count}>{#each [10, 20, 40] as n (n)}<option value={n}>{n}</option>{/each}</select>
+    </label>
+  </div>
+  <button class="btn" disabled={phase === 'loading'} onclick={start}>{phase === 'loading' ? 'Looking up your words…' : 'Start'}</button>
+  <h2>Forms in this round</h2>
+  <ul class="points">
+    {#each FORMS.filter((f) => ahead.includes(f.id)) as f (f.id)}
+      {@const status = statusOf(itemId(f.id))}
+      <li><details>
+        <summary><span class="jp name">{f.name}</span> <span class="muted">{pointOf(f.id).short}</span> <span class="status" data-status={status}>{status}</span></summary>
+        <p>{pointOf(f.id).explain}</p>
+      </details></li>
+    {/each}
+  </ul>
+  {#if s.focus === 'next'}<p class="muted small">Forms you ticked in the story's grammar list are here from the start. More join in as you go.</p>{/if}
+{:else if phase === 'ask' && question && answer}
+  <div class="top">
+    <span>{index + 1} / {s.count}</span>
+    <button class="link" onclick={quit}>Quit</button>
+  </div>
+  <div class="card">
+    <p class="verb"><Prompt item={item(question.verb.dict, question.verb.reading)} /></p>
+    <p class="muted">{question.verb.meaning}</p>
+    <p class="form"><span class="jp" lang="ja">{question.form.name}</span> <span class="muted">{pointOf(question.form.id).short}</span></p>
+    {#key index}
+      <input
+        class="answer" class:bad={given !== null && !right} bind:value={input} readonly={given !== null} {onkeydown} use:focus
+        placeholder="in Japanese" aria-label="The form in Japanese: rōmaji, kana or kanji" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"
+      />
+    {/key}
+    <div role="status">
+      {#if loose}<p class="muted"><span class="jp" lang="ja">{loose}</span> is often said, but the full form is meant here.</p>{/if}
+      {#if given !== null}
+        <div class="result" class:ok={right}>
+          <strong>{right ? 'Right' : 'Not quite'}</strong>
+          <p class="right"><Prompt item={item(answer.text, answer.reading)} /></p>
+          {#if !right}<p>{reason(question.verb, question.form)}</p>{/if}
+        </div>
+      {/if}
+    </div>
+    <!-- Pressing one leaves the focus where it is, so a phone keeps its keyboard open. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="actions" onmousedown={(e) => e.preventDefault()}>
+      {#if given !== null}
+        {#if canSpeak()}<button class="btn ghost" onclick={() => speak(answer!.segments, { force: true })}>Listen</button>{/if}
+        <button class="btn" onclick={next}>{index + 1 < s.count ? 'Next' : 'Finish'}</button>
+      {:else}
+        <button class="btn" class:ghost={!input.trim()} onclick={submit}>{input.trim() ? 'Check' : "I don't know"}</button>
+      {/if}
+    </div>
+  </div>
+{:else if phase === 'done'}
+  <h2 tabindex="-1" use:focus>{correct} of {s.count} right</h2>
+  {#each missed as { q, given }, i (i)}
+    {@const a = conjugate(q.verb, q.form.make)}
+    <div class="card missed">
+      <p><span class="jp" lang="ja">{q.verb.dict}</span> → <span class="jp name" lang="ja">{a.text}</span> <span class="muted">{a.reading === a.text ? '' : a.reading}</span></p>
+      <p>{reason(q.verb, q.form)}</p>
+      {#if given}<p class="muted">You wrote {given}</p>{/if}
+    </div>
+  {/each}
+  <div class="actions left">
+    <button class="btn" onclick={start}>Another round</button>
+    <button class="btn ghost" onclick={() => (phase = 'setup')}>Change options</button>
+  </div>
+{/if}
+
+<style>
+  .small { font-size: 0.85rem; }
+  h2 { font-size: 1.05rem; margin: 28px 0 8px; outline: none; }
+  .points { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 20px; }
+  .points li + li { border-top: 1px solid var(--line); }
+  summary { cursor: pointer; padding: 11px 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .points p { margin: 0; padding: 0 14px 12px; }
+  .name { font-weight: 600; }
+  .status { margin-left: auto; font-size: 0.8rem; color: var(--muted); }
+  .status[data-status='due'] { color: var(--accent); }
+  .status[data-status='known'] { color: var(--ok); }
+  .top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); margin-bottom: 8px; }
+  .card { background: var(--card); border-radius: 20px; padding: 16px; }
+  .card p { margin: 4px 0; }
+  .verb { font-size: 2rem; line-height: 1.8; }
+  .form { font-size: 1.2rem; }
+  .form .jp { font-weight: 600; color: var(--accent); }
+  .card .form { margin-top: 14px; }
+  .answer {
+    font: inherit; font-family: var(--font-ui), var(--font-jp); font-size: 1.2rem; width: 100%; margin: 6px 0; padding: 10px 12px; border-radius: 12px; border: 0;
+    background: var(--chip); color: var(--fg);
+  }
+  .answer.bad { color: var(--bad); }
+  .result { margin-top: 10px; padding: 12px 16px; border-radius: 16px; background: color-mix(in srgb, var(--bad) 14%, var(--card)); }
+  .result.ok { background: color-mix(in srgb, var(--ok) 14%, var(--card)); }
+  .result strong { color: var(--bad); }
+  .result.ok strong { color: var(--ok); }
+  .right { font-size: 1.5rem; line-height: 1.9; }
+  .missed { margin-bottom: 12px; padding: 14px 16px; }
+  .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .actions.left { justify-content: flex-start; }
+</style>

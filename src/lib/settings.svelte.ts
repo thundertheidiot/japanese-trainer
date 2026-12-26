@@ -75,6 +75,12 @@ export interface BuilderSettings {
   furigana: boolean
 }
 
+export interface FormsSettings {
+  /** What to practice (FOCUS in forms/forms.ts). */
+  focus: string
+  count: number
+}
+
 /** Styles of Japanese type (see app.css). Shapes like レ, さ and ふ differ between them. */
 export type FontChoice = 'standard' | 'textbook' | 'print' | 'rounded'
 export type ThemeChoice = 'system' | 'light' | 'dark'
@@ -102,6 +108,7 @@ export interface Settings {
   story: { furigana: boolean; view: 'page' | 'lines' }
   listen: ListenSettings
   builder: BuilderSettings
+  forms: FormsSettings
   /** Show readings in duel questions before they're answered. */
   mixups: { furigana: boolean }
   /** Fallback mode for sources without their own choice yet (also the pre-per-source setting). */
@@ -173,6 +180,7 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
   story: { furigana: true, view: 'page' },
   listen: { window: 'rated:7', what: 'sentence', answer: 'meaning', count: 10 },
   builder: { focus: 'next', count: 10, furigana: true },
+  forms: { focus: 'next', count: 20 },
   mixups: { furigana: false },
   modeId: 'single',
   modeBySource: {},

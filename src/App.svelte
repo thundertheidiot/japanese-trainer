@@ -1,5 +1,6 @@
 <script lang="ts">
   import BuilderPage from './builder/BuilderPage.svelte'
+  import FormsPage from './forms/FormsPage.svelte'
   import ListenPage from './listen/ListenPage.svelte'
   import MixupsPage from './mixups/MixupsPage.svelte'
   import StoryPage from './story/StoryPage.svelte'
@@ -60,7 +61,7 @@
   // Always open on the day's plan.
   settings.sourceId = 'today'
   /** What the Practice tab holds. */
-  const PRACTICE = [...SOURCES, { id: 'sentences', name: 'Sentences' }, { id: 'builder', name: 'Build' }, { id: 'listen', name: 'Listening' }, { id: 'mixups', name: 'Mix-ups' }]
+  const PRACTICE = [...SOURCES, { id: 'sentences', name: 'Sentences' }, { id: 'builder', name: 'Build' }, { id: 'forms', name: 'Verb forms' }, { id: 'listen', name: 'Listening' }, { id: 'mixups', name: 'Mix-ups' }]
   const practicing = $derived(PRACTICE.some((s) => s.id === settings.sourceId))
 
   $effect(() => {
@@ -297,6 +298,8 @@
       {/key}
     {:else if settings.sourceId === 'builder'}
       <div class="narrow"><BuilderPage /></div>
+    {:else if settings.sourceId === 'forms'}
+      <div class="narrow"><FormsPage /></div>
     {:else if settings.sourceId === 'listen'}
       <div class="narrow"><ListenPage {autostart} count={session?.plan[session.at].count} onfinish={finishStep} /></div>
     {:else if settings.sourceId === 'story'}
