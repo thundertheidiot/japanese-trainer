@@ -1,43 +1,49 @@
-import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { extname, join, normalize, sep } from 'node:path'
+import { Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
+import type { Account, Accounts } from './accounts.ts'
 import { AiError, listModels, type AiOptions } from './ai.ts'
 import { AlbedoError } from './albedo.ts'
-import { AnkiCallError, ankiClient } from './anki.ts'
+import { AnkiCallError } from './anki.ts'
 import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
 import { customInstructions, setCustomInstructions } from './custom.ts'
+import type { CardService } from './cards.ts'
 import { stuckCards } from './learner.ts'
-import { createMcp } from './mcp.ts'
+import type { Learner, Learners } from './learners.ts'
+import { createMcp, type McpHandler } from './mcp.ts'
 import { changePairs, mixupAnswers } from './mixups.ts'
 import { check, conversation, duelSentences, forget, generate } from './practice.ts'
-import { AnkiLog, GOALS, progress } from './progress.ts'
-import { ReviewConflict, type Reviews } from './review.ts'
+import { GOALS, progress } from './progress.ts'
+import { ReviewConflict } from './review.ts'
 import type { Store } from './store.ts'
-import { MAX_REPLY, replyTo, Stories } from './story.ts'
+import { MAX_REPLY, replyTo } from './story.ts'
 import { addDone } from './today.ts'
 import { cleanQuestion, type Tutor } from './tutor.ts'
-import type { AiModels, AiTask, CheckRequest, DuelSentencesRequest, GenerateRequest, ServerConfig, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import type { AiModels, AiTask, CardImport, CheckRequest, DuelSentencesRequest, GenerateRequest, ServerConfig, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, voiceOf } from './voice-cast.ts'
 import { VoiceError, type Voice } from './voice.ts'
 
 export interface AppOptions {
-  store: Store
+  accounts: Accounts
+  learners: Pick<Learners, 'of'>
+  /** Where uploads go before they are imported; without it nothing can be. */
+  cards?: Pick<CardService, 'folder'>
   /** Built web app (dist/). */
   staticDir: string
-  /** AnkiConnect, or the headless bridge in anki/. */
-  ankiUrl: string
   ai: AiOptions | null
-  /** Login; null leaves the server open to whoever can reach it. */
+  /** Login; null leaves the server open to whoever can reach it, as the owner. */
   auth?: Oidc | null
-  /** Lets AI agents and other programs read the learner's data (/mcp, /api/profile) and leave notes. */
+  /** Lets AI agents and other programs read the owner's data (/mcp, /api/profile) and leave notes. */
   apiToken?: string
-  reviews?: Reviews | null
-  /** Answers questions about the story, through albedo. */
+  /** Answers the owner's questions about the story, through albedo. */
   tutor?: Tutor | null
   /** Speaks with VOICEVOX; without it browsers use their own voices. */
   voice?: Voice | null
@@ -45,8 +51,12 @@ export interface AppOptions {
   publicUrl?: string
 }
 
-/** Only these reach Anki: nothing that changes cards. */
-const ANKI_ACTIONS = new Set(['version', 'requestPermission', 'deckNames', 'findNotes', 'findCards', 'notesInfo', 'sync', 'syncStatus'])
+/** What the web app may ask about cards directly: nothing that changes them. */
+const ANKI_ACTIONS = new Set(['version', 'deckNames', 'findNotes', 'findCards', 'notesInfo'])
+/** Of a deck with all its recordings and pictures. Kaishi 1.5k is well below this. */
+const MAX_UPLOAD = 2 * 1024 * 1024 * 1024
+/** For uploading one over a slow connection. */
+const UPLOAD_MS = 60 * 60_000
 /** What the API token is good for. */
 const TOKEN_ROUTES = new Set(['GET /api/profile', 'POST /api/notes'])
 /** Card media, by file type. Nothing that a browser would run (svg, html). */
@@ -143,38 +153,44 @@ function pagePolicy(html: string): string {
 }
 
 export function createApp(opts: AppOptions): Server {
-  const { store, ai, auth = null, reviews = null, voice = null, tutor = null } = opts
-  const callAnki = ankiClient(opts.ankiUrl)
-  const mcp = createMcp(store, callAnki, reviews?.deck ?? null)
-  const stories = new Stories(store)
-  const ankiLog = new AnkiLog(store, callAnki)
+  const { accounts, learners, ai, auth = null, voice = null, tutor = null } = opts
+  const owner = () => learners.of(accounts.owner())
+  let mcp: McpHandler | null = null
   const zipped = new Map<string, Buffer>()
+  /** Accounts with an import under way. */
+  const importing = new Set<string>()
 
-  /** A slow Anki shouldn't hold up the rest; what it has comes with the next look. */
-  const freshLog = () => Promise.race([ankiLog.update(), new Promise((r) => setTimeout(r, 2000).unref())])
+  /** Slow cards shouldn't hold up the rest; what they have comes with the next look. */
+  const freshLog = ({ log }: Learner) => Promise.race([log.update(), new Promise((r) => setTimeout(r, 2000).unref())])
 
-  async function anki(req: IncomingMessage) {
+  async function anki({ cards }: Learner, req: IncomingMessage) {
     const body = await readJson<{ action: string; params?: unknown }>(req)
     if (!ANKI_ACTIONS.has(body.action)) return { result: null, error: 'unsupported action' }
     try {
-      return { result: await callAnki(body.action, body.params as Record<string, unknown>), error: null }
+      return { result: await cards.call(body.action, body.params as Record<string, unknown>), error: null }
     } catch (e) {
       if (e instanceof AnkiCallError) return { result: null, error: e.message }
       throw e
     }
   }
 
-  function requireReviews(): Reviews {
-    if (!reviews) throw new HttpError(404, 'Reviews are not turned on')
-    return reviews
+  function requireDeck({ reviewDeck }: Learner): string {
+    if (!reviewDeck) throw new HttpError(404, 'There are no cards to review yet')
+    return reviewDeck
   }
 
-  function requireTutor(): Tutor {
+  /** What the owner pays for, and in the tutor's case what could run commands on the owner's machine. */
+  function requireOwner(account: Account): void {
+    if (account.tier !== 'owner') throw new HttpError(403, "The AI isn't part of your account")
+  }
+
+  function requireTutor(account: Account): Tutor {
+    requireOwner(account)
     if (!tutor) throw new HttpError(404, 'The tutor is not turned on')
     return tutor
   }
 
-  function requireEpisode(day: unknown): StoryEpisode {
+  function requireEpisode({ store }: Learner, day: unknown): StoryEpisode {
     const episode = store.episode(typeof day === 'string' ? day : '')
     if (!episode) throw new HttpError(404, 'There is no episode for that day')
     return episode
@@ -185,7 +201,7 @@ export function createApp(opts: AppOptions): Server {
     return voice
   }
 
-  async function voiceState(change?: VoiceChange): Promise<VoiceState> {
+  async function voiceState({ store, stories }: Learner, change?: VoiceChange): Promise<VoiceState> {
     const voices = await requireVoice().voices()
     const styles = new Set(voices.flatMap((v) => v.styles.map((s) => s.id)))
     const stored = store.setting<VoiceSettings>('voices')
@@ -200,9 +216,11 @@ export function createApp(opts: AppOptions): Server {
   }
 
   /** Who is asking, or an error. */
-  function requireLogin(req: IncomingMessage, route: string): void {
-    if (!auth || auth.user(req)) return
-    if (TOKEN_ROUTES.has(route) && hasToken(req)) return
+  function requireLogin(req: IncomingMessage, route: string): Account {
+    if (!auth) return accounts.owner()
+    const account = auth.account(req)
+    if (account) return account
+    if (TOKEN_ROUTES.has(route) && hasToken(req)) return accounts.owner()
     throw new HttpError(401, 'Log in first')
   }
 
@@ -223,6 +241,7 @@ export function createApp(opts: AppOptions): Server {
       res.setHeader('allow', 'POST')
       throw new HttpError(405, 'Method not allowed')
     }
+    mcp ??= createMcp(owner().store, owner().cards.call, () => owner().reviewDeck)
     const reply = await mcp(await readJson(req))
     if (!reply) return void res.writeHead(202).end()
     await sendJson(req, res, reply)
@@ -237,15 +256,17 @@ export function createApp(opts: AppOptions): Server {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'accept-encoding', 'content-length': data.length }).end(data)
   }
 
-  const chosenModels = () => store.setting<AiModels['chosen']>('ai-models') ?? {}
+  const chosenModels = (store: Store) => store.setting<AiModels['chosen']>('ai-models') ?? {}
 
-  function requireAi(task?: AiTask): AiOptions {
+  function requireAi(account: Account, task?: AiTask): AiOptions {
+    requireOwner(account)
     if (!ai) throw new HttpError(503, 'No AI is set up on the server')
-    return { ...ai, model: (task && chosenModels()[task]) || ai.model }
+    return { ...ai, model: (task && chosenModels(learners.of(account).store)[task]) || ai.model }
   }
 
-  async function aiModels(): Promise<AiModels> {
-    const standard = requireAi()
+  async function aiModels(account: Account): Promise<AiModels> {
+    const standard = requireAi(account)
+    const { store } = learners.of(account)
     let models: string[] = []
     let error = ''
     try {
@@ -254,13 +275,13 @@ export function createApp(opts: AppOptions): Server {
       if (!(e instanceof AiError)) throw e
       error = e.message
     }
-    return { models, error, standard: standard.model, chosen: chosenModels(), instructions: customInstructions(store) }
+    return { models, error, standard: standard.model, chosen: chosenModels(store), instructions: customInstructions(store) }
   }
 
   /** Empty or null goes back to the standard model. */
-  function chooseModels(change: unknown): void {
+  function chooseModels(store: Store, change: unknown): void {
     if (!change || typeof change !== 'object') throw new HttpError(400, 'Expected models by task')
-    const chosen = chosenModels()
+    const chosen = chosenModels(store)
     for (const task of AI_TASKS) {
       const model = (change as Record<string, unknown>)[task]
       if (model === undefined) continue
@@ -271,7 +292,7 @@ export function createApp(opts: AppOptions): Server {
     store.setSetting('ai-models', chosen)
   }
 
-  function changeInstructions(change: Record<string, unknown>): void {
+  function changeInstructions(store: Store, change: Record<string, unknown>): void {
     const given = AI_TASKS.filter((task) => change[task] !== undefined)
     if (!given.length || given.some((task) => typeof change[task] !== 'string')) throw new HttpError(400, 'Expected instructions by task')
     for (const task of given) setCustomInstructions(store, task, change[task] as string)
@@ -279,31 +300,53 @@ export function createApp(opts: AppOptions): Server {
 
   async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     const route = `${req.method} ${url.pathname}`
-    if (route === 'GET /api/config')
+    if (route === 'GET /api/config') {
+      const account = auth ? auth.account(req) : accounts.owner()
+      const all = account?.tier === 'owner'
       return {
-        app: 'japanese-trainer', ai: ai?.model ?? null, tutor: !!tutor, voice: !!voice, reviewDeck: reviews?.deck ?? null, login: auth && { user: auth.user(req) },
+        app: 'japanese-trainer', ai: (all && ai?.model) || null, tutor: all && !!tutor, voice: !!account && !!voice,
+        reviewDeck: account && learners.of(account).reviewDeck, login: auth && { user: account?.name ?? null, account: account?.id ?? null, tier: account?.tier ?? null },
       } satisfies ServerConfig
-    requireLogin(req, route)
+    }
+    const account = requireLogin(req, route)
+    const learner = learners.of(account)
+    const { store, stories, reviews } = learner
     switch (route) {
+      case 'GET /api/cards':
+        return learner.cardsState()
+      case 'POST /api/cards/import':
+        return importCards(account, req, url)
+      case 'POST /api/cards/deck': {
+        const { deck } = await readJson<{ deck?: unknown }>(req)
+        if (typeof deck !== 'string' || !(await learner.reviewFrom(deck))) throw new HttpError(400, 'There is no such deck')
+        return learner.cardsState()
+      }
+      case 'POST /api/cards/new': {
+        const { deck, count } = await readJson<{ deck?: unknown; count?: unknown }>(req)
+        if (typeof deck !== 'string' || !Number.isInteger(count) || (count as number) < 0) throw new HttpError(400, 'Expected a deck and a number')
+        await learner.cards.call('newPerDay', { deck, count })
+        return learner.cardsState()
+      }
       case 'GET /api/review':
-        return requireReviews().status()
+        return reviews.status(requireDeck(learner))
       case 'POST /api/review/start':
         await readJson(req)
-        return requireReviews().start()
+        return reviews.start(requireDeck(learner))
       case 'POST /api/review/answer': {
         const { session, turn, grade } = await readJson<{ session: string; turn: number; grade: number }>(req)
         if (![1, 2, 3, 4].includes(grade)) throw new HttpError(400, 'grade must be 1 to 4')
-        return requireReviews().answer(session, turn, grade)
+        return reviews.answer(session, turn, grade)
       }
       case 'POST /api/review/undo': {
         const { session, turn } = await readJson<{ session: string; turn: number }>(req)
-        return requireReviews().undo(session, turn)
+        return reviews.undo(session, turn)
       }
       case 'POST /api/review/finish':
-        return requireReviews().finish((await readJson<{ session: string }>(req)).session)
+        return reviews.finish((await readJson<{ session: string }>(req)).session)
       case 'POST /api/sync': {
         const body = await readJson<SyncRequest>(req)
         if (!body.rows || !Array.isArray(body.events)) throw new HttpError(400, 'Expected rows and events')
+        if (auth && body.account && body.account !== account.id) throw new HttpError(409, 'Somebody else is logged in now. Reload the page.')
         return store.sync({ ...body, resets: body.resets ?? {} })
       }
       case 'GET /api/profile': {
@@ -325,33 +368,34 @@ export function createApp(opts: AppOptions): Server {
         return { ok: true }
       }
       case 'POST /api/anki':
-        return anki(req)
+        return anki(learner, req)
       case 'GET /api/ai/models':
-        return aiModels()
+        return aiModels(account)
       case 'POST /api/ai/models':
-        requireAi()
-        chooseModels(await readJson(req))
-        return { chosen: chosenModels() }
+        requireAi(account)
+        chooseModels(store, await readJson(req))
+        return { chosen: chosenModels(store) }
       case 'POST /api/ai/instructions':
-        requireAi()
-        changeInstructions(await readJson(req))
+        requireAi(account)
+        changeInstructions(store, await readJson(req))
         return { instructions: customInstructions(store) }
       case 'GET /api/ai/conversation':
-        return { conversation: conversation(store, requireAi('sentences').model) }
+        return { conversation: conversation(store, requireAi(account, 'sentences').model) }
       case 'POST /api/ai/conversation/fresh':
+        requireAi(account)
         forget(store)
         return { conversation: null }
       case 'POST /api/ai/sentences': {
         const body = await readJson<GenerateRequest>(req)
         if (!Array.isArray(body.words) || !body.words.length) throw new HttpError(400, 'Expected words')
         const count = Math.min(Math.max(1, Math.floor(Number(body.count) || 5)), MAX_SENTENCES)
-        return { sentences: await generate(requireAi('sentences'), store, { ...body, words: body.words.slice(0, MAX_WORDS), count }) }
+        return { sentences: await generate(requireAi(account, 'sentences'), store, { ...body, words: body.words.slice(0, MAX_WORDS), count }) }
       }
       case 'POST /api/ai/duel': {
         const body = await readJson<DuelSentencesRequest>(req)
         if (!Array.isArray(body.words) || body.words.length !== 2) throw new HttpError(400, 'Expected two words')
         const count = Math.min(Math.max(1, Math.floor(Number(body.count) || 1)), MAX_DUEL_SENTENCES)
-        return { sentences: await duelSentences(requireAi('sentences'), store, { words: body.words, count }) }
+        return { sentences: await duelSentences(requireAi(account, 'sentences'), store, { words: body.words, count }) }
       }
       case 'GET /api/ai/failed-sentences': {
         const count = Math.min(Math.max(1, Math.floor(Number(url.searchParams.get('count')) || 5)), MAX_SENTENCES)
@@ -364,17 +408,17 @@ export function createApp(opts: AppOptions): Server {
             (body.direction !== 'ja-en' && body.direction !== 'en-ja') || (body.grammar != null && typeof body.grammar !== 'string') ||
             !Array.isArray(body.words) || !body.words.every((w) => w && [w.id, w.text, w.reading, w.meaning].every((v) => typeof v === 'string')) ||
             typeof body.answer !== 'string' || !body.answer.trim()) throw new HttpError(400, 'Expected a sentence, direction, words and answer')
-        const result = await check(requireAi('sentences'), store, body)
+        const result = await check(requireAi(account, 'sentences'), store, body)
         // A sentence that was heard is stored as a listening answer by the app. Here it would count as read.
         if (!body.heard) store.addPractice(body, result)
         return result
       }
       case 'GET /api/progress':
-        if (url.searchParams.has('reviewed')) ankiLog.stale()
-        await freshLog()
-        return progress(store, !!ai)
+        if (url.searchParams.has('reviewed')) learner.log.stale()
+        await freshLog(learner)
+        return progress(store, !!ai && account.tier === 'owner')
       case 'GET /api/anki/stuck':
-        await freshLog()
+        await freshLog(learner)
         return { cards: stuckCards(store) }
       case 'POST /api/progress/goal': {
         const { goal } = await readJson<{ goal: number }>(req)
@@ -389,14 +433,14 @@ export function createApp(opts: AppOptions): Server {
         return addDone(store, { day, done })
       }
       case 'GET /api/voice':
-        return voiceState()
+        return voiceState(learner)
       case 'POST /api/voice/settings':
-        return voiceState(await readJson<VoiceChange>(req))
+        return voiceState(learner, await readJson<VoiceChange>(req))
       case 'GET /api/story':
         return stories.state()
       case 'POST /api/story': {
         const body = await readJson<StoryRequest>(req)
-        if (!stories.write(requireAi('story'), body)) throw new HttpError(400, 'Expected words')
+        if (!stories.write(requireAi(account, 'story'), body)) throw new HttpError(400, 'Expected words')
         return stories.state()
       }
       case 'POST /api/story/steer': {
@@ -406,49 +450,81 @@ export function createApp(opts: AppOptions): Server {
         return stories.state()
       }
       case 'GET /api/story/episode':
-        return requireEpisode(url.searchParams.get('day'))
+        return requireEpisode(learner, url.searchParams.get('day'))
       case 'POST /api/story/reply': {
         const { day, text } = await readJson<{ day?: unknown; text?: unknown }>(req)
-        const episode = requireEpisode(day)
+        const episode = requireEpisode(learner, day)
         if (typeof text !== 'string' || !text.trim() || text.length > MAX_REPLY) throw new HttpError(400, `Expected a text of at most ${MAX_REPLY} characters`)
-        const answered = await replyTo(requireAi('story'), store, episode, text.trim())
+        const answered = await replyTo(requireAi(account, 'story'), store, episode, text.trim())
         if (!answered) throw new HttpError(400, 'Nobody asked anything in this episode')
         return answered
       }
       case 'POST /api/story/chat': {
         const body = await readJson<{ day?: unknown; question?: unknown; about?: unknown }>(req)
-        const episode = requireEpisode(body.day)
+        const episode = requireEpisode(learner, body.day)
         const question = cleanQuestion(body, episode.lines.length)
         if (!question) throw new HttpError(400, 'Expected a question')
-        await requireTutor().ask(episode, question, requireAi('tutor').model)
+        await requireTutor(account).ask(episode, question, requireAi(account, 'tutor').model)
         return { ok: true }
       }
       case 'POST /api/story/chat/stop':
-        await requireTutor().stop(requireEpisode((await readJson<{ day?: unknown }>(req)).day).day)
+        await requireTutor(account).stop(requireEpisode(learner, (await readJson<{ day?: unknown }>(req)).day).day)
         return { ok: true }
     }
     throw new HttpError(404, 'Not found')
   }
 
+  /** Takes in a package from Anki: a deck, which joins what is there, or with `whole` a collection, which replaces it. */
+  async function importCards(account: Account, req: IncomingMessage, url: URL): Promise<CardImport> {
+    if (!opts.cards) throw new HttpError(404, 'Not found')
+    if (importing.has(account.id)) throw new HttpError(409, 'Another import is still under way')
+    importing.add(account.id)
+    const dir = opts.cards.folder(account.id)
+    const path = join(dir, `upload-${randomUUID()}`)
+    try {
+      // It holds everything about the learner.
+      await mkdir(dir, { recursive: true, mode: 0o700 })
+      // Left over when the server stopped in the middle of one.
+      for (const name of await readdir(dir)) if (name.startsWith('upload-')) await rm(join(dir, name), { force: true })
+      let size = 0
+      const limit = new Transform({
+        transform(chunk: Buffer, _, done) {
+          size += chunk.length
+          done(size > MAX_UPLOAD ? new HttpError(413, 'That file is too large') : null, chunk)
+        },
+      })
+      await pipeline(req, limit, createWriteStream(path, { mode: 0o600 }))
+      const learner = learners.of(account)
+      const whole = url.searchParams.has('whole')
+      let done: CardImport
+      try {
+        done = await learner.cards.call<CardImport>(whole ? 'importCollection' : 'importPackage', { path, schedule: url.searchParams.has('schedule') })
+      } catch (e) {
+        if (e instanceof AnkiCallError && /zip archive/i.test(e.message)) throw new HttpError(400, "That isn't a file exported from Anki")
+        throw e
+      }
+      await learner.settleDeck()
+      learner.log.stale()
+      return done
+    } finally {
+      importing.delete(account.id)
+      await rm(path, { force: true })
+    }
+  }
+
   async function serveMedia(req: IncomingMessage, res: ServerResponse, name: string) {
-    requireLogin(req, 'GET /api/review/media')
+    const { reviews, cards } = learners.of(requireLogin(req, 'GET /api/review/media'))
     const type = MEDIA[extname(name).toLowerCase()]
-    const data = type ? await requireReviews().media(name) : null
+    const data = type && reviews.uses(name) ? await cards.file(name) : null
     if (!data) throw new HttpError(404, 'Not found')
     sendMedia(res, type, data)
   }
 
   /** A recording of any note, for listening practice. Unlike review media it needs no card on screen. */
   async function serveAudio(req: IncomingMessage, res: ServerResponse, note: string, name: string) {
-    requireLogin(req, 'GET /api/anki/audio')
+    const { cards } = learners.of(requireLogin(req, 'GET /api/anki/audio'))
     const type = MEDIA[extname(name).toLowerCase()]
-    let data: Buffer | null = null
-    try {
-      if (type?.startsWith('audio/') && /^\d+$/.test(note)) data = await noteFile(callAnki, Number(note), name)
-    } catch (e) {
-      if (!(e instanceof AnkiCallError) || !/unsupported action/i.test(e.message)) throw e
-      throw new HttpError(501, "The server's headless Anki only syncs cards, not their recordings. Listening needs a desktop Anki with AnkiConnect.")
-    }
+    const data = type?.startsWith('audio/') && /^\d+$/.test(note) ? await noteFile(cards, Number(note), name) : null
     if (!data) throw new HttpError(404, 'Not found')
     sendMedia(res, type, data)
   }
@@ -465,9 +541,9 @@ export function createApp(opts: AppOptions): Server {
   /** The chat about an episode as server-sent events, for as long as the browser stays. */
   async function serveChat(req: IncomingMessage, res: ServerResponse, day: string | null) {
     const route = 'GET /api/story/chat'
-    requireLogin(req, route)
-    const following = requireTutor()
-    const episode = requireEpisode(day)
+    const account = requireLogin(req, route)
+    const following = requireTutor(account)
+    const episode = requireEpisode(learners.of(account), day)
     const gone = new AbortController()
     res.on('close', () => gone.abort())
     // nginx would hold the answer back until it's complete.
@@ -548,7 +624,7 @@ export function createApp(opts: AppOptions): Server {
     res.end(req.method === 'HEAD' ? undefined : data)
   }
 
-  return createServer(async (req, res) => {
+  return createServer({ requestTimeout: UPLOAD_MS }, async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
       res.setHeader('x-content-type-options', 'nosniff')

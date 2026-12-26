@@ -24,7 +24,7 @@ export async function fetchClip({ noteId, file }: Recording): Promise<Blob | nul
   try {
     data = await invoke<string | false>(url, 'retrieveMediaFile', { filename: file })
   } catch (e) {
-    if (e instanceof AnkiError && /unsupported action/i.test(e.message)) throw new AnkiError("This headless Anki only syncs cards, not their recordings. Listening needs a desktop Anki with AnkiConnect.")
+    if (e instanceof AnkiError && /unsupported action/i.test(e.message)) throw new AnkiError("This Anki can't hand out recordings. Listening needs a desktop Anki with AnkiConnect.")
     throw e
   }
   return data ? new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }) : null

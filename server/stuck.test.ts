@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import { createApp, type AppOptions } from './app.ts'
 import { stuckCards } from './learner.ts'
 import { Store } from './store.ts'
+import { ownerWith } from './testing.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 const NOW = new Date(2026, 5, 15, 12).getTime()
@@ -36,7 +37,7 @@ it('is served to whoever is logged in only, also while Anki is away', async () =
   const s = new Store(':memory:')
   s.addAnkiLog([1, 2, 3, 4, 5].map((n) => ({ id: Date.now() - n, card: 7, ease: 1 })))
   const get = async (auth: AppOptions['auth']) => {
-    const server = createApp({ store: s, staticDir: '/nonexistent', ankiUrl: 'http://127.0.0.1:1', ai: null, auth, apiToken: 'token' })
+    const server = createApp({ ...ownerWith(s), staticDir: '/nonexistent', ai: null, auth, apiToken: 'token' })
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     try {
       const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/anki/stuck`, { headers: { authorization: 'Bearer token' } })
@@ -46,5 +47,5 @@ it('is served to whoever is logged in only, also while Anki is away', async () =
     }
   }
   expect(await get(null)).toEqual({ status: 200, body: { cards: [7] } })
-  expect((await get({ user: () => null } as never)).status).toBe(401)
+  expect((await get({ account: () => null } as never)).status).toBe(401)
 })

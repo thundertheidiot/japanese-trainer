@@ -82,7 +82,6 @@ describe('from step to step', () => {
   it.each<[string, SessionStep, () => void]>([
     ['sentences without an AI', 'sentences', () => void (fake.ai = null)],
     ['recordings when the cards have none', 'listen', () => void (fake.recordings = false)],
-    ['reviews without a deck for them', 'review', () => void (fake.deck = null)],
   ])("doesn't plan %s", async (_, step, without) => {
     await openApp(fake)
     const all = planned()
@@ -91,6 +90,16 @@ describe('from step to step', () => {
     without()
     await openApp(fake)
     expect(planned()).toEqual(all.filter((s) => s !== step))
+  })
+
+  it('plans neither reviews nor sentences before there are any cards', async () => {
+    await openApp(fake)
+    const all = planned()
+    await closeApp()
+    fake.deck = null
+    await openApp(fake)
+    expect(planned()).toEqual(all.filter((s) => s !== 'review' && s !== 'sentences'))
+    expect(text()).toContain('No cards yet')
   })
 
   it("doesn't bring a skipped step back when what follows is picked again", async () => {
@@ -286,7 +295,7 @@ describe('reviews', () => {
     expect(plan()).toEqual(left)
   })
 
-  it('are synced when skipped after some answers, but not done', async () => {
+  it('are closed when skipped after some answers, but not done', async () => {
     await openApp(fake)
     const all = plan()
     await press('Start today')
@@ -368,8 +377,8 @@ describe('reviews', () => {
     expect(bar()!.way).toBe('Continue')
   })
 
-  it("can't be undone with the u key once they were closed, also when the sync failed", async () => {
-    fake.syncError = 'No connection to AnkiWeb'
+  it("can't be undone with the u key once they were closed, also when that failed", async () => {
+    fake.broken.add(FINISH)
     await openApp(fake)
     await press('Start today')
     await grade('Good')
@@ -378,7 +387,7 @@ describe('reviews', () => {
     await key('u')
     sync.release()
     await quiet()
-    expect(text()).toContain('No connection to AnkiWeb')
+    expect(text()).toContain('is broken')
     await key('u')
     expect(fake.count('/api/review/undo')).toBe(0)
     await press('Go on')

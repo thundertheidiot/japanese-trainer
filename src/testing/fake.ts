@@ -69,8 +69,6 @@ export class Fake {
   /** Steps of the day done on any device. */
   done: string[] = []
   garden: Plant[] = []
-  /** Why syncing Anki after the reviews fails, if it should. */
-  syncError: string | null = null
   /** Paths that only answer with an error. */
   readonly broken = new Set<string>()
 
@@ -185,7 +183,6 @@ export class Fake {
 
   #anki(action: string, params: any): unknown {
     if (action === 'requestPermission') return { permission: 'granted' }
-    if (action === 'sync' || action === 'syncStatus') return { lastSync: 1, error: null }
     if (action === 'notesInfo') return (params.notes as number[]).map((id) => this.#note(CARDS.find((c) => c.id === id)!))
     if (action === 'findNotes' || action === 'findCards') {
       for (const [part, find] of this.#searches) {
@@ -209,7 +206,7 @@ export class Fake {
     return { noteId: c.id, modelName: 'Kaishi', tags: [], fields: Object.fromEntries(Object.entries(this.#fields(c)).map(([name, value], order) => [name, { value, order }])) }
   }
 
-  #status = (): ReviewStatus => ({ counts: { new: 0, learning: 0, review: this.due.length }, syncError: this.syncError })
+  #status = (): ReviewStatus => ({ counts: { new: 0, learning: 0, review: this.due.length } })
 
   #review(): ReviewState {
     const [card] = this.due

@@ -6,21 +6,22 @@ Japanese study drills: hiragana / katakana recognition, plus vocabulary and sent
 (reading, recalling and matching meanings, speed typing) with JLPT levels, spaced-repetition scheduling and
 text-to-speech. Svelte 5 + TypeScript + Vite.
 
-It has three pages. **Garden** is the day's work: your Anki reviews, which you can do right here, a drill of the meanings of words you failed,
+It has three pages. **Garden** is the day's work: your card reviews, a drill of the meanings of words you failed,
 listening, the story, a few AI-written sentences using your recent words, and the story's grammar that is due. **Start today** goes through reviews, trouble words, a duel, recordings, sentences and more in one go. **Practice** has everything you choose
-yourself: kana, vocabulary, your Anki cards, sentences, building sentences, verb forms, listening and mix-ups. **Read** is the daily story. Everything you answer goes into one learner profile on
-the server, shared by all your devices and readable by any AI you study with.
+yourself: kana, vocabulary, your Anki cards, sentences, building sentences, verb forms, listening and mix-ups. **Read** is the daily story. Everything you answer goes into your profile on
+the server, shared by all your devices. Everyone who logs in has their own. The owner's is also readable by any AI she studies with.
 
 ```sh
 npm install
 npm run dev      # http://localhost:5173
-npm run server   # http://localhost:8787: profile, Anki proxy, AI; also serves dist/
+cargo build --release --manifest-path cards/Cargo.toml   # the program that keeps the cards
+npm run server   # http://localhost:8787: profiles, cards, AI; also serves dist/
 npm run build    # static site in dist/
 npm run check    # type check
 npm test         # unit tests
 ```
 
-`nix develop` gives you a shell with Node and npm. GitHub runs the tests, the type check and the build on every push (`.github/workflows/check.yml`);
+`nix develop` gives you a shell with Node, npm, and what building `cards/` takes: Rust and protoc. GitHub runs the tests, the type check and the build on every push (`.github/workflows/check.yml`);
 `nix flake check` is only run by hand.
 
 `src/App.test.ts` opens the whole app in happy-dom and goes through the day's session as you would, by the names of buttons. Only what is outside the app is
@@ -29,7 +30,8 @@ doesn't know, so a new route needs a line in its `replies`. A new step of the se
 
 ## Server
 
-`server/` is plain Node (24+). Its one dependency is the kuromoji tokenizer, which checks stories. The
+`server/` is plain Node (24+). Its one npm dependency is the kuromoji tokenizer, which checks stories. It starts one
+program of its own for the cards, see [Cards](#cards). The
 drills work without the server, but Sentences, Story and syncing don't. Configure it with environment
 variables, listed in `server/index.ts`. For the Sentences and Story tabs, point it at
 albedo's proxy (`albedo proxy`, with the proxy extension on):
@@ -71,7 +73,9 @@ Without a login, the server only answers to IP addresses, names without a dot (`
 
 ### Backups
 
-Once a day the server copies its database to `DATA_DIR/backups/trainer-<date>.db` and keeps the last 14 copies. They are on the same disk,
+Once a day the server copies every database to `DATA_DIR/backups` and keeps the last 14 copies of each: the owner's profile as `trainer-<date>.db`, her
+cards in `cards/`, everyone else's in `learners/<account>/` in the same way, and who has which account in `accounts/`. Recordings and pictures
+aren't in there; adding the deck again brings them back. The copies are on the same disk,
 so have your own backup take that directory along. Copying `trainer.db` itself while the server runs can miss the latest answers. With the
 NixOS module it's `/var/lib/japanese-trainer/backups`.
 
@@ -155,7 +159,7 @@ session over the daemon's WebSocket, and starts from a fresh snapshot after ever
 ### Login
 
 With `OIDC_*` set, everything needs a login with your OpenID Connect server. Without it, whoever can reach
-the port can use the trainer, so keep it on a trusted network. For Kanidm:
+the port can use the trainer as its owner, so keep it on a trusted network. For Kanidm:
 
 ```sh
 kanidm group create trainer_users
@@ -167,22 +171,46 @@ kanidm system oauth2 show-basic-secret japanese-trainer    # goes in the client 
 ```
 
 The issuer is `https://<your kanidm>/oauth2/openid/japanese-trainer`. A login lasts 14 days, also if the
-account is removed from the group meanwhile. Everyone who may log in shares one learner profile.
+account is removed from the group meanwhile.
 
-### Reviews
+### Accounts
 
-`REVIEW_DECK` makes the Reviews bed on the Garden page open that deck; without it, the bed only shows what is due (made for Kaishi 1.5k). It drives the review
-screen of a real Anki through AnkiConnect, so scheduling, limits and undo are Anki's own. That Anki must be
-one nobody else uses, such as a headless one. A timer that syncs it is fine. Add-ons or scripts that change
-cards are not: undo takes back Anki's last change, whoever made it.
+Whoever the login server lets in gets an account at their first visit (`server/accounts.ts`), so to invite somebody, add them to the group. There are two tiers:
 
-- It syncs before and after a session, and 5 minutes after the last answer if you just walk away.
-- Sync your phone or PC before and after reviewing there. If the same card is answered in two places
-  between syncs, only one of the two schedules survives.
-- When it isn't certain what happened to an answer, for example because a sync changed the card on screen, the
-  session stops and you start again from where Anki is.
-- If Anki needs you to choose between two copies, reviews stop until you have. Nothing is overwritten.
-- Leave Anki's timebox setting off: its message would block a headless Anki.
+- **owner**: one person, with everything. Has the profile from before there were accounts.
+- **member**: everything but the AI: no story, sentences or tutor, and no choice of models. The server refuses those requests, the app only
+  explains. VOICEVOX is for everyone.
+
+`OWNER` says who the owner is, by username or subject as the login server sends them (`preferred_username`; Kanidm sends `name@domain` unless told to
+prefer short names). It counts once: from her first login on, the account belongs to that subject, which never changes, and not to
+the name. If it was wrong, the owner ends up in a new member account and the log says which name came; correct it and log in again.
+
+Each account has files of its own, so one can't see into another by a forgotten filter in a query: `trainer.db` for the owner and `learners/<account>.db` for everyone
+else, and `cards/<account>/`. `server/learners.ts` opens them. A route gets the `Learner` of whoever is asking, and has no other way to a profile.
+
+A browser that two people use keeps their things apart, too: `src/lib/account.ts` puts one account's local storage aside when another one logs in.
+`/mcp` and the API token are the owner's.
+
+### Cards
+
+**Cards** under Settings adds decks exported from Anki, picks the one to review, and sets how many new cards there are a day. Nothing talks to an Anki any more: `cards/` is a
+small Rust program around Anki's own library, which does the importing, scheduling, searching and undoing. So the queue, the intervals on the buttons and
+searches such as `rated:7` are Anki's. The server starts it once for everybody (`server/cards.ts`) and exchanges lines of JSON with it. It holds one ordinary Anki
+collection per account and closes those nobody has used for half an hour. `CARDS_BIN` names the program, if it isn't where cargo puts it.
+
+- **.apkg** adds a deck. Adding a newer version of one updates its notes and keeps your progress. New collections use FSRS.
+- **.colpkg** replaces the whole collection, with its history, settings and deck options. The one before stays as `before-import.anki2`, until the next time.
+- Reviews are kept here only. Going on in the Anki app as well would make for two histories that don't know about each other.
+- An answer sent twice counts once, and the device that starts reviewing last takes over. When it isn't certain that an answer was saved, the
+  session ends, and starting again shows where the cards really are (`server/review.ts`).
+- Uploads can be large (Kaishi 1.5k is 109 MB), so a proxy has to let them through: `client_max_body_size 2g;` for nginx.
+  `services.nginx.clientMaxBodySize` on NixOS.
+
+To move here from Anki: sync it one last time, **File › Export**, *Anki Collection Package* with media, and add the file under **Cards**. Words keep their ids, so progress in
+the trainer still belongs to the right ones. To go back, `cards/<account>/collection.anki2` opens in Anki.
+
+The Anki version is in `cards/Cargo.toml` and `nix/cards.nix`; change both, and the hash. The packages in `cards/fixtures/` were made by Anki itself with `make.py`, and
+`server/cards.test.ts` runs the real program on them. It's skipped when the program isn't built, except where `CARDS_BIN` is set, as on GitHub.
 
 ### For AI agents
 
@@ -250,8 +278,7 @@ To add a verb, put it in `LIST` in `verbs.ts`. One that looks like 食べる but
 
 ### On a NixOS server
 
-The flake's module runs the trainer. It reads your cards from an official Anki with AnkiConnect on the same
-machine. That Anki can run without a display (`QT_QPA_PLATFORM=offscreen`), and syncs with AnkiWeb as usual.
+The flake's module runs the trainer, with everything it needs for the cards.
 
 In your flake:
 
@@ -268,9 +295,9 @@ services.japanese-trainer = {
   oidc = {
     issuer = "https://idm.example.com/oauth2/openid/japanese-trainer";
     clientSecretFile = "/run/secrets/trainer-oidc";
+    owner = "you@idm.example.com";               # your username there, see Accounts
   };
   apiTokenFile = "/run/secrets/trainer-token";   # for AI agents, e.g. from `openssl rand -hex 32`
-  reviewDeck = "Kaishi 1.5k";
   ai = {
     baseUrl = "https://openrouter.ai/api/v1";
     model = "...";
@@ -282,12 +309,12 @@ services.japanese-trainer = {
   # };
   # voicevox.enable = true;                      # read aloud with VOICEVOX, see below
   # allowedNetworks = [ "10.0.0.0/24" ];         # if everything it talks to is in there
-  # anki.port = 8765;                            # AnkiConnect's port
 };
 
 services.nginx = {
   enable = true;
   recommendedProxySettings = true;
+  clientMaxBodySize = "2g";                      # decks from Anki come with their recordings
   virtualHosts."japanese.example.com" = {
     forceSSL = true;    # plus your certificate
     locations."/".proxyPass = "http://127.0.0.1:8787";
@@ -298,30 +325,23 @@ services.nginx = {
 The secrets are files on the server, written as strings: a Nix path, or one put into a string, would copy
 the secret to the world-readable store. They are read at start, so restart the service after changing one.
 
-AnkiConnect answers any program on the same machine, with or without the trainer's login. Keep it on
-127.0.0.1.
-
-`voicevox.enable = true` runs a VOICEVOX engine, reachable from this machine only (by any program on it, like AnkiConnect). Its runtime is free of charge but not free software, so
+`voicevox.enable = true` runs a VOICEVOX engine, reachable from this machine only (by any program on it). Its runtime is free of charge but not free software, so
 it has to be allowed:
 
 ```nix
 nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "voicevox-onnxruntime" ];
 ```
 
-Without a desktop Anki, and without `reviewDeck`, `anki.enable = true` runs `anki/bridge.py` instead: a small read-only client built on
-Anki's library. It needs `anki.username`, `anki.passwordFile` and `anki.syncUrl` for your own sync server
-(NixOS has `services.anki-sync-server`). It isn't for AnkiWeb, whose
-[terms](https://ankiweb.net/account/terms) don't allow third-party clients.
-
 The services run as throwaway users without privileges, in a root file system holding only their own
 packages, state and what name lookups and HTTPS need. They can listen on their own port only. By default they
 may connect anywhere; `allowedNetworks` limits that. `nix flake check -L` runs two setups in VMs and fails if
-the sandbox breaks something or gets looser. It doesn't include a real Kanidm or desktop Anki.
+the sandbox breaks something or gets looser. It doesn't include a real Kanidm.
 
 ## Layout
 
 ```
-server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts (Anki reviews), store.ts (SQLite),
+server/                 HTTP server: app.ts (routes), auth.ts (login), accounts.ts (who there is), learners.ts (what belongs to each),
+                        cards.ts (talks to cards/), review.ts (review sessions), store.ts (one learner's SQLite),
                         schedule.ts (drill intervals), ai.ts (AI requests),
                         practice.ts (writing and checking sentences), custom.ts (your own instructions), backup.ts (daily copies),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
@@ -331,13 +351,14 @@ server/                 HTTP server: app.ts (routes), auth.ts (login), review.ts
                         types.ts (shared),
                         grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
 offline/                Service worker that keeps the app on the device, and the Vite plugin that builds it
-anki/bridge.py          Headless Anki answering the AnkiConnect actions the trainer uses
+cards/                  Rust program that keeps everyone's Anki collections, with Anki's own library
 nix/                    Packages, NixOS module, VM test
 src/
   today/                Garden page (`today` in the code), how its drills are picked, and the day's session (session.ts)
   word/                 The page of one word: about.ts finds what is on it
   garden/               The look: plants, fields of words, and the scene around one word at a time
   review/               Reviewing a deck
+  cards/                Adding decks and choosing the one to review
   sentences/            Sentences tab: translate AI-written sentences
   story/                Story tab: reading, word and grammar explanations, the tutor, questions, grammar so far
   progress/             XP pop-ups, the page with all words and badges
@@ -360,7 +381,8 @@ src/
   lib/
     japanese/           Kana tokenizing, reading → romaji matcher, furigana alignment (+ tests)
     quiz/               Mode-agnostic: QuizItem/QuizResult, answer checking, naming mistakes (slip.ts), ResultTracker
-    anki.ts             Read-only AnkiConnect client
+    anki.ts             Looks cards up, on the server or in an Anki on this machine
+    account.ts          Keeps two people on one browser apart
     server.svelte.ts    Connection to server/: history sync, AI calls
     outbox.svelte.ts    Results waiting to be synced
     history.svelte.ts   Per-item study history + spaced-repetition schedule (all sources/modes)
@@ -372,7 +394,7 @@ src/
     Round.svelte        The words up next, to tap or filter, for vocabulary and Anki
     kana/               Kana chart rows
     vocab/              Words/phrases: filters (kana, JLPT, frequency, length, known kanji), smart picking
-    anki/               Words + example sentences from your Anki cards via AnkiConnect
+    anki/               Words + example sentences from your cards
   modes/                How to quiz; a mode can limit itself to some sources (`sources`)
     registry.ts         MODES
     single/             Type the reading, one item at a time
@@ -443,9 +465,8 @@ Reviews beyond the 15 stay due in Anki.
 
 ## Anki
 
-The **Anki** tab reads your cards live through [AnkiConnect](https://foosoft.net/projects/anki-connect/)
-(read-only). With the server running, it goes through the server, and nothing needs setting up in the
-browser. Without it, Anki has to be open on the same machine, and AnkiConnect's `webCorsOriginList` must include the page's
+The **Anki** tab practices the words on your cards, which the server keeps (see [Cards](#cards)). Without a server, it reads them from an Anki that is open on
+the same machine, through [AnkiConnect](https://foosoft.net/projects/anki-connect/) (read-only), whose `webCorsOriginList` must include the page's
 origin (e.g. `http://localhost:5173`). Pick a deck and which cards (studied, recently reviewed, …);
 the fields holding the word, reading/furigana, meaning and example sentence are guessed from their
 names per note type and can be changed under **Fields**. Words with neither furigana nor a reading
@@ -521,7 +542,7 @@ heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter 
   `sources/anki/notes.ts`), else in the word or sentence field itself. Cards without one are left out.
 - `GET /api/anki/audio?note=<id>&name=<file>` serves them. It only gives out audio files that note refers to,
   and needs a login like everything else. The browser asks AnkiConnect itself when there is no server.
-- It needs a desktop Anki with AnkiConnect. The headless bridge doesn't sync media.
+- They are there if the deck was exported from Anki with its media.
 
 ## Extending
 

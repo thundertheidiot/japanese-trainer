@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify, type JsonWebKey } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Store } from './store.ts'
+import type { Account, Accounts } from './accounts.ts'
 
 export interface OidcOptions {
   /** For Kanidm: https://idm.example.com/oauth2/openid/<client id> */
@@ -46,24 +46,24 @@ export const sameSecret = (a: string, b: string) => timingSafeEqual(sha256(a), s
 /** Login with an OpenID Connect server: authorization code flow with PKCE. Who may log in is up to that server. */
 export class Oidc {
   #opts: OidcOptions
-  #store: Store
+  #accounts: Accounts
   #secure: boolean
   #pending = new Map<string, Pending>()
   #discovery: Promise<Discovery> | null = null
 
-  constructor(opts: OidcOptions, store: Store) {
+  constructor(opts: OidcOptions, accounts: Accounts) {
     const url = new URL(opts.publicUrl)
     this.#secure = url.protocol === 'https:'
     requireHttps(opts.publicUrl, 'PUBLIC_URL')
     requireHttps(opts.issuer, 'OIDC_ISSUER')
     this.#opts = { ...opts, issuer: opts.issuer.replace(/\/+$/, '') }
-    this.#store = store
+    this.#accounts = accounts
   }
 
-  /** Name of the logged-in user, or null. */
-  user(req: IncomingMessage): string | null {
+  /** Who is logged in, or null. */
+  account(req: IncomingMessage): Account | null {
     const token = this.#cookie(req, 'session')
-    return token ? this.#store.sessionUser(sha256(token).toString('hex')) : null
+    return token ? this.#accounts.ofSession(sha256(token).toString('hex')) : null
   }
 
   async login(res: ServerResponse): Promise<void> {
@@ -99,13 +99,17 @@ export class Oidc {
     })
     const claims = await this.#verify(reply.id_token ?? '', d, p.nonce)
     const token = random()
-    this.#store.addSession(sha256(token).toString('hex'), String(claims.name ?? claims.preferred_username ?? claims.sub), Date.now() + SESSION_MS)
+    const subject = claims.sub as string
+    const username = typeof claims.preferred_username === 'string' ? claims.preferred_username : undefined
+    const account = this.#accounts.login({ issuer: d.issuer, subject, username, name: String(claims.name ?? username ?? subject) })
+    if (account.tier !== 'owner' && !this.#accounts.ownerKnown()) console.log(`login: ${username ?? subject} is not the OWNER that was set, so this is a member's account`)
+    this.#accounts.addSession(sha256(token).toString('hex'), account.id, Date.now() + SESSION_MS)
     this.#redirect(res, '/', [this.#setCookie('session', token, SESSION_MS), this.#setCookie('login', '', 0)])
   }
 
   logout(req: IncomingMessage, res: ServerResponse): void {
     const token = this.#cookie(req, 'session')
-    if (token) this.#store.dropSession(sha256(token).toString('hex'))
+    if (token) this.#accounts.dropSession(sha256(token).toString('hex'))
     res.setHeader('set-cookie', this.#setCookie('session', '', 0))
   }
 

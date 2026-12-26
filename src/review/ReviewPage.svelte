@@ -16,13 +16,13 @@
     onvoices: () => void
     /** Stop after this many answers; 0 goes on until nothing is left. */
     limit?: number
-    /** Enough was answered, nothing is left, or you stopped after some. Syncing comes after this. */
+    /** Enough was answered, nothing is left, or you stopped after some. */
     onfinish?: () => void
-    /** Whether an answer or the sync at the end is under way, which should be waited for. */
+    /** Whether an answer or closing the session is under way, which should be waited for. */
     onsettling?: (yes: boolean) => void
   } = $props()
 
-  /** How long the rain on a remembered word is seen at least; Anki often answers sooner. */
+  /** How long the rain on a remembered word is seen at least, as the server often answers sooner. */
   const POUR_MS = 420
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   let pour = $state(false)
@@ -33,7 +33,7 @@
   let error = $state('')
   /** The session is gone; only a new one helps. */
   let ended = $state(false)
-  let synced = $state<'no' | 'syncing' | 'yes'>('no')
+  let saved = $state<'no' | 'saving' | 'yes'>('no')
   let answered = $state(0)
   /** Had as many as asked for, whatever is left. */
   const enough = $derived(limit > 0 && answered >= limit)
@@ -42,7 +42,7 @@
   const canUndo = $derived(!!view?.canUndo && !busy && !ended && !closed)
   /** This page was left, by its own buttons or not. What arrives later is nobody's business. */
   let gone = false
-  $effect(() => onsettling?.(!!view && (busy || synced === 'syncing')))
+  $effect(() => onsettling?.(!!view && (busy || saved === 'saving')))
 
   const card = $derived(view?.card ? kaishiCard(view.card) : null)
 
@@ -61,7 +61,7 @@
     gone = true
     loading++
     drop()
-    // Skipped: the answers given, one still under way too, are synced all the same.
+    // Skipped: the answers given, one still under way too, are kept all the same.
     if (view && !closed && !ended && (answered || busy)) review.finish(view).then(() => refreshProgress(true), () => {})
   })
 
@@ -120,7 +120,7 @@
     view = null
     ended = false
     closed = false
-    synced = 'no'
+    saved = 'no'
     void run(review.start)
   }
   start()
@@ -149,19 +149,18 @@
   }
 
   async function finish() {
-    if (!view || synced === 'syncing') return
-    synced = 'syncing'
+    if (!view || saved === 'saving') return
+    saved = 'saving'
     closed = true
     error = ''
-    // At once: leaving while it syncs doesn't make it undone.
+    // At once: leaving meanwhile doesn't make it undone.
     if (answered || !view.card) onfinish?.()
     try {
-      const r = await review.finish(view)
-      synced = r.syncError ? 'no' : 'yes'
+      await review.finish(view)
+      saved = 'yes'
       if (answered) void refreshProgress(true)
-      error = r.syncError ?? ''
     } catch (e) {
-      synced = 'no'
+      saved = 'no'
       error = e instanceof Error ? e.message : String(e)
     }
   }
@@ -211,7 +210,7 @@
 {#snippet sentence(parts: Marked)}{#each parts as p, i (i)}{#if p.bold}<b>{@render ruby(p.segments)}</b>{:else}{@render ruby(p.segments)}{/if}{/each}{/snippet}
 
 <div class="top">
-  <button class="link" onclick={leave} disabled={busy || synced === 'syncing'}>← Finish</button>
+  <button class="link" onclick={leave} disabled={busy || saved === 'saving'}>← Finish</button>
   {#if view}
     <span class="counts" aria-label="Cards left">
       <span class="new" title="New">{view.counts.new}</span>
@@ -277,13 +276,13 @@
   <div class="done">
     <h2>{answered ? 'Done for now' : 'Nothing to review right now'}</h2>
     <p class="muted" role="status">
-      {synced === 'yes' ? 'Saved and synced. Sync your other devices before reviewing there.' : synced === 'syncing' ? 'Syncing…' : 'Your answers are saved in Anki but not synced yet.'}
+      {saved === 'saving' ? 'Saving…' : 'Your answers are saved.'}
     </p>
     {#if enough && view.card}<p class="muted">The rest stay due, in the Reviews bed.</p>{/if}
-    {#if !onfinish}<button class="btn" disabled={synced === 'syncing'} onclick={onclose}>Back to the garden</button>{/if}
+    {#if !onfinish}<button class="btn" disabled={saved === 'saving'} onclick={onclose}>Back to the garden</button>{/if}
   </div>
 {:else if !error}
-  <p class="muted" role="status">Syncing Anki…</p>
+  <p class="muted" role="status">Getting your cards…</p>
 {/if}
 
 <style>

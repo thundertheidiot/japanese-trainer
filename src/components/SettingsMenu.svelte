@@ -1,6 +1,7 @@
 <script lang="ts">
   import { logout, server } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
+  import { cardsDialog } from '../cards/cards.svelte'
   import ModelPicker from './ModelPicker.svelte'
 
   /** What applies everywhere, behind one button. */
@@ -38,6 +39,7 @@
     <span>Vertical text<small>Stories, review cards and practice sentences, right to left</small></span>
   </label>
   {#if open && server.ai}<ModelPicker />{/if}
+  {#if server.online && !server.loginNeeded}<button class="btn small ghost" onclick={() => { menu.hidePopover(); cardsDialog.open = true }}>Cards</button>{/if}
   {#if server.voice}<button class="btn small ghost" onclick={() => { menu.hidePopover(); onvoices() }}>Voices</button>{/if}
   {#if server.user}<p class="muted">{server.user} <button class="link" onclick={logout}>Log out</button></p>{/if}
 </div>

@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseReply } from './ai.ts'
+import type { AnkiCall } from './anki.ts'
 import { createApp } from './app.ts'
 import { conversation } from './practice.ts'
 import { Store, type Profile } from './store.ts'
+import { ownerWith } from './testing.ts'
 import type { CheckRequest, CheckResult, FailedSentence, ItemStat, PracticeConversation, PracticeSentence, StudyEvent } from './types.ts'
 
 const stat = (last: number, box = 1): ItemStat => ({ box, due: last, seen: 1, misses: 0, last })
@@ -138,14 +140,8 @@ describe('HTTP', () => {
         res.end(JSON.stringify({ id: `r${aiRequests.length}`, usage: { input_tokens: 900, output_tokens: 100, input_tokens_details: { cached_tokens: 800 } }, output: [{ type: 'message', content: [{ type: 'output_text', text: aiReply }] }] }))
       }),
     )
-    const ankiUrl = await listen(
-      createServer(async (req, res) => {
-        ankiCalls.push((await body(req)).action)
-        res.end(JSON.stringify({ result: ['Deck'], error: null }))
-      }),
-    )
     store = new Store(':memory:')
-    base = await listen(createApp({ store, staticDir: dir, ankiUrl, ai: { baseUrl: aiUrl, model: 'test' } }))
+    base = await listen(createApp({ ...ownerWith(store, { call: (async (action: string) => (ankiCalls.push(action), ['Deck'])) as AnkiCall }), staticDir: dir, ai: { baseUrl: aiUrl, model: 'test' } }))
   })
   afterEach(() => {
     for (const s of servers) s.close()
@@ -172,10 +168,10 @@ describe('HTTP', () => {
       new Promise<number>((r) => httpGet(`${to}/api/profile`, { headers: { host, origin: `http://${host}` } }, (res) => r(res.resume().statusCode!)))
     for (const host of ['127.0.0.1:8787', '[::1]:8787', 'localhost:5173', 'homeserver', 'pi.local', 'pi.home.arpa:8787']) expect(await as(base, host), host).toBe(200)
     for (const host of ['evil.example', 'evil.example:8787', '127.0.0.1.evil.example', 'local.evil.example', 'evil.example.']) expect(await as(base, host), host).toBe(403)
-    const named = await listen(createApp({ store, staticDir: '/nonexistent', ankiUrl: 'http://127.0.0.1:9', ai: null, publicUrl: 'http://trainer.example' }))
+    const named = await listen(createApp({ ...ownerWith(store), staticDir: '/nonexistent', ai: null, publicUrl: 'http://trainer.example' }))
     expect(await as(named, 'trainer.example')).toBe(200)
     expect(await as(named, 'evil.example')).toBe(403)
-    const dotted = await listen(createApp({ store, staticDir: '/nonexistent', ankiUrl: 'http://127.0.0.1:9', ai: null, publicUrl: 'http://trainer.example.' }))
+    const dotted = await listen(createApp({ ...ownerWith(store), staticDir: '/nonexistent', ai: null, publicUrl: 'http://trainer.example.' }))
     expect(await as(dotted, 'trainer.example.')).toBe(200)
   })
 

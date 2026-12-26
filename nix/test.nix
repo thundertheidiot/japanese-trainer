@@ -1,25 +1,13 @@
-# A whole setup in a VM: Anki's own sync server holding a collection, the headless Anki that
-# downloads it, and the trainer in front. Sync and AI go over HTTPS with a private CA, as the sandbox
-# must let through name lookups and the host's certificates. Run with `nix flake check -L`.
+# The trainer in a VM, with a deck exported from Anki. The AI is reached over HTTPS with a private CA, as the
+# sandbox must let through name lookups and the host's certificates. Run with `nix flake check -L`.
 { self, pkgs }:
 
 let
-  bridge = self.packages.${pkgs.stdenv.hostPlatform.system}.anki-bridge;
-  seed = pkgs.writeText "seed.py" ''
-    from anki.collection import Collection
-    col = Collection("/tmp/mine.anki2")
-    note = col.new_note(col.models.by_name("Basic"))
-    note["Front"], note["Back"] = "学校", "school"
-    col.add_note(note, col.decks.id("Kaishi"))
-    auth = col.sync_login("me", "secret", "http://127.0.0.1:27701/")
-    col.close_for_full_sync()
-    col.full_upload_or_download(auth=auth, server_usn=None, upload=True)
-  '';
   certs = pkgs.runCommand "test-certs" { nativeBuildInputs = [ pkgs.openssl ]; } ''
     mkdir $out && cd $out
     openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -subj "/CN=Test CA" -keyout ca.key -out ca.pem
-    openssl req -newkey rsa:2048 -nodes -subj "/CN=sync.test" -keyout key.pem -out csr.pem
-    echo "subjectAltName=DNS:sync.test,DNS:ai.test,DNS:idm.test" > ext
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=ai.test" -keyout key.pem -out csr.pem
+    echo "subjectAltName=DNS:ai.test,DNS:idm.test" > ext
     openssl x509 -req -in csr.pem -CA ca.pem -CAkey ca.key -days 36500 -extfile ext -out cert.pem
   '';
   https = locations: {
@@ -49,41 +37,25 @@ pkgs.testers.runNixOSTest {
   name = "japanese-trainer";
   nodes.machine = {
     imports = [ self.nixosModules.default ];
-    services.anki-sync-server = {
-      enable = true;
-      address = "127.0.0.1";
-      users = [ { username = "me"; password = "secret"; } ];
-    };
     security.pki.certificateFiles = [ "${certs}/ca.pem" ];
-    networking.hosts."127.0.0.1" = [ "sync.test" "ai.test" ];
+    networking.hosts."127.0.0.1" = [ "ai.test" ];
     services.nginx = {
       enable = true;
-      clientMaxBodySize = "100m";
-      virtualHosts."sync.test" = https { "/".proxyPass = "http://127.0.0.1:27701"; };
       virtualHosts."ai.test" = https { "= /v1/responses".alias = pkgs.writeText "reply.json" aiReply; };
       # Lets the static reply above answer POST requests.
       appendHttpConfig = "error_page 405 =200 $uri;";
     };
-    environment.etc."anki-password".text = "secret";
     environment.etc."ai-key".text = "key";
     services.japanese-trainer = {
       enable = true;
-      anki = {
-        enable = true;
-        username = "me";
-        passwordFile = "/etc/anki-password";
-        syncUrl = "https://sync.test/";
-      };
       ai = {
         baseUrl = "https://ai.test/v1";
         model = "test";
         apiKeyFile = "/etc/ai-key";
       };
     };
-    # Started by the test once the sync server has a collection.
-    systemd.services.japanese-trainer-anki.wantedBy = pkgs.lib.mkForce [ ];
   };
-  # With login and reviews on, and allowed to talk to nothing but itself. There is no Kanidm here, so
+  # With login on, and allowed to talk to nothing but itself. There is no Kanidm here, so
   # this covers getting to the login, and that nothing works without one.
   nodes.locked = {
     imports = [ self.nixosModules.default ];
@@ -100,7 +72,6 @@ pkgs.testers.runNixOSTest {
     services.japanese-trainer = {
       enable = true;
       publicUrl = "https://trainer.test";
-      reviewDeck = "Kaishi 100%";
       apiTokenFile = "/etc/api-token";
       allowedNetworks = [ ];
       ai = {
@@ -114,6 +85,7 @@ pkgs.testers.runNixOSTest {
       oidc = {
         inherit issuer;
         clientSecretFile = "/etc/oidc-secret";
+        owner = "me@idm.test";
       };
     };
   };
@@ -126,25 +98,25 @@ pkgs.testers.runNixOSTest {
         assert out["error"] is None, out
         return out["result"]
 
-    machine.wait_for_unit("anki-sync-server.service")
-    machine.wait_for_open_port(27701)
-    machine.succeed("PYTHONPATH=${pkgs.anki.lib}/${pkgs.anki.python.sitePackages} ${bridge.python}/bin/python ${seed}")
-
     machine.wait_for_unit("japanese-trainer.service")
     machine.wait_for_open_port(8787)
     machine.succeed("curl -sf localhost:8787/ | grep -q 'Japanese Practice'")
 
-    machine.succeed("systemctl start japanese-trainer-anki")
-    machine.wait_for_open_port(8765)
-    machine.wait_until_succeeds("curl -sf localhost:8765 -d '{\"action\": \"deckNames\"}' | grep -q Kaishi", timeout=60)
-    notes = anki("notesInfo", notes=anki("findNotes", query="deck:Kaishi"))
-    assert notes[0]["fields"]["Front"]["value"] == "学校", notes
+    # The cards' own program runs in the sandbox, and may write there.
+    out = machine.succeed("curl -sf 'localhost:8787/api/cards/import?schedule' --data-binary @${../cards/fixtures/scheduled.apkg}")
+    assert json.loads(out)["added"] == 25, out
+    notes = anki("notesInfo", notes=anki("findNotes", query="犬"))
+    assert notes[0]["fields"]["Word Meaning"]["value"] == "dog", notes
+    review = json.loads(machine.succeed("curl -sf localhost:8787/api/review/start -d '{}'"))
+    answer = json.dumps({"session": review["session"], "turn": 1, "grade": 3})
+    assert json.loads(machine.succeed(f"curl -sf localhost:8787/api/review/answer -d '{answer}'"))["turn"] == 2
 
-    # The learner profile survives a restart.
+    # What was learned and the cards survive a restart.
     machine.succeed("curl -sf localhost:8787/api/notes -d '{\"author\": \"test\", \"text\": \"mixes up シ and ツ\"}'")
     machine.succeed("systemctl restart japanese-trainer")
     machine.wait_for_open_port(8787)
     machine.succeed("curl -sf localhost:8787/api/profile | grep -q 'mixes up'")
+    assert len(anki("findNotes", query="")) == 25
 
     # The AI is reachable from inside the sandbox.
     words = json.dumps({"words": [{"id": "a", "text": "学校", "reading": "がっこう", "meaning": "school"}], "count": 1, "direction": "ja-en"})
@@ -168,7 +140,7 @@ pkgs.testers.runNixOSTest {
     locked.succeed(f"curl -sf -H 'Authorization: Bearer token' localhost:8787/mcp -d '{ping}'")
     locked.fail(f"curl -sf localhost:8787/mcp -d '{ping}'")
     config = json.loads(locked.succeed("curl -sf localhost:8787/api/config"))
-    assert config["reviewDeck"] == "Kaishi 100%" and config["login"] == {"user": None} and config["tutor"], config
+    assert config["login"] == {"user": None, "account": None, "tier": None} and not config["tutor"] and config["ai"] is None, config
     # The token for agents doesn't open the tutor.
     for request in ["'localhost:8787/api/story/chat?day=2026-01-01'", "localhost:8787/api/story/chat -d '{}'"]:
         code = locked.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -H 'Authorization: Bearer token' {request}")
@@ -191,14 +163,13 @@ pkgs.testers.runNixOSTest {
         # Its root holds nothing of the host's beyond what the module binds.
         etc = set(node.succeed(f"find /proc/{pid}/root/etc -mindepth 1 -maxdepth 1 -printf '%f\\n'").split())
         assert etc <= {"hosts", "nsswitch.conf", "resolv.conf", "ssl"}, etc
-        for path in ["bin/sh", "run/current-system", "var/lib/private/anki-sync-server", "home"]:
+        for path in ["bin/sh", "run/current-system", "home"]:
             node.fail(f"test -e /proc/{pid}/root/{path}")
         # 0 is locked down, 10 is wide open.
         print(node.succeed(f"systemd-analyze security --no-pager {unit} | tail -n 1"))
         node.succeed(f"systemd-analyze security --no-pager --threshold=11 {unit}")
 
     sandboxed(machine, "japanese-trainer")
-    sandboxed(machine, "japanese-trainer-anki")
     sandboxed(locked, "japanese-trainer")
     locked.succeed("systemctl show -P IPAddressDeny japanese-trainer | grep -q '0.0.0.0/0'")
 
@@ -209,6 +180,6 @@ pkgs.testers.runNixOSTest {
     locked.execute("systemctl restart japanese-trainer")
     locked.wait_until_succeeds("systemctl is-failed japanese-trainer")
     locked.succeed("journalctl -b -u japanese-trainer | grep -q 'file for API_TOKEN is empty'")
-    machine.fail("journalctl -b -u japanese-trainer -u japanese-trainer-anki | grep -iE 'sync failed|not permitted|denied'")
+    machine.fail("journalctl -b -u japanese-trainer | grep -iE 'not permitted|denied|panicked'")
   '';
 }

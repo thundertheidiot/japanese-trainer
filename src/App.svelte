@@ -31,6 +31,8 @@
   import { doneToday, markDone, type Step } from './today/done.svelte'
   import type { Pair } from './mixups/pairs'
   import Duel from './mixups/Duel.svelte'
+  import CardsDialog from './cards/CardsDialog.svelte'
+  import { cardsDialog } from './cards/cards.svelte'
 
   /** Words in one go from the garden. */
   const WATER = 15
@@ -238,7 +240,7 @@
     const mine = ++moves
     const items = await itemsFor(plants.slice(0, WATER).map((p) => p.id), await ankiUrl())
     if (mine !== moves) return
-    if (!items.length) throw new Error("These words can't be found any more. Is Anki running?")
+    if (!items.length) throw new Error("These words aren't on your cards any more.")
     start(items, MODE_FOR[skill])
   }
 
@@ -332,6 +334,7 @@
   {/if}
 </main>
 <Celebrate />
+{#if cardsDialog.open}<CardsDialog onclose={() => (cardsDialog.open = false)} />{/if}
 {#if pickingVoice}<VoicePicker onclose={() => (pickingVoice = false)} />{/if}
 
 <style>

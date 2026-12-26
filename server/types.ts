@@ -59,6 +59,8 @@ export interface SyncRequest {
   rounds?: StudyRound[]
   /** `cursor` of the last reply, to get only what changed since. Without it, or when the server no longer knows it, everything comes. */
   since?: string
+  /** Whose they are, as somebody else may have logged in since in another tab. */
+  account?: string
 }
 export interface SyncResponse {
   /** Changed since `since`, and every item the request was about. */
@@ -68,16 +70,16 @@ export interface SyncResponse {
 
 export interface ServerConfig {
   app: 'japanese-trainer'
-  /** Model name, or null when AI isn't set up. */
+  /** Model name, or null when AI isn't set up or not part of your account. */
   ai: string | null
   /** Whether there is a tutor to ask about the story. */
   tutor: boolean
   /** Whether there is a VOICEVOX engine to speak with. */
   voice: boolean
-  /** Deck that can be reviewed here, or null when reviews are off. */
+  /** Deck that reviews are from, or null before you have any cards. */
   reviewDeck: string | null
   /** Null when the server has no login; `user` is null until you've logged in. */
-  login: { user: string | null } | null
+  login: { user: string | null; account: string | null; tier: 'owner' | 'member' | null } | null
 }
 
 /** What the AI does. Each can have a model of its own. */
@@ -135,8 +137,27 @@ export interface ReviewState {
 
 export interface ReviewStatus {
   counts: ReviewCounts
-  /** Why the last sync failed, if it did. */
-  syncError: string | null
+}
+
+export interface CardDeck {
+  name: string
+  /** With those in the decks below it. */
+  cards: number
+  /** New cards a day; null for a filtered deck, which has no limit. */
+  newPerDay: number | null
+}
+
+export interface CardsState {
+  decks: CardDeck[]
+  /** The one reviews are from. */
+  reviewDeck: string | null
+}
+
+/** What an import did, in notes. */
+export interface CardImport {
+  found: number
+  added: number
+  updated: number
 }
 
 export interface StudyWord {

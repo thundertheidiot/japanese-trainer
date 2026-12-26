@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp } from './app.ts'
 import { chooseGrammar, grammarItemId, grammarQuestions } from './grammar.ts'
 import { Store } from './store.ts'
+import { ownerWith } from './testing.ts'
 import { Stories } from './story.ts'
 import type { StoryEpisode, StoryState, StudyWord } from './types.ts'
 
@@ -51,7 +52,7 @@ beforeEach(async () => {
     }),
   )
   store = new Store(':memory:')
-  base = await listen(createApp({ store, staticDir: '/nonexistent', ankiUrl: '', ai: ai() }))
+  base = await listen(createApp({ ...ownerWith(store), staticDir: '/nonexistent', ai: ai() }))
 })
 afterEach(() => {
   for (const s of servers) s.close()

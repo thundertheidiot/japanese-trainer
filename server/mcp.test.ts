@@ -10,6 +10,7 @@ import { createApp } from './app.ts'
 import { ankiReviews, overview } from './learner.ts'
 import { createMcp } from './mcp.ts'
 import { Store } from './store.ts'
+import { ownerWith } from './testing.ts'
 import type { StudyEvent } from './types.ts'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -31,7 +32,7 @@ beforeEach(() => {
   store = new Store(':memory:')
 })
 const call = async (name: string, args: object = {}) => {
-  const r = (await createMcp(store, anki, 'K')({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })) as {
+  const r = (await createMcp(store, anki, () => 'K')({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })) as {
     result: { content: { text: string }[]; isError: boolean }
   }
   return { error: r.result.isError, text: r.result.content[0].text, data: r.result.isError ? null : JSON.parse(r.result.content[0].text) }
@@ -141,7 +142,7 @@ let server: Server | null = null
 afterEach(() => server?.close())
 
 it('needs the token, and speaks the protocol', async () => {
-  server = createApp({ store, staticDir: '/nonexistent', ankiUrl: 'http://127.0.0.1:9', ai: null, apiToken: 'tok' })
+  server = createApp({ ...ownerWith(store), staticDir: '/nonexistent', ai: null, apiToken: 'tok' })
   await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r))
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`
   const headers = { authorization: 'Bearer tok' }

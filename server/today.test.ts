@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import { createApp, type AppOptions } from './app.ts'
 import { studyDay } from './schedule.ts'
 import { Store } from './store.ts'
+import { ownerWith } from './testing.ts'
 import { addDone } from './today.ts'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -31,7 +32,7 @@ it('is not put off by a device with the wrong date', () => {
 it('is kept over HTTP for whoever is logged in only', async () => {
   const store = new Store(':memory:')
   const post = async (auth: AppOptions['auth'], body: unknown) => {
-    const server = createApp({ store, staticDir: '/nonexistent', ankiUrl: 'http://127.0.0.1:1', ai: null, auth, apiToken: 'token' })
+    const server = createApp({ ...ownerWith(store), staticDir: '/nonexistent', ai: null, auth, apiToken: 'token' })
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     try {
       const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/today`, { method: 'POST', body: JSON.stringify(body), headers: { authorization: 'Bearer token' } })
@@ -44,5 +45,5 @@ it('is kept over HTTP for whoever is logged in only', async () => {
   expect(await post(null, { day, done: ['review'] })).toEqual({ status: 200, body: { day, done: ['review'] } })
   expect(await post(null, { day, done: [] })).toEqual({ status: 200, body: { day, done: ['review'] } })
   for (const bad of [{}, { day: 'x', done: [] }, { day, done: 'review' }, { day, done: [5] }, { day, done: ['<b>'] }, { day, done: Array(50).fill('a') }]) expect((await post(null, bad)).status).toBe(400)
-  expect((await post({ user: () => null } as never, { day, done: [] })).status).toBe(401)
+  expect((await post({ account: () => null } as never, { day, done: [] })).status).toBe(401)
 })

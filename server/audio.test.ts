@@ -1,10 +1,13 @@
-import { createServer, type Server } from 'node:http'
+import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { AnkiCall } from './anki.ts'
 import { createApp } from './app.ts'
+import type { Cards } from './cards.ts'
 import { Store } from './store.ts'
+import { ownerWith } from './testing.ts'
 
-/** An Anki with two notes that would hand out any file it's asked for. */
+/** Two notes, whose cards would hand out any file they're asked for. */
 const NOTES: Record<number, string> = {
   1: '犬[sound:inu.mp3]<img src="inu.webp"> [sound:a &amp; b.OGG]',
   2: '[sound:neko.mp3][sound:../collection.mp3][sound:gone.mp3][sound:page.html]',
@@ -12,7 +15,6 @@ const NOTES: Record<number, string> = {
 let servers: Server[] = []
 let base = ''
 let asked: string[] = []
-let bridge = false
 
 const listen = async (s: Server) => {
   servers.push(s)
@@ -22,20 +24,14 @@ const listen = async (s: Server) => {
 
 beforeEach(async () => {
   asked = []
-  bridge = false
-  const ankiUrl = await listen(
-    createServer(async (req, res) => {
-      let body = ''
-      for await (const c of req) body += c
-      const { action, params } = JSON.parse(body)
-      const reply = (result: unknown, error: string | null = null) => res.end(JSON.stringify({ result, error }))
-      if (action === 'notesInfo') return reply(params.notes.map((id: number) => (NOTES[id] ? { noteId: id, fields: { Front: { value: NOTES[id], order: 0 } } } : {})))
-      if (action !== 'retrieveMediaFile' || bridge) return reply(null, 'unsupported action')
-      asked.push(params.filename)
-      reply(params.filename === 'gone.mp3' ? false : Buffer.from(`file ${params.filename}`).toString('base64'))
-    }),
-  )
-  base = await listen(createApp({ store: new Store(':memory:'), staticDir: '/nonexistent', ankiUrl, ai: null }))
+  const cards: Cards = {
+    call: (async (_: string, { notes }: { notes: number[] }) => notes.map((id) => (NOTES[id] ? { noteId: id, fields: { Front: { value: NOTES[id], order: 0 } } } : {}))) as unknown as AnkiCall,
+    async file(name) {
+      asked.push(name)
+      return name === 'gone.mp3' ? null : Buffer.from(`file ${name}`)
+    },
+  }
+  base = await listen(createApp({ ...ownerWith(new Store(':memory:'), cards), staticDir: '/nonexistent', ai: null }))
 })
 afterEach(() => {
   for (const s of servers) s.close()
@@ -69,10 +65,6 @@ it.each([
   expect(asked).toEqual([])
 })
 
-it('says so when Anki has no such file or no media at all', async () => {
+it('says so when there is no such file', async () => {
   expect((await get(2, 'gone.mp3')).status).toBe(404)
-  bridge = true
-  const res = await get(1, 'inu.mp3')
-  expect(res.status).toBe(501)
-  expect(((await res.json()) as { error: string }).error).toContain('recordings')
 })

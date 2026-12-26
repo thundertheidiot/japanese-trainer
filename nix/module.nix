@@ -12,17 +12,14 @@ let
   # systemd gives % a meaning of its own, and drops a variable it can't make sense of.
   escape = lib.replaceStrings [ "%" ] [ "%%" ];
 
-  secretFiles = lib.filterAttrs (_: file: file != null) (
-    {
-      "oidc.clientSecretFile" = cfg.oidc.clientSecretFile;
-      apiTokenFile = cfg.apiTokenFile;
-      "ai.apiKeyFile" = cfg.ai.apiKeyFile;
-      "albedo.tokenFile" = cfg.albedo.tokenFile;
-    }
-    // lib.optionalAttrs cfg.anki.enable { "anki.passwordFile" = cfg.anki.passwordFile; }
-  );
+  secretFiles = lib.filterAttrs (_: file: file != null) {
+    "oidc.clientSecretFile" = cfg.oidc.clientSecretFile;
+    apiTokenFile = cfg.apiTokenFile;
+    "ai.apiKeyFile" = cfg.ai.apiKeyFile;
+    "albedo.tokenFile" = cfg.albedo.tokenFile;
+  };
 
-  # Both services see a root file system with only their own packages, their state directory, the
+  # The services see a root file system with only their own packages, their state directory, the
   # files below, and /proc, /sys and /dev cut down by systemd. nix/test.nix checks this.
   sandbox = port: {
     confinement = {
@@ -106,6 +103,11 @@ let
   };
 in
 {
+  imports = map (name: lib.mkRemovedOptionModule ([ "services" "japanese-trainer" ] ++ name) "The trainer keeps the cards itself now. See docs/guide.md for moving yours from Anki.") [
+    [ "reviewDeck" ]
+    [ "anki" ]
+  ];
+
   options.services.japanese-trainer = {
     enable = mkEnableOption "the Japanese trainer";
     package = mkOption {
@@ -160,55 +162,19 @@ in
         example = "/run/secrets/trainer-oidc";
         description = "File on the server holding the client secret.";
       };
+      owner = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "me@idm.example.com";
+        description = "Your username as the login server sends it (Kanidm: name@domain, unless told to prefer short names). Whoever logs in with it first gets the owner's account: the progress from before there were accounts, and the AI. Everyone else who may log in gets an account of their own.";
+      };
     };
 
     apiTokenFile = mkOption {
       type = types.nullOr types.str;
       default = null;
       example = "/run/secrets/trainer-token";
-      description = "File holding a token for AI agents: with it they can read the learner's data over MCP (/mcp) and leave notes.";
-    };
-
-    reviewDeck = mkOption {
-      type = types.nullOr types.str;
-      default = null;
-      example = "Kaishi 1.5k";
-      description = "Anki deck to review in the trainer; null turns reviews off. Uses the review screen of the Anki on this machine, so nobody else should be using that window.";
-    };
-
-    anki = {
-      enable = mkEnableOption "the built-in headless Anki, which needs your own Anki sync server. When off, the trainer uses the AnkiConnect already running on this machine";
-      package = mkOption {
-        type = types.package;
-        default = packages.anki-bridge;
-        defaultText = "the flake's package";
-        description = "Headless Anki package to run.";
-      };
-      username = mkOption {
-        type = types.str;
-        example = "me";
-        description = "User name on your Anki sync server.";
-      };
-      passwordFile = mkOption {
-        type = types.str;
-        example = "/run/secrets/anki-sync";
-        description = "File on the server holding the password. Not a Nix path, which would copy it to the store.";
-      };
-      syncUrl = mkOption {
-        type = types.str;
-        example = "http://127.0.0.1:27701/";
-        description = "Your own Anki sync server, e.g. services.anki-sync-server. Not AnkiWeb: its terms allow only the official apps.";
-      };
-      syncMinutes = mkOption {
-        type = types.ints.positive;
-        default = 15;
-        description = "Minutes between syncs. Opening the Today page syncs too.";
-      };
-      port = mkOption {
-        type = types.port;
-        default = 8765;
-        description = "Local port of AnkiConnect, or of the built-in headless Anki.";
-      };
+      description = "File holding a token for AI agents: with it they can read the owner's data over MCP (/mcp) and leave notes.";
     };
 
     voicevox = {
@@ -294,30 +260,19 @@ in
       {
         assertion = cfg.oidc.issuer == null || (
           cfg.oidc.clientSecretFile != null
+          && cfg.oidc.owner != null
           && lib.hasPrefix "https://" (toString cfg.publicUrl)
           && lib.hasPrefix "https://" cfg.oidc.issuer
         );
-        message = "services.japanese-trainer.oidc needs clientSecretFile, and https:// addresses in issuer and publicUrl.";
-      }
-      {
-        assertion = cfg.reviewDeck == null || cfg.oidc.issuer != null;
-        message = "services.japanese-trainer.reviewDeck needs login (oidc): reviews change your Anki collection.";
-      }
-      {
-        assertion = cfg.reviewDeck == null || !cfg.anki.enable;
-        message = "services.japanese-trainer.reviewDeck needs a real Anki with AnkiConnect; the built-in headless one (anki.enable) is read-only.";
+        message = "services.japanese-trainer.oidc needs clientSecretFile, owner, and https:// addresses in issuer and publicUrl.";
       }
       {
         assertion = lib.all (file: lib.hasPrefix "/" file && !lib.hasPrefix builtins.storeDir file) (lib.attrValues secretFiles);
         message = "services.japanese-trainer: ${lib.concatStringsSep ", " (lib.attrNames secretFiles)} must be absolute paths outside the Nix store, which everyone can read.";
       }
       {
-        assertion = cfg.anki.port != cfg.port && cfg.anki.port >= (if cfg.anki.enable then 1024 else 1);
-        message = "services.japanese-trainer.anki.port must differ from the trainer's port, and be 1024 or higher with anki.enable.";
-      }
-      {
-        assertion = !cfg.voicevox.enable || (cfg.voicevox.port >= 1024 && !(lib.elem cfg.voicevox.port [ cfg.port cfg.anki.port ]));
-        message = "services.japanese-trainer.voicevox.port must be 1024 or higher, and differ from the trainer's and Anki's ports.";
+        assertion = !cfg.voicevox.enable || (cfg.voicevox.port >= 1024 && cfg.voicevox.port != cfg.port);
+        message = "services.japanese-trainer.voicevox.port must be 1024 or higher, and differ from the trainer's port.";
       }
       {
         assertion = cfg.port >= 1024;
@@ -338,7 +293,6 @@ in
         HOST = escape cfg.address;
         PORT = toString cfg.port;
         DATA_DIR = "%S/japanese-trainer";
-        ANKI_URL = "http://127.0.0.1:${toString cfg.anki.port}";
         # Trust the host's certificates, so an AI server with a private CA works.
         NODE_OPTIONS = "--use-system-ca";
         SSL_CERT_FILE = caBundle;
@@ -361,9 +315,9 @@ in
         OIDC_ISSUER = escape cfg.oidc.issuer;
         OIDC_CLIENT_ID = escape cfg.oidc.clientId;
         OIDC_CLIENT_SECRET_FILE = "%d/oidc-secret";
+        OWNER = escape cfg.oidc.owner;
       }
-      // lib.optionalAttrs (cfg.apiTokenFile != null) { API_TOKEN_FILE = "%d/api-token"; }
-      // lib.optionalAttrs (cfg.reviewDeck != null) { REVIEW_DECK = escape cfg.reviewDeck; };
+      // lib.optionalAttrs (cfg.apiTokenFile != null) { API_TOKEN_FILE = "%d/api-token"; };
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
         StateDirectory = "japanese-trainer";
@@ -399,28 +353,6 @@ in
         # It has no business on the network at all.
         IPAddressDeny = lib.mkForce "any";
         IPAddressAllow = lib.mkForce [ "localhost" ];
-      };
-    } ]);
-
-    systemd.services.japanese-trainer-anki = mkIf cfg.anki.enable (lib.mkMerge [ (sandbox cfg.anki.port) {
-      description = "Headless Anki for the Japanese trainer";
-      wantedBy = [ "multi-user.target" ];
-      wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
-      environment = {
-        ANKI_DATA_DIR = "%S/japanese-trainer-anki";
-        ANKI_USERNAME = escape cfg.anki.username;
-        ANKI_PASSWORD_FILE = "%d/password";
-        ANKI_SYNC_MINUTES = toString cfg.anki.syncMinutes;
-        ANKI_BRIDGE_PORT = toString cfg.anki.port;
-        ANKI_SYNC_URL = escape cfg.anki.syncUrl;
-        SSL_CERT_FILE = caBundle;
-      };
-      serviceConfig = {
-        ExecStart = lib.getExe' cfg.anki.package "anki-bridge";
-        StateDirectory = "japanese-trainer-anki";
-        LoadCredential = "password:${escape cfg.anki.passwordFile}";
-        MemoryDenyWriteExecute = true;
       };
     } ]);
   };

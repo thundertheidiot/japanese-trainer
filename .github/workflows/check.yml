@@ -10,13 +10,26 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env:
+      # Naming it also makes the tests insist on it.
+      CARDS_BIN: ${{ github.workspace }}/cards/target/release/trainer-cards
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            cards/target
+          key: cards-${{ hashFiles('cards/Cargo.lock', 'cards/src/**') }}
+          restore-keys: cards-
+      - run: sudo apt-get install -y protobuf-compiler
+      - run: cargo build --release --locked --manifest-path cards/Cargo.toml
       - run: npm ci
       - run: npm test
       - run: npm run check

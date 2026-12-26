@@ -4,6 +4,7 @@ import { createApp, type AppOptions } from './app.ts'
 import { changePairs, mixupAnswers } from './mixups.ts'
 import { MAX_PAIRS } from './pairs.ts'
 import { Store } from './store.ts'
+import { ownerWith } from './testing.ts'
 import type { StudyEvent } from './types.ts'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -33,7 +34,7 @@ it('returns wrong answers and all duel answers of the last 180 days, oldest firs
 
 it('is served to whoever is logged in only', async () => {
   const get = async (auth: AppOptions['auth']) => {
-    const server = createApp({ store: storeWith(event('1', { at: Date.now() })), staticDir: '/nonexistent', ankiUrl: 'http://127.0.0.1:1', ai: null, auth, apiToken: 'token' })
+    const server = createApp({ ...ownerWith(storeWith(event('1', { at: Date.now() }))), staticDir: '/nonexistent', ai: null, auth, apiToken: 'token' })
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     try {
       const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/mixups`, { headers: { authorization: 'Bearer token' } })
@@ -43,7 +44,7 @@ it('is served to whoever is logged in only', async () => {
     }
   }
   expect(await get(null)).toMatchObject({ status: 200, body: { answers: [{ uid: '1' }] } })
-  expect((await get({ user: () => null } as never)).status).toBe(401)
+  expect((await get({ account: () => null } as never)).status).toBe(401)
 })
 
 describe('pairs the learner added', () => {
@@ -68,7 +69,7 @@ describe('pairs the learner added', () => {
 
   it('are changed over HTTP by whoever is logged in only', async () => {
     const post = async (auth: AppOptions['auth'], body: unknown) => {
-      const server = createApp({ store: storeWith(), staticDir: '/nonexistent', ankiUrl: 'http://127.0.0.1:1', ai: null, auth, apiToken: 'token' })
+      const server = createApp({ ...ownerWith(storeWith()), staticDir: '/nonexistent', ai: null, auth, apiToken: 'token' })
       await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
       try {
         const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/mixups/pairs`
@@ -81,6 +82,6 @@ describe('pairs the learner added', () => {
     const changes = [{ uid: '1', add: pair('a', 'b') }]
     expect(await post(null, { changes })).toEqual({ status: 200, body: { pairs: [pair('a', 'b')] } })
     expect((await post(null, {})).status).toBe(400)
-    expect((await post({ user: () => null } as never, { changes })).status).toBe(401)
+    expect((await post({ account: () => null } as never, { changes })).status).toBe(401)
   })
 })

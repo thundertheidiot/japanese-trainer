@@ -115,7 +115,7 @@
     }
     if (mine !== round) return false
     if (!clips.length && !log.length) {
-      error = missing ? "Anki doesn't have the files of these recordings. Sync its media, then try again." : 'None of these recordings can be played here.'
+      error = missing ? 'The files of these recordings are missing. Export the deck from Anki with its media and add it again.' : 'None of these recordings can be played here.'
       phase = 'setup'
       return false
     }
@@ -279,7 +279,7 @@
     </label>{/if}
   </div>
   {#if ready && !server.ai && s.what === 'sentence' && s.answer === 'meaning'}
-    <p class="muted small">No AI is set up to check translations, so you'll compare your answer yourself.</p>
+    <p class="muted small">There is no AI to check translations here, so you'll compare your answer yourself.</p>
   {/if}
   <button class="btn" disabled={!ready} onclick={start}>Start</button>
 {:else if phase === 'loading'}
@@ -338,7 +338,7 @@
   <p class="muted small keys">Shift+Enter plays it again, Alt+Enter slower.</p>
 {:else if phase === 'done'}
   <h2>{log.filter((o) => o.right).length} of {log.length} right</h2>
-  {#if missing}<p class="muted">{missing === 1 ? '1 recording was' : `${missing} recordings were`} left out because Anki doesn't have the file.</p>{/if}
+  {#if missing}<p class="muted">{missing === 1 ? '1 recording was' : `${missing} recordings were`} left out because the file is missing.</p>{/if}
   {#each log.filter((o) => o.verdict !== 'correct') as o (o.clip.noteId)}
     <div class="card review">
       <div>

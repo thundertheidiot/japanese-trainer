@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp } from './app.ts'
 import { Store } from './store.ts'
+import { ownerWith } from './testing.ts'
 import type { VoiceRequest, VoiceState } from './types.ts'
 import { cleanVoices, DEFAULT_VOICES, voiceOf } from './voice-cast.ts'
 import { prune, sound, Voice } from './voice.ts'
@@ -46,7 +47,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'voice-'))
   engine = fakeEngine()
   const voice = new Voice(`http://127.0.0.1:${await listen(engine)}/`, dir, [50])
-  base = `http://127.0.0.1:${await listen(createApp({ store: new Store(':memory:'), staticDir: '', ankiUrl: '', ai: null, voice }))}`
+  base = `http://127.0.0.1:${await listen(createApp({ ...ownerWith(new Store(':memory:')), staticDir: '', ai: null, voice }))}`
 })
 afterEach(() => {
   for (const s of servers) s.close()

@@ -1,0 +1,132 @@
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Accounts, type Account } from './accounts.ts'
+import { createApp } from './app.ts'
+import { backUp } from './backup.ts'
+import { CardConflict, CardService } from './cards.ts'
+import { ankiReviews } from './learner.ts'
+import { Learners } from './learners.ts'
+import type { CardsState, ReviewState } from './types.ts'
+
+const PROGRAM = process.env.CARDS_BIN || join(import.meta.dirname, '../cards/target/release/trainer-cards')
+const fixture = (name: string) => join(import.meta.dirname, '../cards/fixtures', name)
+const DECK = 'Kaishi 1.5k'
+
+it('says so when the program is missing', async () => {
+  await expect(new CardService('/nonexistent', '/nonexistent').of('a').call('decks')).rejects.toThrow('missing')
+})
+
+// Building it takes Rust; CI sets CARDS_BIN, so there it can't be forgotten.
+describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages made by Anki itself', () => {
+  let service: CardService
+  let learners: Learners
+  let accounts: Accounts
+  let friend: Account
+  let server: Server
+  let base: string
+  let who: Account
+  let dir: string
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'trainer-'))
+    service = new CardService(PROGRAM, join(dir, 'cards'))
+    learners = new Learners(dir, service)
+    accounts = new Accounts(join(dir, 'accounts.db'))
+    friend = accounts.login({ issuer: 'i', subject: 's', name: 'Friend' })
+    who = accounts.owner()
+    const auth = { account: () => who } as never
+    server = createApp({ accounts, learners, cards: service, staticDir: '', ai: null, auth })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  })
+  afterEach(() => {
+    server.close()
+    service.stop()
+  })
+
+  const send = (file: string, query = '?schedule') => fetch(`${base}/api/cards/import${query}`, { method: 'POST', body: readFileSync(file) })
+  const post = async <T>(path: string, body: unknown = {}) => (await fetch(base + path, { method: 'POST', body: JSON.stringify(body) })).json() as Promise<T>
+  const cards = async () => (await (await fetch(`${base}/api/cards`)).json()) as CardsState
+
+  it.each(['scheduled.apkg', 'legacy.apkg'])('takes over the words, reviews and recordings of %s', async (name) => {
+    expect(await cards()).toEqual({ decks: [], reviewDeck: null })
+    expect(await (await send(fixture(name))).json()).toEqual({ found: 25, added: 25, updated: 0 })
+    expect(await cards()).toEqual({ decks: [{ name: DECK, cards: 25, newPerDay: 20 }], reviewDeck: DECK })
+    const { call, file } = learners.of(who).cards
+    expect(await call('findNotes', { query: '-is:new' })).toHaveLength(12)
+    const [dog] = await call<number[]>('findNotes', { query: `"deck:${DECK}" 犬` })
+    expect(await call('notesInfo', { notes: [dog, 1] })).toMatchObject([{ noteId: dog, modelName: DECK, fields: { Word: { value: '犬', order: 0 } } }, {}])
+    expect((await file('inu.mp3'))?.toString()).toBe('not really a recording')
+    expect(await file('../collection.anki2')).toBeNull()
+    const log = await ankiReviews(call, DECK, 3650)
+    expect(log.byDay.reduce((n, d) => n + d.reviews, 0)).toBe(12)
+    // Nothing of the upload stays.
+    expect(readdirSync(service.folder(who.id)).filter((f) => f.startsWith('upload'))).toEqual([])
+  })
+
+  it('leaves the schedule behind when asked to, and keeps progress when a deck is imported again', async () => {
+    await send(fixture('scheduled.apkg'), '')
+    const { call } = learners.of(who).cards
+    expect(await call('findCards', { query: '-is:new' })).toEqual([])
+    let s = await post<ReviewState>('/api/review/start')
+    expect(s.counts).toEqual({ new: 20, learning: 0, review: 0 })
+    s = await post<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade: 4 })
+    expect(await (await send(fixture('plain.apkg'))).json()).toMatchObject({ added: 0 })
+    expect(await call('findCards', { query: '-is:new' })).toHaveLength(1)
+  })
+
+  it('reviews, undoes and counts, like Anki', async () => {
+    await send(fixture('plain.apkg'))
+    let s = await post<ReviewState>('/api/review/start')
+    const first = s.card!
+    expect(first.intervals).toEqual(['<1m', '<6m', '<10m', expect.stringMatching(/^\dd$/)])
+    expect((await fetch(`${base}/api/review/media?name=inu.mp3`)).status).toBe(200)
+    s = await post<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade: 3 })
+    expect(s).toMatchObject({ counts: { new: 19, learning: 1, review: 0 }, canUndo: true })
+    s = await post<ReviewState>('/api/review/undo', { session: s.session, turn: s.turn })
+    expect(s).toMatchObject({ card: first, counts: { new: 20, learning: 0, review: 0 }, canUndo: false })
+    expect(await post('/api/cards/new', { deck: DECK, count: 5 })).toMatchObject({ decks: [{ newPerDay: 5 }] })
+    expect((await post<ReviewState>('/api/review/start')).counts.new).toBe(5)
+    const { call } = learners.of(who).cards
+    await expect(call('answer', { deck: DECK, cardId: 1, log: 0, grade: 3, took: 0 })).rejects.toThrow(CardConflict)
+  })
+
+  it('moves a whole collection here', async () => {
+    await send(fixture('plain.apkg'))
+    expect(await (await send(fixture('whole.colpkg'), '?whole')).json()).toMatchObject({ added: 25 })
+    expect(await learners.of(who).cards.call('findCards', { query: '-is:new' })).toHaveLength(12)
+    // Something that isn't one doesn't take away what is there.
+    const bad = await send(fixture('make.py'), '?whole')
+    expect([bad.status, await bad.json()]).toEqual([400, { error: "That isn't a file exported from Anki" }])
+    expect(await learners.of(who).cards.call('findCards', { query: '' })).toHaveLength(25)
+  })
+
+  it('keeps accounts apart', async () => {
+    await send(fixture('scheduled.apkg'))
+    who = friend
+    expect(await cards()).toEqual({ decks: [], reviewDeck: null })
+    expect((await fetch(`${base}/api/review`)).status).toBe(404)
+    await send(fixture('plain.apkg'))
+    let s = await post<ReviewState>('/api/review/start')
+    s = await post<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade: 3 })
+    const reviewed = async (account: Account) => (await learners.of(account).cards.call<number[]>('findCards', { query: '-is:new' })).length
+    expect([await reviewed(accounts.owner()), await reviewed(friend)]).toEqual([12, 1])
+    who = accounts.owner()
+    // Somebody else's session is none of theirs.
+    expect((await fetch(`${base}/api/review/answer`, { method: 'POST', body: JSON.stringify({ session: s.session, turn: s.turn, grade: 3 }) })).status).toBe(409)
+  })
+
+  it('makes a copy that opens as a collection', async () => {
+    await send(fixture('scheduled.apkg'))
+    const { call } = learners.of(who).cards
+    const copy = await backUp({ copyTo: (path) => call('copyTo', { path }) }, join(dir, 'backups'))
+    const restored = service.folder('restored')
+    mkdirSync(restored)
+    copyFileSync(copy!, join(restored, 'collection.anki2'))
+    expect(await service.of('restored').call('findCards', { query: '-is:new' })).toHaveLength(12)
+  })
+})

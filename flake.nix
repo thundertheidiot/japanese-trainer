@@ -1,5 +1,5 @@
 {
-  description = "Japanese practice, built around your own Anki cards";
+  description = "Japanese practice, built around your own cards";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -9,11 +9,15 @@
     in
     {
       packages = forAll (pkgs: {
-        default = pkgs.callPackage ./nix/package.nix { };
-        anki-bridge = pkgs.callPackage ./nix/anki-bridge.nix { };
+        default = pkgs.callPackage ./nix/package.nix { trainer-cards = pkgs.callPackage ./nix/cards.nix { }; };
+        cards = pkgs.callPackage ./nix/cards.nix { };
       });
-      # `nix develop`: Node and npm, in the version the server runs on.
-      devShells = forAll (pkgs: { default = pkgs.mkShell { packages = [ pkgs.nodejs_24 ]; }; });
+      # `nix develop`: Node and npm, in the version the server runs on, and what building cards/ takes.
+      devShells = forAll (pkgs: {
+        default = pkgs.mkShell {
+          packages = [ pkgs.nodejs_24 pkgs.cargo pkgs.rustc pkgs.clippy pkgs.rustfmt pkgs.protobuf ];
+        };
+      });
       nixosModules.default = import ./nix/module.nix self;
       checks = forAll (pkgs: { vm = import ./nix/test.nix { inherit self pkgs; }; });
     };

@@ -1,6 +1,10 @@
 import { chmod, mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Store } from './store.ts'
+
+/** Anything that can put a complete copy of itself in a new file. */
+export interface Copied {
+  copyTo(path: string): Promise<unknown>
+}
 
 /** Days to keep. A mistake may take a while to notice. */
 const KEEP = 14
@@ -9,7 +13,7 @@ const NAME = /^trainer-\d{4}-\d{2}-\d{2}\.db$/
 const PART = /^trainer-\d{4}-\d{2}-\d{2}\.db\.part(-journal|-wal|-shm)?$/
 
 /** Copies the database once a day (UTC) and drops the oldest copies. Returns the new copy, or null when there is one already. */
-export async function backUp(store: Store, dir: string, now = Date.now(), keep = KEEP): Promise<string | null> {
+export async function backUp(store: Copied, dir: string, now = Date.now(), keep = KEEP): Promise<string | null> {
   // It holds everything about the learner.
   await mkdir(dir, { recursive: true, mode: 0o700 })
   const path = join(dir, `trainer-${new Date(now).toISOString().slice(0, 10)}.db`)
@@ -27,13 +31,13 @@ export async function backUp(store: Store, dir: string, now = Date.now(), keep =
   return isNew ? path : null
 }
 
-/** Backs up now and then every day. A failure is logged and tried again an hour later; the trainer goes on. */
-export function keepBackups(store: Store, dir: string): void {
+/** Backs up everything there is, each in a directory of its own, now and then every day. A failure is logged and tried again an hour later; the trainer goes on. */
+export function keepBackups(all: () => { what: Copied; dir: string }[]): void {
   let running = false
   const run = async () => {
     if (running) return
     running = true
-    await backUp(store, dir).catch((e) => console.error('backup failed:', e))
+    for (const { what, dir } of all()) await backUp(what, dir).catch((e) => console.error(`backup in ${dir} failed:`, e))
     running = false
   }
   void run()

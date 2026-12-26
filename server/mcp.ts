@@ -15,7 +15,7 @@ const INSTRUCTIONS = `Study data of one person learning Japanese (beginner). Sta
 - Knowing how a word is read, what it means, recognising it by ear and producing it from the English are separate skills, each with its own schedule: "skill" says which one was tested. Until December 2026 every answer counted as reading, so older reading progress includes some meaning practice.
 - Modes: single and grid (type the reading), type (speed typing, reading only; a word broken off by accident isn't stored), meaning (type the English), match (pair words with meanings), listen (by ear, type the English), dictation (by ear, type what was said), produce (see the English, type the Japanese), duel (two easily confused items; "against" is the other one), sentences (translation; counts as meaning, or as production when translating into Japanese), story (grammar questions about a story), build (particles in a sentence), conjugate (turn a verb into a given form; counts for production of that grammar point).
 - Items follow a simple spaced-repetition schedule: due, learning, or known (a week or more between reviews).
-- Flashcard reviews live in Anki; "anki_reviews" reads its log.
+- Flashcards are kept the way Anki keeps them; "anki_reviews" reads the log of their reviews.
 - Times are UTC; "date" is a study day, which starts at 4am local time.
 - After helping the learner, leave what the next session should know with "add_note".`
 
@@ -40,7 +40,7 @@ const page: Record<string, Schema> = {
   offset: { type: 'integer', description: 'Results to skip, for the next page', minimum: 0, default: 0 },
 }
 
-function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool[] {
+function toolsFor(store: Store, anki: AnkiCall, reviewDeck: () => string | null): Tool[] {
   return [
     {
       name: 'overview',
@@ -88,8 +88,8 @@ function toolsFor(store: Store, anki: AnkiCall, reviewDeck: string | null): Tool
     {
       name: 'anki_reviews',
       description: "Reviews of an Anki deck from Anki's own log: per day, retention for young and mature cards, what is left today, and the most failed cards.",
-      input: { days: days(), deck: { type: 'string', description: `Exact deck name${reviewDeck ? `; "${reviewDeck}" if left out` : ''}` } },
-      run: (a) => ankiReviews(anki, (a.deck as string) ?? reviewDeck, a.days as number),
+      input: { days: days(), deck: { type: 'string', description: 'Exact deck name; the one that is reviewed in the trainer if left out' } },
+      run: (a) => ankiReviews(anki, (a.deck as string) ?? reviewDeck(), a.days as number),
     },
     {
       name: 'notes',
@@ -144,7 +144,7 @@ interface Rpc {
 export type McpHandler = (message: unknown) => Promise<object | null>
 
 /** Answers one JSON-RPC message; null when it needs no answer. */
-export function createMcp(store: Store, anki: AnkiCall, reviewDeck: string | null): McpHandler {
+export function createMcp(store: Store, anki: AnkiCall, reviewDeck: () => string | null): McpHandler {
   const tools = toolsFor(store, anki, reviewDeck)
   return async (message) => {
     const m = message as Rpc

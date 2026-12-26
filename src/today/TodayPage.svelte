@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countCards, requestPermission, syncAnki, type SyncStatus } from '../lib/anki'
+  import { countCards, requestPermission } from '../lib/anki'
   import { chooseGrammar, grammarItemId } from '../../server/grammar'
   import type { QuizItem } from '../lib/quiz/types'
   import type { Quest, ReviewStatus } from '../../server/types'
@@ -8,6 +8,7 @@
   import { distinctClips, findClips } from '../listen/clips'
   import { settings } from '../lib/settings.svelte'
   import { findWords } from '../sources/anki/words'
+  import { cardsDialog } from '../cards/cards.svelte'
   import Bed from './Bed.svelte'
   import QuestNote from './QuestNote.svelte'
   import { progress as earned, refreshProgress } from '../progress/progress.svelte'
@@ -34,7 +35,6 @@
   let due = $state<number | null>(null)
   let reviewed = $state(0)
   let deck = $state<ReviewStatus | null>(null)
-  let sync = $state<SyncStatus | null>(null)
   let drill = $state<Drill | null>(null)
   let ankiThere = $state(false)
   /** Recordings there are to listen to, picked like the Listening tab does. */
@@ -54,6 +54,8 @@
   const byEar = $derived((p?.garden ?? []).filter((g) => g.thirsty.includes('listening')).slice(0, SHOWN).map((g) => ({ id: g.id, prompt: g.prompt, stage: g.stage, thirsty: true })))
   const questsFor = (...to: Quest['go'][]) => p?.quests.filter((q) => to.includes(q.go)) ?? []
 
+  const noCards = $derived(server.online && !server.reviewDeck)
+  const noAi = $derived(server.member ? 'Needs the AI, which isn\'t part of your account' : 'Needs an AI model set up on the server')
   /** When a deck can be done here the bed is about that one: its new cards count too, which `is:due` leaves out, and other decks don't. */
   const allReviewed = $derived(due !== null && (deck ? deck.counts.new + deck.counts.learning + deck.counts.review : due) === 0)
   const isDone = (s: Step) => doneToday(s, day)
@@ -69,7 +71,6 @@
     let url: string | null = await ankiUrl()
     try {
       await requestPermission(url)
-      sync = await syncAnki(url)
       if (server.reviewDeck) deck = await review.status()
       ;[due, reviewed] = await Promise.all([
         countCards(url, 'is:due -is:suspended -is:buried'),
@@ -80,7 +81,7 @@
       due = null
       url = null
     }
-    ankiThere = !!url
+    ankiThere = !!url && !noCards
     clips = url ? await countClips(url).catch(() => 0) : 0
     if (url) void showCards(url)
     try {
@@ -112,9 +113,10 @@
   }
 
   const reviewText = $derived.by(() => {
-    if (due === null) return loading ? 'Checking…' : 'Unavailable while Anki is'
+    if (noCards) return 'No cards yet. Add a deck from Anki to start'
+    if (due === null) return loading ? 'Checking…' : 'Your cards are unavailable'
     if (allReviewed) return `All caught up, ${reviewed} reviewed today`
-    const what = deck ? `${server.reviewDeck}: ${deck.counts.new} new, ${deck.counts.learning} learning, ${deck.counts.review} due` : `${due} due. Review them in Anki: this server has no review deck set up`
+    const what = deck ? `${server.reviewDeck}: ${deck.counts.new} new, ${deck.counts.learning} learning, ${deck.counts.review} due` : `${due} due. Review them in Anki`
     return `${what}. ${reviewed} reviewed today`
   })
 
@@ -155,13 +157,7 @@
 
 {#if ankiError}
   <div class="error-box" role="alert"><p>{ankiError}</p><button class="btn small ghost" onclick={load}>Retry</button></div>
-{:else if sync?.error}
-  <div class="error-box" role="alert">
-    <p>Anki couldn't sync, so this may be out of date: {sync.error}</p>
-    <button class="btn small ghost" onclick={load}>Retry</button>
-  </div>
 {/if}
-{#if deck?.syncError}<p class="error-box" role="alert">{deck.syncError}</p>{/if}
 {#if server.syncError}<p class="muted">Progress isn't syncing: {server.syncError}</p>{/if}
 
 {#if loading || plan.length || begun}
@@ -180,9 +176,9 @@
 
 <ul class="beds">
   <Bed
-    title="Reviews" text={reviewText} items={cards} done={allReviewed} quests={questsFor('review')}
-    action={server.reviewDeck ? 'Review' : loading ? 'Checking…' : 'Refresh'} disabled={!server.reviewDeck && loading} minor={!server.reviewDeck}
-    onclick={() => (server.reviewDeck ? onreview() : void load())}
+    title="Reviews" text={reviewText} items={cards} done={allReviewed && !noCards} quests={questsFor('review')}
+    action={server.reviewDeck ? 'Review' : noCards ? 'Add cards' : loading ? 'Checking…' : 'Refresh'} disabled={!server.reviewDeck && !noCards && loading} minor={!server.reviewDeck && !noCards}
+    onclick={() => (server.reviewDeck ? onreview() : noCards ? (cardsDialog.open = true) : void load())}
   />
   <Bed
     title="Trouble words" done={isDone('drill')} items={planted(drill?.meaning ?? [], isDone('drill'))} quests={questsFor('drill')}
@@ -210,11 +206,11 @@
 
 <ul class="more bleed">
   <li>
-    <div><h2>Story {#if isDone('story')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? "Today's episode" : 'Needs an AI model set up on the server'}<QuestNote quests={questsFor('story')} /></p></div>
+    <div><h2>Story {#if isDone('story')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? "Today's episode" : noAi}<QuestNote quests={questsFor('story')} /></p></div>
     <button class="btn small ghost" disabled={!server.ai} onclick={() => onopen('story')}>Read</button>
   </li>
   <li>
-    <div><h2>Sentences {#if isDone('sentences')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? 'Translate a few made from your recent words' : 'Needs an AI model set up on the server'}<QuestNote quests={questsFor('sentences')} /></p></div>
+    <div><h2>Sentences {#if isDone('sentences')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? 'Translate a few made from your recent words' : noAi}<QuestNote quests={questsFor('sentences')} /></p></div>
     <button class="btn small ghost" disabled={!server.ai} onclick={() => onsentences()}>Translate</button>
   </li>
   {#if grammar.length}

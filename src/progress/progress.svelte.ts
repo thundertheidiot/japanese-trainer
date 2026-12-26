@@ -54,7 +54,8 @@ export async function refreshProgress(reviewed = false): Promise<void> {
   const first = shown.xp < 0
   const gain = gainSince(shown, now)
   progress.now = now
-  if (gain.level) progress.levelUp = { level: gain.level, first }
+  // Somebody new starts at level 1 without having done anything for it.
+  if (gain.level && (now.xp || !first)) progress.levelUp = { level: gain.level, first }
   // The very first time everything is new: one greeting is enough.
   if (first || !(gain.xp || gain.quests.length || gain.badges.length || gain.goal)) return
   progress.gain = gain

@@ -1,7 +1,8 @@
 import type {
-  AiModels, AiTask, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
+  AiModels, AiTask, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
+import { switchAccount } from './account'
 import { history, refreshHistory, updateHistory } from './history.svelte'
 import { outbox, refreshOutbox, updateOutbox } from './outbox.svelte'
 import { settings } from './settings.svelte'
@@ -19,6 +20,9 @@ export const server = $state({
   /** Whether the server has a login, who is logged in, and whether it's waiting for you to. */
   hasLogin: false,
   user: null as string | null,
+  account: null as string | null,
+  /** Logged in, but not as the owner: the AI isn't part of the account. */
+  member: false,
   loginNeeded: false,
 })
 
@@ -65,6 +69,11 @@ const connect = (): Promise<void> => call<ServerConfig>('/api/config', undefined
   (c) => {
     unreachable = false
     if (c.app !== 'japanese-trainer') return
+    if (c.login?.account && switchAccount(c.login.account)) {
+      location.reload()
+      // Nothing of the page may start with somebody else's things.
+      return new Promise<void>(() => {})
+    }
     server.online = true
     server.ai = c.ai
     server.tutor = !!c.tutor
@@ -72,6 +81,8 @@ const connect = (): Promise<void> => call<ServerConfig>('/api/config', undefined
     server.reviewDeck = c.reviewDeck
     server.hasLogin = !!c.login
     server.user = c.login?.user ?? null
+    server.account = c.login?.account ?? null
+    server.member = c.login?.tier === 'member'
     server.loginNeeded = server.hasLogin && !server.user
   },
   (e) => {
@@ -174,7 +185,7 @@ async function exchangeOnce(): Promise<boolean> {
   // just queueing an answer that is in there already, and would count twice. The answers sent along are enough then.
   for (const [id, last] of Object.entries(dirty)) if (history[id]?.last === last) rows[id] = { last, stat: $state.snapshot(history[id]) }
   const since = whole && synced ? synced : undefined
-  const res = await call<SyncResponse>('/api/sync', { resets, rows, known, events, rounds, since } satisfies SyncRequest, AbortSignal.timeout(SYNC_PATIENCE))
+  const res = await call<SyncResponse>('/api/sync', { resets, rows, known, events, rounds, since, account: server.account ?? undefined } satisfies SyncRequest, AbortSignal.timeout(SYNC_PATIENCE))
   refreshOutbox()
   // What was sent stays in the outbox then, and is sent again: it counts once, and its rows come along.
   if (outbox.synced !== synced) return false
@@ -232,6 +243,32 @@ export const review = {
   answer: (s: ReviewState, grade: number) => call<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade }),
   undo: (s: ReviewState) => call<ReviewState>('/api/review/undo', { session: s.session, turn: s.turn }),
   finish: (s: ReviewState) => call<ReviewStatus>('/api/review/finish', { session: s.session }),
+}
+
+export const cardsApi = {
+  state: () => call<CardsState>('/api/cards'),
+  reviewFrom: (deck: string) => call<CardsState>('/api/cards/deck', { deck }),
+  newPerDay: (deck: string, count: number) => call<CardsState>('/api/cards/new', { deck, count }),
+  /** Not `fetch`, which can't say how much has been sent. `sent` goes from 0 to 1. */
+  import: (file: File, { schedule, whole }: { schedule: boolean; whole: boolean }, sent: (part: number) => void) =>
+    new Promise<CardImport>((resolve, reject) => {
+      const req = new XMLHttpRequest()
+      req.open('POST', `/api/cards/import?${whole ? 'whole' : schedule ? 'schedule' : ''}`)
+      req.upload.onprogress = (e) => sent(e.loaded / e.total)
+      req.onerror = () => reject(new Error("Can't reach the trainer's server."))
+      req.onload = () => {
+        let reply: (CardImport & { error?: string }) | null = null
+        try {
+          reply = JSON.parse(req.responseText)
+        } catch {
+          /* below */
+        }
+        if (req.status === 200 && reply) resolve(reply)
+        // From a proxy in front of the server.
+        else reject(new ServerError(req.status, reply?.error ?? (req.status === 413 ? 'The server takes no files this large.' : `The trainer's server answered ${req.status}.`)))
+      }
+      req.send(file)
+    }),
 }
 
 export const story = {

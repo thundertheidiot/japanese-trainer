@@ -40,7 +40,6 @@ export class Store {
         correct INTEGER NOT NULL, seconds REAL NOT NULL, wpm REAL, accuracy REAL
       );
       CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS anki_log (id INTEGER PRIMARY KEY, card INTEGER NOT NULL, ease INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS awards (id TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (id, day)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -270,20 +269,6 @@ export class Store {
   grammarStats(): Record<string, ItemStat> {
     const rows = this.#db.prepare("SELECT id, stat FROM history WHERE id LIKE 'grammar:%' AND stat IS NOT NULL").all()
     return Object.fromEntries(rows.map((r) => [r.id as string, JSON.parse(r.stat as string) as ItemStat]))
-  }
-
-  /** Login sessions, by the hash of their cookie: a stolen database can't be used to log in. */
-  addSession(hash: string, user: string, expires: number, now = Date.now()): void {
-    this.#db.prepare('DELETE FROM sessions WHERE expires <= ?').run(now)
-    this.#db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(hash, user, expires)
-  }
-
-  sessionUser(hash: string, now = Date.now()): string | null {
-    return (this.#db.prepare('SELECT user FROM sessions WHERE hash = ? AND expires > ?').get(hash, now)?.user as string) ?? null
-  }
-
-  dropSession(hash: string): void {
-    this.#db.prepare('DELETE FROM sessions WHERE hash = ?').run(hash)
   }
 
   /** The learner at a glance: what an AI needs to pick up where the last session left off. */

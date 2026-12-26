@@ -1,0 +1,17 @@
+[package]
+name = "trainer-cards"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Everyone's Anki collections, for the Japanese trainer's server"
+
+[dependencies]
+# Anki's own engine: imports, scheduling, search and undo are its work.
+anki = { git = "https://github.com/ankitects/anki", tag = "26.11" }
+# Not used here: Anki's crate needs more of these than it asks for, which its own workspace makes up for.
+tokio = { version = "1", features = ["io-util", "net", "time", "sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+strip = true

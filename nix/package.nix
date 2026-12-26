@@ -1,4 +1,4 @@
-{ lib, buildNpmPackage, importNpmLock, nodejs_24, makeWrapper }:
+{ lib, buildNpmPackage, importNpmLock, nodejs_24, makeWrapper, trainer-cards }:
 
 buildNpmPackage {
   pname = "japanese-trainer";
@@ -25,9 +25,10 @@ buildNpmPackage {
     find node_modules -type d -empty -delete
     mkdir -p $out/share/japanese-trainer $out/bin
     cp -r dist server package.json node_modules $out/share/japanese-trainer/
-    rm $out/share/japanese-trainer/server/*.test.ts
+    rm $out/share/japanese-trainer/server/{*.test,testing}.ts
     makeWrapper ${lib.getExe nodejs_24} $out/bin/japanese-trainer \
-      --add-flags $out/share/japanese-trainer/server/index.ts
+      --add-flags $out/share/japanese-trainer/server/index.ts \
+      --set-default CARDS_BIN ${lib.getExe trainer-cards}
     runHook postInstall
   '';
 

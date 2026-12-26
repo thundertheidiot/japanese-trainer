@@ -6,6 +6,7 @@ import { Albedo, newId } from './albedo.ts'
 import { createApp } from './app.ts'
 import type { Oidc } from './auth.ts'
 import { Store } from './store.ts'
+import { ownerWith } from './testing.ts'
 import { cleanQuestion, compose, readQuestion, Tutor } from './tutor.ts'
 import type { StoryEpisode, TutorChat, TutorEvent } from './types.ts'
 
@@ -155,14 +156,14 @@ const listen = async (s: Server) => {
   return `http://127.0.0.1:${(s.address() as AddressInfo).port}`
 }
 const ai = { baseUrl: 'http://127.0.0.1:1', model: 'codex/luna' }
-const open = { store: null as unknown as Store, staticDir: '/nonexistent', ankiUrl: '', ai }
+const open = { staticDir: '/nonexistent', ai }
 
 beforeEach(async () => {
   daemon = new Daemon()
   const url = await listen(daemon.server)
   store = new Store(':memory:')
   store.addEpisode(episode)
-  base = await listen(createApp({ ...open, store, tutor: new Tutor(new Albedo({ url: `${url}/`, token: 'secret' }), store, '/var/empty') }))
+  base = await listen(createApp({ ...open, ...ownerWith(store), tutor: new Tutor(new Albedo({ url: `${url}/`, token: 'secret' }), store, '/var/empty') }))
 })
 afterEach(() => {
   for (const s of streams) s.abort()
@@ -343,15 +344,15 @@ it('refuses what is not a question about an episode', async () => {
 })
 
 it('does nothing unless it is turned on', async () => {
-  base = await listen(createApp({ ...open, store }))
+  base = await listen(createApp({ ...open, ...ownerWith(store) }))
   expect((await put('Why?')).status).toBe(404)
   expect((await fetch(`${base}/api/story/chat?day=${episode.day}`)).status).toBe(404)
   expect(await (await fetch(`${base}/api/config`)).json()).toMatchObject({ tutor: false })
 })
 
 it('is closed without a login, also to the API token', async () => {
-  const auth = { user: () => null } as unknown as Oidc
-  base = await listen(createApp({ ...open, store, auth, apiToken: 'agent', tutor: new Tutor(new Albedo({ url: 'http://127.0.0.1:1', token: 'secret' }), store, '/var/empty') }))
+  const auth = { account: () => null } as unknown as Oidc
+  base = await listen(createApp({ ...open, ...ownerWith(store), auth, apiToken: 'agent', tutor: new Tutor(new Albedo({ url: 'http://127.0.0.1:1', token: 'secret' }), store, '/var/empty') }))
   const headers = { authorization: 'Bearer agent' }
   expect((await fetch(`${base}/api/profile`, { headers })).status).toBe(200)
   for (const path of ['/api/story/chat', '/api/story/chat/stop']) expect((await post(path, { day: episode.day, question: 'x' }, headers)).status).toBe(401)
@@ -360,7 +361,7 @@ it('is closed without a login, also to the API token', async () => {
 
 it('never passes the daemon token on', async () => {
   const url = await listen(createServer((_, res) => void res.writeHead(500).end('broken')))
-  base = await listen(createApp({ ...open, store, tutor: new Tutor(new Albedo({ url, token: 'secret' }), store, '/var/empty') }))
+  base = await listen(createApp({ ...open, ...ownerWith(store), tutor: new Tutor(new Albedo({ url, token: 'secret' }), store, '/var/empty') }))
   const res = await put('Why?')
   expect(res.status).toBe(502)
   expect(await res.text()).not.toContain('secret')

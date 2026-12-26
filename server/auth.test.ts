@@ -2,9 +2,14 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { Accounts } from './accounts.ts'
 import { createApp } from './app.ts'
 import { Oidc } from './auth.ts'
+import type { Account } from './accounts.ts'
+import { Learner } from './learners.ts'
 import { Store } from './store.ts'
+import type { Tutor } from './tutor.ts'
+import type { ServerConfig } from './types.ts'
 
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
 const other = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey
@@ -17,6 +22,7 @@ let issuer = ''
 let claims: Record<string, unknown>
 let signer = privateKey
 let challenge = ''
+let accounts: Accounts
 
 const listen = async (s: Server) => {
   servers.push(s)
@@ -42,11 +48,15 @@ beforeEach(async () => {
       reply({ id_token: `${data}.${sign('sha256', Buffer.from(data), { key: signer, dsaEncoding: 'ieee-p1363' }).toString('base64url')}` })
     }),
   )
-  const store = new Store(':memory:')
+  accounts = new Accounts(':memory:', 'thunder@idm')
+  const open = new Map<string, Learner>()
+  const learners = {
+    of: ({ id }: Account) => open.get(id) ?? open.set(id, new Learner(new Store(':memory:'), { call: async () => [] as never, file: async () => null })).get(id)!,
+  }
   const server = createServer()
   base = await listen(server)
-  const auth = new Oidc({ issuer, clientId: 'trainer', clientSecret: 's3cret', publicUrl: base }, store)
-  server.on('request', createApp({ store, staticDir: '/nonexistent', ankiUrl: 'http://127.0.0.1:9', ai: null, auth, apiToken: 'tok', publicUrl: base }).listeners('request')[0] as never)
+  const auth = new Oidc({ issuer, clientId: 'trainer', clientSecret: 's3cret', publicUrl: base }, accounts)
+  server.on('request', createApp({ accounts, learners, staticDir: '/nonexistent', ai: { baseUrl: 'http://127.0.0.1:9', model: 'm' }, tutor: {} as Tutor, auth, apiToken: 'tok', publicUrl: base }).listeners('request')[0] as never)
 })
 afterEach(() => {
   for (const s of servers) s.close()
@@ -62,13 +72,13 @@ async function logIn(change: Record<string, unknown> = {}, state?: string) {
   const to = new URL(first.headers.get('location')!)
   challenge = to.searchParams.get('code_challenge')!
   expect(to.searchParams.get('redirect_uri')).toBe(`${base}/auth/callback`)
-  claims = { iss: issuer, aud: 'trainer', sub: 'u1', name: 'Thunder', nonce: to.searchParams.get('nonce'), exp: Date.now() / 1000 + 300, ...change }
+  claims = { iss: issuer, aud: 'trainer', sub: 'u1', name: 'Thunder', preferred_username: 'thunder@idm', nonce: to.searchParams.get('nonce'), exp: Date.now() / 1000 + 300, ...change }
   return get(`/auth/callback?code=c&state=${state ?? to.searchParams.get('state')}`, { cookie: cookieOf(first, 'login') })
 }
 
 it('keeps everything but the config behind the login', async () => {
-  expect(await (await get('/api/config')).json()).toMatchObject({ login: { user: null } })
-  for (const path of ['/api/profile', '/api/ai/failed-sentences', '/api/review', '/api/review/media?name=a.mp3', '/api/anki/audio?note=1&name=a.mp3']) expect((await get(path)).status, path).toBe(401)
+  expect(await (await get('/api/config')).json()).toEqual({ app: 'japanese-trainer', ai: null, tutor: false, voice: false, reviewDeck: null, login: { user: null, account: null, tier: null } })
+  for (const path of ['/api/profile', '/api/ai/failed-sentences', '/api/review', '/api/cards', '/api/review/media?name=a.mp3', '/api/anki/audio?note=1&name=a.mp3']) expect((await get(path)).status, path).toBe(401)
   expect((await fetch(`${base}/api/anki`, { method: 'POST', body: '{}' })).status).toBe(401)
 })
 
@@ -105,6 +115,55 @@ it('lets the API token read the profile and nothing more', async () => {
 })
 
 it('insists on https for the public address', () => {
-  expect(() => new Oidc({ issuer, clientId: 'a', clientSecret: 'b', publicUrl: 'http://trainer.home' }, new Store(':memory:'))).toThrow('https')
-  expect(() => new Oidc({ issuer: 'http://idm.home/x', clientId: 'a', clientSecret: 'b', publicUrl: 'https://trainer.home' }, new Store(':memory:'))).toThrow('https')
+  expect(() => new Oidc({ issuer, clientId: 'a', clientSecret: 'b', publicUrl: 'http://trainer.home' }, new Accounts(':memory:'))).toThrow('https')
+  expect(() => new Oidc({ issuer: 'http://idm.home/x', clientId: 'a', clientSecret: 'b', publicUrl: 'https://trainer.home' }, new Accounts(':memory:'))).toThrow('https')
+})
+
+const FRIEND = { sub: 'u2', name: 'Friend', preferred_username: 'friend@idm' }
+const post = (path: string, cookie: string, body: unknown = {}) => fetch(base + path, { method: 'POST', headers: { cookie }, body: JSON.stringify(body) })
+const config = async (cookie: string) => (await (await get('/api/config', { cookie })).json()) as ServerConfig
+
+it('gives everyone an account of their own', async () => {
+  const mine = cookieOf(await logIn(), 'session')
+  const theirs = cookieOf(await logIn(FRIEND), 'session')
+  await post('/api/notes', mine, { author: 'me', text: 'private' })
+  await post('/api/notes', theirs, { author: 'friend', text: 'theirs' })
+  expect(await (await get('/api/profile', { cookie: theirs })).text()).not.toContain('private')
+  expect(await (await get('/api/profile', { cookie: mine })).text()).not.toContain('theirs')
+  // The token is for the owner's agents.
+  expect(await (await get('/api/profile', { authorization: 'Bearer tok' })).text()).toContain('private')
+  // The same person again, by another name.
+  const again = cookieOf(await logIn({ ...FRIEND, name: 'New name', preferred_username: 'new@idm' }), 'session')
+  expect(await config(again)).toMatchObject({ login: { user: 'New name', account: (await config(theirs)).login!.account } })
+  expect(accounts.all()).toHaveLength(2)
+})
+
+it('keeps the AI and the tutor for the owner', async () => {
+  const mine = cookieOf(await logIn(), 'session')
+  const theirs = cookieOf(await logIn(FRIEND), 'session')
+  expect(await config(mine)).toMatchObject({ ai: 'm', tutor: true })
+  expect(await config(theirs)).toMatchObject({ ai: null, tutor: false, login: { tier: 'member' } })
+  const sentence = { ja: 'a', en: 'b', wordIds: [] }
+  const words = [{ id: 'a', text: 'a', reading: 'a', meaning: 'a' }]
+  const bodies: Record<string, object> = {
+    '/api/ai/models': { story: 'x' }, '/api/ai/instructions': { story: 'x' }, '/api/ai/conversation/fresh': {}, '/api/ai/sentences': { words },
+    '/api/ai/duel': { words: [...words, ...words] }, '/api/ai/check': { sentence, words, direction: 'ja-en', answer: 'c' }, '/api/story': { words },
+  }
+  for (const [path, body] of Object.entries(bodies)) expect((await post(path, theirs, body)).status, path).toBe(403)
+  for (const path of ['/api/ai/models', '/api/ai/conversation', '/api/story/chat?day=2026-01-01']) expect((await get(path, { cookie: theirs })).status, path).toBe(403)
+  expect((await get('/api/story', { cookie: theirs })).status).toBe(200)
+})
+
+it("takes the owner's name once, and never from somebody else afterwards", () => {
+  const as = (subject: string, username: string) => accounts.login({ issuer: 'i', subject, username, name: username })
+  // Logged in before OWNER was right.
+  accounts = new Accounts(':memory:', 'thunder@idm')
+  const early = as('u1', 'other@idm')
+  expect(early.tier).toBe('member')
+  expect(as('u1', 'thunder@idm')).toMatchObject({ id: 'owner', tier: 'owner' })
+  // Renamed at the login server, and somebody else took the name.
+  expect(as('u1', 'renamed@idm').tier).toBe('owner')
+  expect(as('u2', 'thunder@idm').tier).toBe('member')
+  // The same subject at another login server is somebody else.
+  expect(accounts.login({ issuer: 'j', subject: 'u1', name: 'x' }).tier).toBe('member')
 })

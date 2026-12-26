@@ -57,20 +57,3 @@ export async function findNotes(url: string, query: string): Promise<AnkiNote[]>
 }
 
 export const countCards = (url: string, query: string) => invoke<number[]>(url, 'findCards', { query }).then((ids) => ids.length)
-
-export interface SyncStatus {
-  /** ms epoch; 0 = never. */
-  lastSync: number
-  error: string | null
-}
-
-/** Has the headless Anki (anki/bridge.py) fetch new reviews. Null when talking to a regular Anki, which holds them already. */
-export async function syncAnki(url: string): Promise<SyncStatus | null> {
-  try {
-    await invoke<SyncStatus>(url, 'syncStatus')
-  } catch (e) {
-    if (e instanceof AnkiError && /unsupported action/i.test(e.message)) return null
-    throw e
-  }
-  return invoke<SyncStatus>(url, 'sync')
-}
