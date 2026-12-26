@@ -5,6 +5,7 @@ import { AnkiLog } from './progress.ts'
 import { Reviews } from './review.ts'
 import { Store } from './store.ts'
 import { Stories } from './story.ts'
+import { CardSync } from './sync.ts'
 import type { CardDeck, CardsState } from './types.ts'
 
 const REVIEW_DECK = 'review-deck'
@@ -16,13 +17,18 @@ export class Learner {
   readonly stories: Stories
   readonly reviews: Reviews
   readonly log: AnkiLog
+  readonly sync: CardSync
 
-  constructor(store: Store, cards: Cards) {
+  constructor(store: Store, cards: Cards, sync: { standard: string | null; trusted: boolean } = { standard: null, trusted: false }) {
     this.store = store
     this.cards = cards
     this.stories = new Stories(store)
     this.reviews = new Reviews(cards.call)
     this.log = new AnkiLog(store, cards.call)
+    this.sync = new CardSync(sync, cards, store, () => {
+      this.reviews.settle()
+      this.log.stale()
+    })
   }
 
   /** The deck reviews are from, once there are any cards. */
@@ -31,7 +37,7 @@ export class Learner {
   }
 
   async cardsState(): Promise<CardsState> {
-    return { decks: await this.cards.call<CardDeck[]>('decks'), reviewDeck: this.reviewDeck }
+    return { decks: await this.cards.call<CardDeck[]>('decks'), reviewDeck: this.reviewDeck, sync: this.sync.state() }
   }
 
   /** False when there is no such deck. */
@@ -41,7 +47,7 @@ export class Learner {
     return true
   }
 
-  /** After an import: with no deck to review, or one that is gone, takes the biggest. */
+  /** After cards came in: with no deck to review, or one that is gone, takes the biggest. */
   async settleDeck(): Promise<void> {
     const { decks, reviewDeck } = await this.cardsState()
     if (!decks.length || decks.some((d) => d.name === reviewDeck)) return
@@ -55,15 +61,17 @@ export class Learners {
   #dataDir: string
   #cards: CardService
   #open = new Map<string, Learner>()
+  #syncUrl: string | null
 
-  constructor(dataDir: string, cards: CardService) {
+  constructor(dataDir: string, cards: CardService, syncUrl: string | null = null) {
+    this.#syncUrl = syncUrl
     this.#dataDir = dataDir
     this.#cards = cards
   }
 
   of(account: Account): Learner {
     let learner = this.#open.get(account.id)
-    if (!learner) this.#open.set(account.id, (learner = new Learner(new Store(this.path(account)), this.#cards.of(account.id))))
+    if (!learner) this.#open.set(account.id, (learner = new Learner(new Store(this.path(account)), this.#cards.of(account.id), { standard: this.#syncUrl, trusted: account.tier === 'owner' })))
     return learner
   }
 

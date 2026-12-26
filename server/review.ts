@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { AnkiCallError, type AnkiCall } from './anki.ts'
 import { CardConflict } from './cards.ts'
-import type { ReviewCard, ReviewCounts, ReviewState, ReviewStatus } from './types.ts'
+import type { ReviewCard, ReviewCounts, ReviewState } from './types.ts'
 
 /** The client's idea of the session no longer matches; it should start again. */
 export class ReviewConflict extends Error {}
@@ -25,6 +25,9 @@ interface Session extends Shown {
   undo: { cardId: number; log: number }[]
   previous: Action | null
 }
+
+/** After this long without an answer, nobody is reviewing any more. */
+const ACTIVE_MS = 5 * 60_000
 
 /** Sound and image files a card's fields refer to. */
 export function mediaIn(html: string): string[] {
@@ -53,7 +56,7 @@ export class Reviews {
     return run
   }
 
-  status(deck: string): Promise<ReviewStatus> {
+  status(deck: string): Promise<{ counts: ReviewCounts }> {
     return this.#alone(async () => ({ counts: (await this.#cards<Shown>('queue', { deck })).counts }))
   }
 
@@ -92,12 +95,22 @@ export class Reviews {
     })
   }
 
-  finish(id: string): Promise<ReviewStatus> {
+  finish(id: string): Promise<{ counts: ReviewCounts }> {
     return this.#alone(async () => {
       const { deck } = this.#require(id)
       this.#session = null
       return { counts: (await this.#cards<Shown>('queue', { deck })).counts }
     })
+  }
+
+  /** Whether somebody answered something just now, and may want to undo it. */
+  get active(): boolean {
+    return !!this.#session?.undo.length && Date.now() - this.#session.shownAt < ACTIVE_MS
+  }
+
+  /** The cards were synced, which makes all answers final. */
+  settle(): void {
+    if (this.#session) this.#session.undo = []
   }
 
   /** Whether the card on screen uses a file. */

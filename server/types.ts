@@ -137,6 +137,8 @@ export interface ReviewState {
 
 export interface ReviewStatus {
   counts: ReviewCounts
+  /** Why the cards aren't the same as on the sync server, if there is one and they should be. */
+  syncError: string | null
 }
 
 export interface CardDeck {
@@ -151,6 +153,22 @@ export interface CardsState {
   decks: CardDeck[]
   /** The one reviews are from. */
   reviewDeck: string | null
+  sync: SyncState
+}
+
+/** Syncing with a server for Anki, so that Anki's apps have the same cards. */
+export interface SyncState {
+  /** Before you've connected, the one suggested; '' for none. */
+  server: string
+  /** Null until you've connected. */
+  username: string | null
+  /** When it last worked, 0 for never. */
+  last: number
+  error: string
+  /** The copies have nothing in common any more, and you have to say which one to keep. */
+  choose: boolean
+  /** Recordings and pictures are still on their way. */
+  media: boolean
 }
 
 /** What an import did, in notes. */

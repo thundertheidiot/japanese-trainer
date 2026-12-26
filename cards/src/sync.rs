@@ -1,0 +1,162 @@
+//! Syncing with a server for Anki, as Anki's own apps do. Every call names the server, so none ever goes to AnkiWeb by default.
+
+use std::future::Future;
+use std::net::{IpAddr, SocketAddr};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anki::collection::{Collection, CollectionBuilder};
+use anki::error::AnkiError;
+use anki::media::MediaManager;
+use anki::sync::collection::normal::SyncActionRequired;
+use anki::sync::http_client::HttpSyncClient;
+use anki::sync::login::{sync_login, SyncAuth};
+use anki::sync::media::syncer::MediaSyncer;
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use reqwest::redirect::Policy;
+use reqwest::{Client, Url};
+use serde_json::{json, Value};
+
+use crate::collection::{text, Failure, Outcome};
+
+const CONNECT: Duration = Duration::from_secs(5);
+/** Without anything arriving. Nobody can use the cards meanwhile. */
+const STALL_SECS: u32 = 20;
+
+fn wait<T>(work: impl Future<Output = Result<T, AnkiError>>) -> Result<T, Failure> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| Failure::new(e.to_string()))?;
+    Ok(runtime.block_on(work)?)
+}
+
+/// Whether an address belongs to nobody's own network, as far as can be told from it.
+fn is_public(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(ip) => {
+            let [a, b, c, _] = ip.octets();
+            !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_broadcast() || ip.is_documentation() || ip.is_multicast())
+                && a != 0
+                && a < 240
+                // Between a provider and its customers, and used by Tailscale.
+                && !(a == 100 && (64..128).contains(&b))
+                && !(a == 192 && b == 0 && c == 0)
+                && !(a == 198 && (b == 18 || b == 19))
+        }
+        // Only what is handed out to be reached from everywhere, without the ways of writing an IPv4 address in it.
+        IpAddr::V6(ip) => {
+            let [a, b, ..] = ip.segments();
+            (0x2000..0x4000).contains(&a) && a != 0x2002 && !(a == 0x2001 && (b < 0x200 || b == 0xdb8))
+        }
+    }
+}
+
+/// Finds only public addresses. Checked here, as a name could mean something else by the time it's used if it was looked up before.
+struct PublicOnly;
+
+impl Resolve for PublicOnly {
+    fn resolve(&self, name: Name) -> Resolving {
+        Box::pin(async move {
+            let found: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0)).await?.filter(|a| is_public(a.ip())).collect();
+            if found.is_empty() {
+                return Err(NOT_PUBLIC.into());
+            }
+            Ok(Box::new(found.into_iter()) as Addrs)
+        })
+    }
+}
+
+const NOT_PUBLIC: &str = "no public address";
+
+/// `private`: whether servers on the trainer's own network are fine. They aren't for everybody, as this connects from inside of it.
+fn client(params: &Value) -> Result<Client, Failure> {
+    // A redirect could lead anywhere, and no sync server needs one.
+    let builder = Client::builder().connect_timeout(CONNECT).redirect(Policy::none());
+    let builder = if params["private"].as_bool().unwrap_or(false) {
+        builder
+    } else {
+        // Written as a number, it isn't looked up.
+        let host = url(params)?.host_str().unwrap_or_default().trim_matches(['[', ']']).parse::<IpAddr>();
+        if host.is_ok_and(|ip| !is_public(ip)) {
+            return Err(Failure::new("The sync server has to have a public address."));
+        }
+        builder.no_proxy().dns_resolver(Arc::new(PublicOnly))
+    };
+    builder.build().map_err(|e| Failure::new(e.to_string()))
+}
+
+fn url(params: &Value) -> Result<Url, Failure> {
+    Url::parse(text(params, "url")?).map_err(|_| Failure::new("The address of the sync server makes no sense."))
+}
+
+fn auth(params: &Value) -> Result<SyncAuth, Failure> {
+    Ok(SyncAuth { hkey: text(params, "key")?.to_owned(), endpoint: Some(url(params)?), io_timeout_secs: Some(STALL_SECS) })
+}
+
+/// Trades a password for a key, so that only that has to be kept.
+pub fn login(params: &Value) -> Outcome {
+    let endpoint = url(params)?.to_string();
+    let done = wait(sync_login(text(params, "username")?, text(params, "password")?, Some(endpoint), client(params)?))?;
+    Ok(json!({ "key": done.hkey }))
+}
+
+pub enum Next {
+    Done,
+    /// The copies have no common past, so one has to replace the other. Which of the two that may be:
+    Replace { there: bool, here: bool },
+}
+
+/// Exchanges what changed on either side.
+pub fn exchange(col: &mut Collection, params: &Value) -> Result<Next, Failure> {
+    let out = wait(col.normal_sync(auth(params)?, client(params)?))?;
+    Ok(match out.required {
+        SyncActionRequired::FullSyncRequired { upload_ok, download_ok } => Next::Replace { there: upload_ok, here: download_ok },
+        _ => Next::Done,
+    })
+}
+
+/// Replaces the server's copy. The collection has to be opened again afterwards, also when it fails.
+pub fn upload(col: Collection, params: &Value) -> Result<(), Failure> {
+    wait(col.full_upload(auth(params)?, client(params)?))
+}
+
+/// Replaces the copy here, once the server's has arrived and is sound. Has to be opened again as well.
+pub fn download(col: Collection, params: &Value) -> Result<(), Failure> {
+    wait(col.full_download(auth(params)?, client(params)?))
+}
+
+/// Recordings and pictures. They have a database of their own, so the cards can be used meanwhile.
+pub fn media(dir: &Path, params: &Value) -> Outcome {
+    let manager = MediaManager::new(dir.join("collection.media"), dir.join("collection.mdb"))?;
+    // Only there to report progress to.
+    let progress = CollectionBuilder::default().build()?.new_progress_handler();
+    let mut syncer = MediaSyncer::new(manager, progress, HttpSyncClient::new(auth(params)?, client(params)?))?;
+    wait(syncer.sync(None))?;
+    Ok(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_public_addresses_apart() {
+        for ip in ["1.1.1.1", "203.0.114.1", "2606:4700::1111", "2a01:4f8::1", "::ffff:8.8.8.8"] {
+            assert!(is_public(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in [
+            "127.0.0.1", "10.1.2.3", "192.168.1.1", "172.16.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "::1", "::",
+            "fe80::1", "fd00::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "64:ff9b::a00:1", "2002:a00:1::", "2001::1", "2001:db8::1", "ff02::1",
+        ] {
+            assert!(!is_public(ip.parse().unwrap()), "{ip}");
+        }
+    }
+
+    #[test]
+    fn stays_out_of_the_own_network_unless_allowed() {
+        for address in ["http://127.0.0.1:9/", "http://[::1]:9/", "http://localhost:9/", "http://2130706433:9/", "http://0x7f.1:9/"] {
+            let params = json!({ "url": address, "username": "a", "password": "b", "private": false });
+            let e = login(&params).unwrap_err().message;
+            assert!(e.contains("public address") || e.contains("network error"), "{address}: {e}");
+        }
+    }
+}

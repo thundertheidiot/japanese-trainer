@@ -177,6 +177,13 @@ in
       description = "File holding a token for AI agents: with it they can read the owner's data over MCP (/mcp) and leave notes.";
     };
 
+    ankiSyncUrl = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "https://sync.example.com";
+      description = "Sync server for Anki to suggest under Cards, such as one from services.anki-sync-server, so people only need their username and password. They can also name another one. Only this one, and any the owner names, may be inside the network.";
+    };
+
     voicevox = {
       enable = mkEnableOption "reading aloud with VOICEVOX, instead of each browser's own voice. Its runtime (voicevox-onnxruntime) is unfree, so allow that in nixpkgs.config";
       package = mkOption {
@@ -308,6 +315,7 @@ in
         ALBEDO_WORKSPACE = escape cfg.albedo.workspace;
       }
       // lib.optionalAttrs cfg.voicevox.enable { VOICE_URL = "http://127.0.0.1:${toString cfg.voicevox.port}"; }
+      // lib.optionalAttrs (cfg.ankiSyncUrl != null) { ANKI_SYNC_URL = escape cfg.ankiSyncUrl; }
       # The sandbox hides /etc/localtime, and study days depend on local time.
       // lib.optionalAttrs (config.time.timeZone != null) { TZ = config.time.timeZone; }
       // lib.optionalAttrs (cfg.publicUrl != null) { PUBLIC_URL = escape cfg.publicUrl; }

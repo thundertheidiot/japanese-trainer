@@ -16,6 +16,8 @@ use anki::search::SortMode;
 use anki::timestamp::TimestampMillis;
 use serde_json::{json, Map, Value};
 
+use crate::sync;
+
 pub struct Failure {
     pub message: String,
     /// The caller's idea of what is on screen is outdated; it should look again.
@@ -38,7 +40,7 @@ impl From<AnkiError> for Failure {
     }
 }
 
-type Outcome = Result<Value, Failure>;
+pub type Outcome = Result<Value, Failure>;
 
 /// Any error of SQLite's; its types aren't worth depending on.
 fn sql(e: impl std::fmt::Display) -> Failure {
@@ -63,7 +65,7 @@ fn open(dir: &Path) -> Result<Collection, Failure> {
     Ok(col)
 }
 
-fn text<'a>(params: &'a Value, name: &str) -> Result<&'a str, Failure> {
+pub fn text<'a>(params: &'a Value, name: &str) -> Result<&'a str, Failure> {
     params[name].as_str().ok_or_else(|| Failure::new(format!("Expected {name}")))
 }
 
@@ -84,8 +86,10 @@ impl Cards {
     }
 
     pub fn run(&mut self, action: &str, params: &Value) -> Outcome {
-        if action == "importCollection" {
-            return self.import_collection(text(params, "path")?);
+        match action {
+            "importCollection" => return self.import_collection(text(params, "path")?),
+            "sync" => return self.sync(params),
+            _ => {}
         }
         if self.col.is_none() {
             self.col = Some(open(&self.dir)?);
@@ -112,6 +116,45 @@ impl Cards {
             "copyTo" => copy_to(col, text(params, "path")?),
             _ => Err(Failure::new("unsupported action")),
         }
+    }
+
+    /// Syncs, or says that somebody has to choose which copy to keep. `replace` is that choice: "there" or "here".
+    fn sync(&mut self, params: &Value) -> Outcome {
+        let col = match &mut self.col {
+            Some(col) => col,
+            None => self.col.insert(open(&self.dir)?),
+        };
+        let (there, here) = match sync::exchange(col, params)? {
+            sync::Next::Done => return Ok(json!({ "choose": false })),
+            sync::Next::Replace { there, here } => (there, here),
+        };
+        // With no cards on one side there is nothing to lose there. If both would do without any here, neither has some.
+        let choice = match (there, here) {
+            (true, false) => Some("there"),
+            (false, true) => Some("here"),
+            _ if col.search_cards("", SortMode::NoOrder)?.is_empty() => Some("there"),
+            _ => params["replace"].as_str(),
+        };
+        let done = match choice {
+            Some("there") => sync::upload(self.col.take().unwrap(), params),
+            Some("here") => {
+                self.keep_copy("before-sync.anki2")?;
+                sync::download(self.col.take().unwrap(), params)
+            }
+            _ => return Ok(json!({ "choose": true })),
+        };
+        self.col = Some(open(&self.dir)?);
+        done.map(|()| json!({ "choose": false }))
+    }
+
+    /// Of the collection as it is now, which is about to be replaced.
+    fn keep_copy(&mut self, name: &str) -> Result<(), Failure> {
+        let copy = self.dir.join(name);
+        if copy.exists() {
+            std::fs::remove_file(&copy).map_err(sql)?;
+        }
+        let path = copy.to_str().ok_or_else(|| Failure::new("Not a path"))?;
+        copy_to(self.col.as_mut().unwrap(), path).map(|_| ())
     }
 
     /// Takes over a whole collection, as when moving here from Anki. The one before stays beside it, once.

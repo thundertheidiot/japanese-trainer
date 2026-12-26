@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import type { CardImport, CardsState } from '../../server/types'
   import { cardsApi } from '../lib/server.svelte'
+  import Sync from './Sync.svelte'
 
   /** Your decks: which one to review, how many new cards a day, and adding more from Anki. */
   let { onclose }: { onclose: () => void } = $props()
@@ -101,6 +102,8 @@
     {#if file}
       <button class="btn" disabled={sent !== null} onclick={add}>{sent === null ? (whole && total ? 'Replace my cards' : 'Add') : sent < 1 ? `Sending, ${Math.round(sent * 100)}%` : 'Adding the cards…'}</button>
     {/if}
+
+    {#if cards}<Sync sync={cards.sync} {total} onchange={(now) => { cards = now; changed = true }} />{/if}
   </div>
 </dialog>
 

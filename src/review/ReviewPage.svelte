@@ -35,6 +35,8 @@
   let ended = $state(false)
   let saved = $state<'no' | 'saving' | 'yes'>('no')
   let answered = $state(0)
+  /** Why the answers aren't on the sync server. They are safe here all the same. */
+  let unsynced = $state('')
   /** Had as many as asked for, whatever is left. */
   const enough = $derived(limit > 0 && answered >= limit)
   /** The server was told to end the session, so nothing can be answered or undone in it any more. */
@@ -156,8 +158,9 @@
     // At once: leaving meanwhile doesn't make it undone.
     if (answered || !view.card) onfinish?.()
     try {
-      await review.finish(view)
+      const r = await review.finish(view)
       saved = 'yes'
+      unsynced = r.syncError ?? ''
       if (answered) void refreshProgress(true)
     } catch (e) {
       saved = 'no'
@@ -278,6 +281,7 @@
     <p class="muted" role="status">
       {saved === 'saving' ? 'Saving…' : 'Your answers are saved.'}
     </p>
+    {#if unsynced}<p class="muted">{unsynced}</p>{/if}
     {#if enough && view.card}<p class="muted">The rest stay due, in the Reviews bed.</p>{/if}
     {#if !onfinish}<button class="btn" disabled={saved === 'saving'} onclick={onclose}>Back to the garden</button>{/if}
   </div>

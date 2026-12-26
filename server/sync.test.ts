@@ -1,0 +1,212 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Accounts, type Account } from './accounts.ts'
+import { AnkiCallError, type AnkiCall } from './anki.ts'
+import { createApp } from './app.ts'
+import { CardService } from './cards.ts'
+import { Learners } from './learners.ts'
+import { Store } from './store.ts'
+import { CardSync, syncServers } from './sync.ts'
+import type { CardsState, ReviewState, ReviewStatus } from './types.ts'
+
+describe('the address of a sync server', () => {
+  it.each([
+    ['sync.example.com', ['https://sync.example.com/']],
+    [' https://sync.example.com/anki ', ['https://sync.example.com/anki/']],
+    ['http://sync.example.com:8080', ['http://sync.example.com:8080/']],
+    // Only inside a network is it worth trying without https.
+    ['homeserver:27701', ['https://homeserver:27701/', 'http://homeserver:27701/']],
+    ['10.0.0.2:27701//', ['https://10.0.0.2:27701/', 'http://10.0.0.2:27701/']],
+    ['pi.lan', ['https://pi.lan/', 'http://pi.lan/']],
+  ])('can be %s', (typed, tried) => expect(syncServers(typed)).toEqual(tried))
+
+  it.each(['', '   ', 'ftp://x.org', 'https://', 'https://me:pw@x.org', 'x.org/?a=b', 'not an address', 'file:///etc/passwd'])("can't be %j", (typed) =>
+    expect(() => syncServers(typed)).toThrow('sync.example.com'),
+  )
+  it.each(['ankiweb.net', 'https://sync.ankiweb.net/'])("can't be %s", (typed) => expect(() => syncServers(typed)).toThrow("Anki's own apps"))
+})
+
+describe('keeping in sync', () => {
+  let asked: { action: string; params: Record<string, unknown> }[]
+  let fails: string | null
+  let choose: boolean
+  let settled: number
+  const of = (trusted: boolean, standard: string | null = null) =>
+    new CardSync({ trusted, standard }, {
+      file: async () => null,
+      call: (async (action: string, params: Record<string, unknown>) => {
+        asked.push({ action, params })
+        if (fails) throw new AnkiCallError(fails)
+        return action === 'syncLogin' ? { key: 'k' } : { choose: choose && !params.replace }
+      }) as AnkiCall,
+    }, new Store(':memory:'), () => void settled++)
+  const actions = () => asked.splice(0).map((a) => a.action)
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    asked = []
+    fails = null
+    choose = false
+    settled = 0
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('does nothing before somebody connects, or after they disconnect', async () => {
+    const s = of(true)
+    await s.run()
+    s.later()
+    await s.connect('sync.example.com', 'me', 'secret')
+    expect(actions()).toEqual(['syncLogin', 'sync', 'syncMedia'])
+    s.later()
+    s.disconnect()
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    await s.run()
+    expect(actions()).toEqual([])
+    expect(s.state()).toMatchObject({ username: null, error: '' })
+  })
+
+  it('never keeps the password', async () => {
+    const s = of(true)
+    await s.connect('sync.example.com', 'me', 'secret')
+    expect(asked[0].params.password).toBe('secret')
+    expect(JSON.stringify(asked.slice(1))).not.toContain('secret')
+    expect(JSON.stringify(s.state())).not.toContain('"k"')
+  })
+
+  it('says which servers may be inside the network', async () => {
+    const may = async (s: CardSync, address: string) => {
+      await s.connect(address, 'me', 'x')
+      return [...new Set(asked.splice(0).map((a) => a.params.private))]
+    }
+    expect(await may(of(true), 'http://10.0.0.2/')).toEqual([true])
+    expect(await may(of(false), 'http://10.0.0.2/')).toEqual([false])
+    expect(await may(of(false, 'http://10.0.0.2/'), 'http://10.0.0.2')).toEqual([true])
+    expect(await may(of(false, 'http://10.0.0.2/'), 'http://10.0.0.3')).toEqual([false])
+  })
+
+  it('looks now and then, and again a while after the last answer', async () => {
+    const s = of(true)
+    await s.connect('sync.example.com', 'me', 'x')
+    actions()
+    await s.look()
+    expect(actions()).toEqual([])
+    await vi.advanceTimersByTimeAsync(61_000)
+    await s.look()
+    expect(actions()).toEqual(['sync', 'syncMedia'])
+    s.later()
+    await vi.advanceTimersByTimeAsync(4 * 60_000)
+    s.later()
+    await vi.advanceTimersByTimeAsync(4 * 60_000)
+    expect(actions()).toEqual([])
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(actions()).toEqual(['sync', 'syncMedia'])
+  })
+
+  it('carries on without the server, says so, and recovers', async () => {
+    const s = of(true)
+    await s.connect('sync.example.com', 'me', 'x')
+    fails = 'A network error occurred.\n\nError details: x'
+    await s.run()
+    expect(s.problem()).toContain("can't be reached")
+    fails = null
+    await s.run()
+    expect(s.problem()).toBeNull()
+  })
+
+  it('leaves the choice between two copies to you', async () => {
+    const s = of(true)
+    choose = true
+    await s.connect('sync.example.com', 'me', 'x')
+    expect(s.state()).toMatchObject({ choose: true, last: 0 })
+    expect(s.problem()).toContain("don't match")
+    expect(actions()).toEqual(['syncLogin', 'sync'])
+    await s.run({ replace: 'here' })
+    expect(asked[0].params.replace).toBe('here')
+    expect(s.state()).toMatchObject({ choose: false })
+    expect(s.problem()).toBeNull()
+  })
+})
+
+const PROGRAM = process.env.CARDS_BIN || join(import.meta.dirname, '../cards/target/release/trainer-cards')
+/** The real thing, as from nixpkgs#anki-sync-server. nix/test.nix goes through this as well. */
+const SERVER = process.env.ANKI_SYNC_SERVER
+
+describe.skipIf(!SERVER)("with Anki's own sync server", () => {
+  const PORT = 27798
+  let anki: ChildProcess
+  let app: Server
+  let base: string
+  let who: Account
+  let service: CardService
+  let accounts: Accounts
+
+  const start = async () => {
+    anki = spawn(SERVER!, { env: { SYNC_USER1: 'me:secret', SYNC_BASE: syncDir, SYNC_HOST: '127.0.0.1', SYNC_PORT: String(PORT) }, stdio: 'ignore' })
+    await vi.waitFor(() => fetch(`http://127.0.0.1:${PORT}/health`), { timeout: 5000 })
+  }
+  let syncDir: string
+  beforeEach(async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'trainer-'))
+    syncDir = join(dir, 'sync')
+    await start()
+    service = new CardService(PROGRAM, join(dir, 'cards'))
+    accounts = new Accounts(':memory:')
+    who = accounts.owner()
+    app = createApp({ accounts, learners: new Learners(dir, service), cards: service, staticDir: '', ai: null, auth: { account: () => who } as never })
+    await new Promise<void>((r) => app.listen(0, '127.0.0.1', r))
+    base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`
+  })
+  afterEach(() => {
+    anki.kill()
+    app.close()
+    service.stop()
+  })
+  const post = async <T>(path: string, body: unknown = {}) => (await fetch(base + path, { method: 'POST', body: JSON.stringify(body) })).json() as Promise<T & { error?: string }>
+  const add = (file: string, how: string) => fetch(`${base}/api/cards/import?${how}`, { method: 'POST', body: readFileSync(join(import.meta.dirname, '../cards/fixtures', file)) })
+  const connect = (server = `127.0.0.1:${PORT}`, password = 'secret') => post<CardsState>('/api/cards/sync/connect', { server, username: 'me', password })
+
+  it('brings reviews from one place to another', async () => {
+    await add('plain.apkg', '')
+    expect((await connect(undefined, 'wrong')).error).toContain("doesn't know")
+    expect((await connect()).sync).toMatchObject({ server: `http://127.0.0.1:${PORT}/`, username: 'me', error: '', choose: false })
+    let s = await post<ReviewState>('/api/review/start')
+    s = await post<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade: 4 })
+    expect(await post<ReviewStatus>('/api/review/finish', { session: s.session })).toMatchObject({ counts: { new: 19 }, syncError: null })
+    // Somebody else's place at the same sync server, where nothing is yet.
+    who = accounts.login({ issuer: 'i', subject: 's', name: 'Other' })
+    // Members can't look around in the network the trainer is in.
+    for (const server of [`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`]) expect((await connect(server)).error, server).toMatch(/public address|can't be reached/)
+    who = { ...who, id: 'second', tier: 'owner' }
+    const there = await connect()
+    expect(there).toMatchObject({ decks: [{ cards: 25 }], reviewDeck: 'Kaishi 1.5k', sync: { choose: false } })
+    expect((await post<ReviewState>('/api/review/start')).counts.new).toBe(19)
+  })
+
+  it('reviews on while the sync server is away', async () => {
+    await add('plain.apkg', '')
+    await connect()
+    anki.kill()
+    await new Promise((r) => anki.on('exit', r))
+    let s = await post<ReviewState>('/api/review/start')
+    s = await post<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade: 4 })
+    expect((await post<ReviewStatus>('/api/review/finish', { session: s.session })).syncError).toContain("can't be reached")
+    await start()
+    expect((await post<CardsState>('/api/cards/sync')).sync).toMatchObject({ error: '' })
+  })
+
+  it('asks which copy to keep when they have nothing in common', async () => {
+    await add('plain.apkg', '')
+    await connect()
+    await vi.waitFor(async () => expect((await add('whole.colpkg', 'whole')).status).toBe(200))
+    expect((await post<CardsState>('/api/cards/sync')).sync.choose).toBe(true)
+    expect(((await (await fetch(`${base}/api/review`)).json()) as ReviewStatus).syncError).toContain("don't match")
+    expect((await post<CardsState>('/api/cards/sync', { replace: 'here' })).sync).toMatchObject({ choose: false, error: '' })
+    // What was here had reviews; the sync server's copy had none.
+    expect(await post('/api/anki', { action: 'findCards', params: { query: '-is:new' } })).toEqual({ result: [], error: null })
+  })
+})

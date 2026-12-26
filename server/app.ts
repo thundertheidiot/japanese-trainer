@@ -27,7 +27,7 @@ import type { Store } from './store.ts'
 import { MAX_REPLY, replyTo } from './story.ts'
 import { addDone } from './today.ts'
 import { cleanQuestion, type Tutor } from './tutor.ts'
-import type { AiModels, AiTask, CardImport, CheckRequest, DuelSentencesRequest, GenerateRequest, ServerConfig, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import type { AiModels, AiTask, CardImport, CheckRequest, DuelSentencesRequest, GenerateRequest, ServerConfig, ReviewStatus, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, episodeRequests, voiceOf } from './voice-cast.ts'
 import { Abandoned } from './voice-queue.ts'
 import { VoiceBusy, VoiceError, type Voice } from './voice.ts'
@@ -180,6 +180,12 @@ export function createApp(opts: AppOptions): Server {
   function requireDeck({ reviewDeck }: Learner): string {
     if (!reviewDeck) throw new HttpError(404, 'There are no cards to review yet')
     return reviewDeck
+  }
+
+  /** Has a look at the sync server first, unless that would get in the way of an undo. */
+  async function reviewStatus(learner: Learner): Promise<ReviewStatus> {
+    if (!learner.reviews.active) await learner.sync.look()
+    return { ...(await learner.reviews.status(requireDeck(learner))), syncError: learner.sync.problem() }
   }
 
   /** What the owner pays for, and in the tutor's case what could run commands on the owner's machine. */
@@ -339,21 +345,46 @@ export function createApp(opts: AppOptions): Server {
         return learner.cardsState()
       }
       case 'GET /api/review':
-        return reviews.status(requireDeck(learner))
+        return reviewStatus(learner)
       case 'POST /api/review/start':
         await readJson(req)
+        requireDeck(learner)
+        // First what was reviewed elsewhere. Without the sync server it goes on with what is here.
+        await learner.sync.run()
         return reviews.start(requireDeck(learner))
       case 'POST /api/review/answer': {
         const { session, turn, grade } = await readJson<{ session: string; turn: number; grade: number }>(req)
         if (![1, 2, 3, 4].includes(grade)) throw new HttpError(400, 'grade must be 1 to 4')
+        learner.sync.later()
         return reviews.answer(session, turn, grade)
       }
       case 'POST /api/review/undo': {
         const { session, turn } = await readJson<{ session: string; turn: number }>(req)
+        learner.sync.later()
         return reviews.undo(session, turn)
       }
-      case 'POST /api/review/finish':
-        return reviews.finish((await readJson<{ session: string }>(req)).session)
+      case 'POST /api/review/finish': {
+        const { counts } = await reviews.finish((await readJson<{ session: string }>(req)).session)
+        await learner.sync.run()
+        return { counts, syncError: learner.sync.problem() } satisfies ReviewStatus
+      }
+      case 'POST /api/cards/sync/connect': {
+        const { server, username, password } = await readJson<{ server?: unknown; username?: unknown; password?: unknown }>(req)
+        if (![server, username, password].every((v) => typeof v === 'string' && v.trim())) throw new HttpError(400, 'Expected a server, a username and a password')
+        await learner.sync.connect(server as string, (username as string).trim(), password as string)
+        await learner.settleDeck()
+        return learner.cardsState()
+      }
+      case 'POST /api/cards/sync': {
+        const { replace } = await readJson<{ replace?: unknown }>(req)
+        await learner.sync.run(replace === 'here' || replace === 'there' ? { replace } : {})
+        await learner.settleDeck()
+        return learner.cardsState()
+      }
+      case 'POST /api/cards/sync/disconnect':
+        await readJson(req)
+        learner.sync.disconnect()
+        return learner.cardsState()
       case 'POST /api/sync': {
         const body = await readJson<SyncRequest>(req)
         if (!body.rows || !Array.isArray(body.events)) throw new HttpError(400, 'Expected rows and events')
@@ -502,6 +533,7 @@ export function createApp(opts: AppOptions): Server {
   async function importCards(account: Account, req: IncomingMessage, url: URL): Promise<CardImport> {
     if (!opts.cards) throw new HttpError(404, 'Not found')
     if (importing.has(account.id)) throw new HttpError(409, 'Another import is still under way')
+    if (learners.of(account).sync.busy) throw new HttpError(409, 'Your cards are being synced. Try again in a moment.')
     importing.add(account.id)
     const dir = opts.cards.folder(account.id)
     const path = join(dir, `upload-${randomUUID()}`)
@@ -529,6 +561,7 @@ export function createApp(opts: AppOptions): Server {
       }
       await learner.settleDeck()
       learner.log.stale()
+      learner.sync.later()
       return done
     } finally {
       importing.delete(account.id)

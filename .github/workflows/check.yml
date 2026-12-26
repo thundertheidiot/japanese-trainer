@@ -30,6 +30,7 @@ jobs:
           restore-keys: cards-
       - run: sudo apt-get install -y protobuf-compiler
       - run: cargo build --release --locked --manifest-path cards/Cargo.toml
+      - run: cargo test --release --locked --manifest-path cards/Cargo.toml
       - run: npm ci
       - run: npm test
       - run: npm run check

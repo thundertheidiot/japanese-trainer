@@ -206,7 +206,7 @@ export class Fake {
     return { noteId: c.id, modelName: 'Kaishi', tags: [], fields: Object.fromEntries(Object.entries(this.#fields(c)).map(([name, value], order) => [name, { value, order }])) }
   }
 
-  #status = (): ReviewStatus => ({ counts: { new: 0, learning: 0, review: this.due.length } })
+  #status = (): ReviewStatus => ({ counts: { new: 0, learning: 0, review: this.due.length }, syncError: null })
 
   #review(): ReviewState {
     const [card] = this.due

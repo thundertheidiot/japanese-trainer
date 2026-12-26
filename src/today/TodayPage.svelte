@@ -160,6 +160,7 @@
 {#if ankiError}
   <div class="error-box" role="alert"><p>{ankiError}</p><button class="btn small ghost" onclick={load}>Retry</button></div>
 {/if}
+{#if deck?.syncError}<p class="muted">{deck.syncError}</p>{/if}
 {#if server.syncError}<p class="muted">Progress isn't syncing: {server.syncError}</p>{/if}
 
 {#if loading || plan.length || begun}

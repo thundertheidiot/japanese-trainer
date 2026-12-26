@@ -7,7 +7,7 @@ let
     mkdir $out && cd $out
     openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -subj "/CN=Test CA" -keyout ca.key -out ca.pem
     openssl req -newkey rsa:2048 -nodes -subj "/CN=ai.test" -keyout key.pem -out csr.pem
-    echo "subjectAltName=DNS:ai.test,DNS:idm.test" > ext
+    echo "subjectAltName=DNS:sync.test,DNS:ai.test,DNS:idm.test" > ext
     openssl x509 -req -in csr.pem -CA ca.pem -CAkey ca.key -days 36500 -extfile ext -out cert.pem
   '';
   https = locations: {
@@ -37,10 +37,17 @@ pkgs.testers.runNixOSTest {
   name = "japanese-trainer";
   nodes.machine = {
     imports = [ self.nixosModules.default ];
+    services.anki-sync-server = {
+      enable = true;
+      address = "127.0.0.1";
+      users = [ { username = "me"; password = "secret"; } ];
+    };
     security.pki.certificateFiles = [ "${certs}/ca.pem" ];
-    networking.hosts."127.0.0.1" = [ "ai.test" ];
+    networking.hosts."127.0.0.1" = [ "ai.test" "sync.test" ];
     services.nginx = {
       enable = true;
+      clientMaxBodySize = "100m";
+      virtualHosts."sync.test" = https { "/".proxyPass = "http://127.0.0.1:27701"; };
       virtualHosts."ai.test" = https { "= /v1/responses".alias = pkgs.writeText "reply.json" aiReply; };
       # Lets the static reply above answer POST requests.
       appendHttpConfig = "error_page 405 =200 $uri;";
@@ -48,6 +55,7 @@ pkgs.testers.runNixOSTest {
     environment.etc."ai-key".text = "key";
     services.japanese-trainer = {
       enable = true;
+      ankiSyncUrl = "https://sync.test";
       ai = {
         baseUrl = "https://ai.test/v1";
         model = "test";
@@ -110,6 +118,13 @@ pkgs.testers.runNixOSTest {
     review = json.loads(machine.succeed("curl -sf localhost:8787/api/review/start -d '{}'"))
     answer = json.dumps({"session": review["session"], "turn": 1, "grade": 3})
     assert json.loads(machine.succeed(f"curl -sf localhost:8787/api/review/answer -d '{answer}'"))["turn"] == 2
+
+    # And they go to Anki's own sync server, by https with the host's certificates.
+    machine.wait_for_open_port(27701)
+    suggested = json.loads(machine.succeed("curl -sf localhost:8787/api/cards"))["sync"]["server"]
+    login = json.dumps({"server": suggested, "username": "me", "password": "secret"})
+    sync = json.loads(machine.succeed(f"curl -sf localhost:8787/api/cards/sync/connect -d '{login}'"))["sync"]
+    assert suggested == "https://sync.test/" and sync["last"] and not sync["error"] and not sync["choose"], sync
 
     # What was learned and the cards survive a restart.
     machine.succeed("curl -sf localhost:8787/api/notes -d '{\"author\": \"test\", \"text\": \"mixes up シ and ツ\"}'")

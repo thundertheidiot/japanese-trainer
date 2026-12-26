@@ -249,6 +249,10 @@ export const cardsApi = {
   state: () => call<CardsState>('/api/cards'),
   reviewFrom: (deck: string) => call<CardsState>('/api/cards/deck', { deck }),
   newPerDay: (deck: string, count: number) => call<CardsState>('/api/cards/new', { deck, count }),
+  connect: (server: string, username: string, password: string) => call<CardsState>('/api/cards/sync/connect', { server, username, password }),
+  disconnect: () => call<CardsState>('/api/cards/sync/disconnect', {}),
+  /** `replace`: the copy that gives way when the two don't match. */
+  sync: (replace?: 'here' | 'there') => call<CardsState>('/api/cards/sync', { replace }),
   /** Not `fetch`, which can't say how much has been sent. `sent` goes from 0 to 1. */
   import: (file: File, { schedule, whole }: { schedule: boolean; whole: boolean }, sent: (part: number) => void) =>
     new Promise<CardImport>((resolve, reject) => {

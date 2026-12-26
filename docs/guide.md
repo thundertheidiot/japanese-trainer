@@ -200,7 +200,7 @@ collection per account and closes those nobody has used for half an hour. `CARDS
 
 - **.apkg** adds a deck. Adding a newer version of one updates its notes and keeps your progress. New collections use FSRS.
 - **.colpkg** replaces the whole collection, with its history, settings and deck options. The one before stays as `before-import.anki2`, until the next time.
-- Reviews are kept here only. Going on in the Anki app as well would make for two histories that don't know about each other.
+- To also review in the Anki app, use a sync server, see below. Otherwise there would be two histories that don't know about each other.
 - An answer sent twice counts once, and the device that starts reviewing last takes over. When it isn't certain that an answer was saved, the
   session ends, and starting again shows where the cards really are (`server/review.ts`).
 - Uploads can be large (Kaishi 1.5k is 109 MB), so a proxy has to let them through: `client_max_body_size 2g;` for nginx.
@@ -208,6 +208,38 @@ collection per account and closes those nobody has used for half an hour. `CARDS
 
 To move here from Anki: sync it one last time, **File › Export**, *Anki Collection Package* with media, and add the file under **Cards**. Words keep their ids, so progress in
 the trainer still belongs to the right ones. To go back, `cards/<account>/collection.anki2` opens in Anki.
+
+### Syncing with the Anki app
+
+With an [Anki sync server](https://docs.ankiweb.net/sync-server.html), the cards here and in Anki's own apps stay the same. Under **Cards**, everyone can enter the
+address of theirs, with a username and password. NixOS has one:
+
+```nix
+services.anki-sync-server = {
+  enable = true;
+  users = [ { username = "you"; passwordFile = "/run/secrets/anki-sync"; } ];
+};
+services.nginx.virtualHosts."sync.example.com" = {
+  forceSSL = true;    # plus your certificate
+  locations."/".proxyPass = "http://127.0.0.1:27701";
+};
+services.japanese-trainer.ankiSyncUrl = "https://sync.example.com";   # suggests it, so people only need to log in
+```
+
+In AnkiDroid it goes under **Settings › Sync › Custom sync server**.
+
+- It syncs when the Garden is opened (at most once a minute), before and after reviews, and 5 minutes after the last answer if you just walk away. Recordings follow in the
+  background. As in Anki, sync the phone before and after reviewing there. Syncing makes answers final, so they can't be undone after it.
+- When the two copies have nothing in common, somebody has to say which one to keep. That happens when both have cards the first time, after adding a .colpkg, and after changes to
+  a note type. Nothing is replaced before that, unless one side has no cards at all. What was replaced here stays as `before-sync.anki2`, until the next time.
+- Without the sync server, reviews go on with what is here, and it catches up later.
+- The password isn't stored, only the key that the sync server gives for it. That is in the account's database.
+- Not AnkiWeb, whose [terms](https://ankiweb.net/account/terms) allow only Anki's own apps.
+- The trainer connects from inside your network. So members can only name servers with a public address, or the one in `ankiSyncUrl` (`ANKI_SYNC_URL`). The owner can name any. With
+  `allowedNetworks` set, that has to cover it too.
+
+The code is in `cards/src/sync.rs`, with Anki's own client, and `server/sync.ts`. `server/sync.test.ts` tries it against the real server when `ANKI_SYNC_SERVER` names that program,
+as does the VM test.
 
 The Anki version is in `cards/Cargo.toml` and `nix/cards.nix`; change both, and the hash. The packages in `cards/fixtures/` were made by Anki itself with `make.py`, and
 `server/cards.test.ts` runs the real program on them. It's skipped when the program isn't built, except where `CARDS_BIN` is set, as on GitHub.
@@ -341,7 +373,7 @@ the sandbox breaks something or gets looser. It doesn't include a real Kanidm.
 
 ```
 server/                 HTTP server: app.ts (routes), auth.ts (login), accounts.ts (who there is), learners.ts (what belongs to each),
-                        cards.ts (talks to cards/), review.ts (review sessions), store.ts (one learner's SQLite),
+                        cards.ts (talks to cards/), sync.ts (with a sync server for Anki), review.ts (review sessions), store.ts (one learner's SQLite),
                         schedule.ts (drill intervals), ai.ts (AI requests),
                         practice.ts (writing and checking sentences), custom.ts (your own instructions), backup.ts (daily copies),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),

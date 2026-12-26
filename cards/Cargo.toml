@@ -7,9 +7,11 @@ description = "Everyone's Anki collections, for the Japanese trainer's server"
 
 [dependencies]
 # Anki's own engine: imports, scheduling, search and undo are its work.
-anki = { git = "https://github.com/ankitects/anki", tag = "26.11" }
-# Not used here: Anki's crate needs more of these than it asks for, which its own workspace makes up for.
-tokio = { version = "1", features = ["io-util", "net", "time", "sync"] }
+anki = { git = "https://github.com/ankitects/anki", tag = "26.11", features = ["rustls"] }
+# The version Anki uses, whose client it takes.
+reqwest = { version = "0.12", default-features = false }
+# Anki's crate needs more of these than it asks for, which its own workspace makes up for.
+tokio = { version = "1", features = ["io-util", "net", "rt", "time", "sync"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

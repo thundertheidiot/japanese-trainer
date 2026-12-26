@@ -8,6 +8,7 @@
 //! use, so nobody waits for somebody else's import.
 
 mod collection;
+mod sync;
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -84,6 +85,16 @@ fn main() {
         // It becomes the name of a directory.
         if request.account.is_empty() || !request.account.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) {
             reply(request.id, Err(Failure::new("Not an account")));
+            continue;
+        }
+        // These don't touch the collection, and may take long.
+        if matches!(request.action.as_str(), "syncLogin" | "syncMedia") {
+            let dir = root.join(&request.account);
+            std::thread::spawn(move || {
+                let Request { id, action, params, .. } = request;
+                let done = catch_unwind(|| if action == "syncLogin" { sync::login(&params) } else { sync::media(&dir, &params) });
+                reply(id, done.unwrap_or_else(|_| Err(Failure::new("Something went wrong while syncing."))));
+            });
             continue;
         }
         let worker = workers.entry(request.account.clone()).or_insert_with(|| work(root.join(&request.account)));

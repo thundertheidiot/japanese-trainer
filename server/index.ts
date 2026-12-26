@@ -7,6 +7,7 @@ import { Oidc } from './auth.ts'
 import { keepBackups } from './backup.ts'
 import { CardService } from './cards.ts'
 import { Learners } from './learners.ts'
+import { syncServers } from './sync.ts'
 import { Tutor } from './tutor.ts'
 import { Voice } from './voice.ts'
 
@@ -16,6 +17,8 @@ import { Voice } from './voice.ts'
  *   PUBLIC_URL          address people open the trainer at, when it's behind a proxy or has a domain name
  *   DATA_DIR            where everybody's progress and cards live (./data), with daily copies in backups/
  *   STATIC_DIR          the built web app (./dist)
+ *   ANKI_SYNC_URL       anki-sync-server to suggest to people who also want their cards in Anki's apps. They can name
+ *                       another one; those of members have to have a public address
  *   CARDS_BIN           the built cards/ (./cards/target/release/trainer-cards)
  *   AI_BASE_URL, AI_MODEL, AI_API_KEY              albedo's proxy, or another API with /responses that keeps
  *                       conversations. AI_MODEL is the standard one; Settings can pick others per task
@@ -56,7 +59,7 @@ function oidcOptions() {
 const dataDir = env.DATA_DIR || join(root, 'data')
 const accounts = new Accounts(join(dataDir, 'accounts.db'), env.OWNER || undefined)
 const cards = new CardService(env.CARDS_BIN || join(root, 'cards/target/release/trainer-cards'), join(dataDir, 'cards'))
-const learners = new Learners(dataDir, cards)
+const learners = new Learners(dataDir, cards, env.ANKI_SYNC_URL ? syncServers(env.ANKI_SYNC_URL)[0] : null)
 const ai = env.AI_BASE_URL && env.AI_MODEL ? { baseUrl: env.AI_BASE_URL, model: env.AI_MODEL, apiKey: secret('AI_API_KEY') } : null
 const oidc = oidcOptions()
 const onlyHere = !env.PUBLIC_URL && ['127.0.0.1', '::1', 'localhost'].includes(host)
