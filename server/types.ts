@@ -195,6 +195,15 @@ export interface CheckResult {
   missedIds: string[]
 }
 
+/** A sentence to translate again, with the most recent attempt to show after answering. */
+export interface FailedSentence {
+  sentence: PracticeSentence
+  words: StudyWord[]
+  direction: Direction
+  grammar?: string
+  previous: Pick<CheckResult, 'feedback'> & { answer: string; verdict: 'close' | 'wrong' }
+}
+
 /** Someone in the story. Names are in katakana, so they are easy to read and to tell from words. */
 export interface StoryPerson {
   name: string

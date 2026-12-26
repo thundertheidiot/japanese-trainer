@@ -353,9 +353,17 @@ export function createApp(opts: AppOptions): Server {
         const count = Math.min(Math.max(1, Math.floor(Number(body.count) || 1)), MAX_DUEL_SENTENCES)
         return { sentences: await duelSentences(requireAi('sentences'), store, { words: body.words, count }) }
       }
+      case 'GET /api/ai/failed-sentences': {
+        const count = Math.min(Math.max(1, Math.floor(Number(url.searchParams.get('count')) || 5)), MAX_SENTENCES)
+        return { sentences: store.failedSentences(count) }
+      }
       case 'POST /api/ai/check': {
         const body = await readJson<CheckRequest>(req)
-        if (!body.sentence || !Array.isArray(body.words) || typeof body.answer !== 'string') throw new HttpError(400, 'Expected sentence, words and answer')
+        if (!body?.sentence || typeof body.sentence.ja !== 'string' || !body.sentence.ja.trim() ||
+            typeof body.sentence.en !== 'string' || !body.sentence.en.trim() ||
+            (body.direction !== 'ja-en' && body.direction !== 'en-ja') || (body.grammar != null && typeof body.grammar !== 'string') ||
+            !Array.isArray(body.words) || !body.words.every((w) => w && [w.id, w.text, w.reading, w.meaning].every((v) => typeof v === 'string')) ||
+            typeof body.answer !== 'string' || !body.answer.trim()) throw new HttpError(400, 'Expected a sentence, direction, words and answer')
         const result = await check(requireAi('sentences'), store, body)
         // A sentence that was heard is stored as a listening answer by the app. Here it would count as read.
         if (!body.heard) store.addPractice(body, result)

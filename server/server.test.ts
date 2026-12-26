@@ -8,7 +8,7 @@ import { parseReply } from './ai.ts'
 import { createApp } from './app.ts'
 import { conversation } from './practice.ts'
 import { Store, type Profile } from './store.ts'
-import type { ItemStat, PracticeConversation, PracticeSentence, StudyEvent } from './types.ts'
+import type { CheckRequest, CheckResult, FailedSentence, ItemStat, PracticeConversation, PracticeSentence, StudyEvent } from './types.ts'
 
 const stat = (last: number, box = 1): ItemStat => ({ box, due: last, seen: 1, misses: 0, last })
 const event = (uid: string, over: Partial<StudyEvent> = {}): StudyEvent => ({
@@ -233,6 +233,43 @@ describe('HTTP', () => {
     expect((await post('/api/ai/sentences', { words, count: 1, direction: 'ja-en' })).status).toBe(200)
     expect(aiRequests.at(-1)!.previous_response_id).toBeUndefined()
     expect(aiPrompt).toContain('It is a student.')
+  })
+
+  it('keeps wrong and almost translations to redo until a correct answer', async () => {
+    const words = [{ id: 'anki:1', text: '学校', reading: 'がっこう', meaning: 'school' }]
+    const req: CheckRequest = { sentence: { ja: '学校[がっこう]です。', en: 'It is a school.', wordIds: ['anki:1'] }, words, direction: 'en-ja', grammar: 'です', answer: '学生です。' }
+    const grade = async (verdict: CheckResult['verdict'], over: Partial<CheckRequest> = {}) => {
+      aiReply = JSON.stringify({ verdict, feedback: 'Feedback', missed: [] })
+      expect((await post('/api/ai/check', { ...req, ...over })).status).toBe(200)
+    }
+    const queue = async (count: number) => {
+      const res = await fetch(`${base}/api/ai/failed-sentences?count=${count}`)
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { sentences: FailedSentence[] }).sentences
+    }
+    expect(await queue(5)).toEqual([])
+    await grade('close')
+    const wrong = { direction: 'ja-en', answer: 'It is a student.' } as const
+    await grade('wrong', wrong)
+    await grade('wrong', { ...wrong, heard: true, answer: 'I heard nothing.' })
+    const previous = { answer: req.answer, verdict: 'close', feedback: 'Feedback' }
+    expect(await queue(1)).toEqual([{ sentence: req.sentence, words, direction: 'en-ja', grammar: req.grammar, previous }])
+    expect(await queue(5)).toHaveLength(2)
+
+    aiReply = '{"verdict":"unclear"}'
+    expect((await post('/api/ai/check', req)).status).toBe(502)
+    expect((await queue(1))[0].previous).toEqual(previous)
+    await grade('close', { answer: '学生でした。' })
+    expect((await queue(5)).map((r) => r.previous.answer)).toEqual([wrong.answer, '学生でした。'])
+    await grade('correct', { answer: '学校です。' })
+    expect((await queue(5)).map((r) => r.direction)).toEqual(['ja-en'])
+    await grade('correct', { ...wrong, answer: req.sentence.en })
+    expect(await queue(5)).toEqual([])
+    expect(store.all('SELECT answer, verdict FROM practice ORDER BY id')).toEqual([
+      { answer: '学生です。', verdict: 'close' }, { answer: wrong.answer, verdict: 'wrong' },
+      { answer: '学生でした。', verdict: 'close' }, { answer: '学校です。', verdict: 'correct' },
+      { answer: req.sentence.en, verdict: 'correct' },
+    ])
   })
 
   it('writes sentences for a duel', async () => {
