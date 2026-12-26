@@ -3,7 +3,7 @@ import type { StudyEvent } from '../../server/types'
 import { recordAnswer } from '../lib/history.svelte'
 import { outbox, updateOutbox } from '../lib/outbox.svelte'
 import type { AnkiNote } from '../lib/anki'
-import { DUEL_SIZE, makeDuel, optionText, playable, whyNot } from './duel'
+import { DUEL_SIZE, freshNeeded, makeDuel, optionText, playable, whyNot, withFresh } from './duel'
 import { likelyPairs, ownPairs, pairKey, pickPairs, tally } from './pairs'
 import { parseSentence, WordIndex, wordsOf, type Word } from './words'
 
@@ -232,6 +232,32 @@ describe('duel', () => {
     const k = (id: string) => index.get(`hiragana:${id}`)!
     expect(playable(k('ず'), k('づ'))).toBe(false)
     expect(kinds(k('お'), k('を'))).toEqual(new Set(['meaning o', 'word wo']))
+  })
+})
+
+describe('new sentences in a duel', () => {
+  const written = (w: Word) => ({ wordId: w.id, sentence: parseSentence('<b>x</b>', `new ${w.id}`)! })
+  const asked = (qs: ReturnType<typeof makeDuel>, w: Word) => qs.filter((q) => q.kind === 'meaning' && q.target === w).map((q) => q.sentence?.en)
+
+  it("come after the card's own, which is asked about once", () => {
+    const qs = makeDuel(hear, ask)
+    expect(freshNeeded(qs)).toBe(3)
+    const after = withFresh(qs, 1, [hear, hear, hear, ask, ask, ask].map(written))
+    for (const w of [hear, ask]) expect(asked(after, w)).toEqual([w.sentence!.en, ...Array(3).fill(`new ${w.id}`)])
+    expect(after[0]).toBe(qs[0])
+  })
+
+  it('leave what is on screen or behind as it was', () => {
+    const qs = makeDuel(hear, ask)
+    const after = withFresh(qs, 6, [hear, ask, hear, ask].map(written))
+    expect(after.slice(0, 6)).toEqual(qs.slice(0, 6))
+  })
+
+  it('are all a word without a card sentence has', () => {
+    const qs = makeDuel(kore, sore)
+    expect(qs.every((q) => q.sentence === undefined)).toBe(true)
+    expect(freshNeeded(qs)).toBe(2)
+    expect(asked(withFresh(qs, 0, [kore, kore, sore, sore].map(written)), kore)).toEqual([`new ${kore.id}`, `new ${kore.id}`])
   })
 })
 

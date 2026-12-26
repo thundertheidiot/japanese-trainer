@@ -33,12 +33,12 @@ export const isKana = (w: Pick<Word, 'id'>) => /^(hiragana|katakana):/.test(w.id
 
 export const kanaWords: Word[] = buildKanaPool(SCRIPTS.flatMap((s) => s.groups.flatMap((g) => g.rows.map((r) => rowKey(s.id, g.id, r.id)))))
 
-/** A card's example sentence. The studied word is the part in bold. */
-export function parseSentence(html: string, en: string): Sentence | undefined {
+/** A card's example sentence, or one written like it. The studied word is the part in bold. */
+export function parseSentence(html: string, en: string, furigana: (piece: string) => { segments: Segment[] } = parseAnkiFurigana): Sentence | undefined {
   // Every other piece was between <b> and </b>.
   const parts = html
     .split(/<\/?(?:b|strong)(?:\s[^>]*)?>/i)
-    .map((piece, i) => ({ segments: parseAnkiFurigana(piece).segments, hit: i % 2 === 1 }))
+    .map((piece, i) => ({ segments: furigana(piece).segments, hit: i % 2 === 1 }))
     .filter((p) => p.segments.length)
   const text = parts.flatMap((p) => p.segments.map((s) => s.text)).join('')
   return text ? { parts, text, en } : undefined

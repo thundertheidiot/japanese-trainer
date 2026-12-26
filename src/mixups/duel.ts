@@ -1,7 +1,7 @@
 import { isCorrect } from '../lib/quiz/answer'
 import { fullGlosses } from '../lib/quiz/meaning'
 import { shuffle } from '../lib/quiz/shuffle'
-import { isKana, type Word } from './words'
+import { isKana, type Sentence, type Word } from './words'
 
 export const DUEL_SIZE = 8
 
@@ -11,6 +11,8 @@ export interface Question {
   target: Word
   other: Word
   options: [Word, Word]
+  /** Shown with a 'meaning' question, when there is one. */
+  sentence?: Sentence
 }
 
 /** Is everything `meaning` says also true of `word`? A gloss with a remark also counts without it. */
@@ -62,8 +64,26 @@ export function makeDuel(a: Word, b: Word): Question[] {
   })
   // Kinds take turns, so that one question doesn't give away the next.
   return Array.from({ length: DUEL_SIZE }, (_, i) => byKind[i % kinds.length][Math.floor(i / kinds.length)]).map((q) => ({
-    ...q, options: shuffle([a, b]) as [Word, Word],
+    ...q, options: shuffle([a, b]) as [Word, Word], sentence: q.kind === 'meaning' ? q.target.sentence : undefined,
   }))
+}
+
+/** Questions that would show a sentence seen before: the card's a second time, or none at all. */
+const stale = (questions: Question[]) =>
+  questions.filter((q, i) => q.kind === 'meaning' && !isKana(q.target) && (!q.target.sentence || questions.findIndex((o) => o.kind === 'meaning' && o.target === q.target) < i))
+
+/** New sentences wanted for each word. */
+export const freshNeeded = (questions: Question[]) =>
+  Math.max(0, ...questions.map((q) => stale(questions).filter((s) => s.target === q.target).length))
+
+/** Gives new sentences to those questions, from number `from` on. A card's sentence is only asked about once. */
+export function withFresh(questions: Question[], from: number, fresh: { wordId: string; sentence: Sentence }[]): Question[] {
+  const left = [...fresh]
+  const wanting = new Set(stale(questions).filter((q) => questions.indexOf(q) >= from))
+  return questions.map((q) => {
+    const i = wanting.has(q) ? left.findIndex((f) => f.wordId === q.target.id) : -1
+    return i < 0 ? q : { ...q, sentence: left.splice(i, 1)[0].sentence }
+  })
 }
 
 /** What an option says. */

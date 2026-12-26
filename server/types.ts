@@ -164,6 +164,20 @@ export interface PracticeSentence {
   wordIds: string[]
 }
 
+export interface DuelSentencesRequest {
+  /** The two words of a duel. */
+  words: StudyWord[]
+  /** Sentences wanted for each. */
+  count: number
+}
+
+export interface DuelSentence {
+  wordId: string
+  /** Japanese with 漢字[かんじ] furigana markup, the word between <b> and </b>. */
+  ja: string
+  en: string
+}
+
 export interface CheckRequest {
   sentence: PracticeSentence
   words: StudyWord[]
