@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { bar, button, closeApp, grade, key, openApp, plan, planned, play, press, quiet, quiz, text, until, warmUp } from './testing/app'
+import { bar, button, closeApp, grade, key, openApp, plan, planned, play, press, quiet, quiz, text, type, until, warmUp } from './testing/app'
 import { cards, Fake, wrongAnswer } from './testing/fake'
 import { MOST, REPLANS, type SessionStep } from './today/session'
 
@@ -436,6 +436,85 @@ describe('leaving', () => {
     await quiet()
     expect(text()).toBe(garden)
     expect([bar(), inGarden(), plan()]).toEqual([null, true, all])
+  })
+})
+
+describe('redoing failed sentences', () => {
+  const FAILED = '/api/ai/failed-sentences'
+  const CHECK = '/api/ai/check'
+  const GENERATE = '/api/ai/sentences'
+  const REDO = 'Redo failed sentences'
+
+  async function open() {
+    await openApp(fake)
+    await press('Practice')
+    await press('Sentences')
+  }
+
+  it('uses the saved directions and grammar, and keeps old answers hidden until checked', async () => {
+    fake.failedSentences = [
+      {
+        sentence: { ja: '泳ぎたい。', en: 'I want to swim.', wordIds: ['anki:400'] },
+        words: [{ id: 'anki:400', text: '泳ぐ', reading: 'およぐ', meaning: 'to swim' }],
+        direction: 'en-ja', grammar: '〜たい',
+        previous: { answer: '泳ぐ。', verdict: 'wrong', feedback: 'This says you swim, not that you want to.' },
+      },
+      {
+        sentence: { ja: '歩いている。', en: 'I am walking.', wordIds: ['anki:401'] },
+        words: [{ id: 'anki:401', text: '歩く', reading: 'あるく', meaning: 'to walk' }],
+        direction: 'ja-en', grammar: '〜ている',
+        previous: { answer: 'I walk.', verdict: 'close', feedback: 'Use the continuous tense here.' },
+      },
+    ]
+    await open()
+    await press(REDO)
+    expect(fake.requests.filter((r) => r.path === FAILED)).toEqual([
+      { path: FAILED, url: `${FAILED}?count=5`, method: 'GET', body: undefined },
+    ])
+
+    const attempts = ['泳ぎたい。', 'I am walking.']
+    for (const [i, { sentence, direction, previous }] of fake.failedSentences.entries()) {
+      const [prompt, solution] = direction === 'en-ja' ? [sentence.en, sentence.ja] : [sentence.ja, sentence.en]
+      expect(text()).toContain(prompt)
+      expect(text()).not.toContain(solution)
+      expect(text()).not.toContain(previous.answer)
+      expect(text()).not.toContain(previous.feedback)
+      expect(document.querySelector('textarea')?.value).toBe('')
+      await type(attempts[i])
+      const checking = fake.hold(CHECK)
+      try {
+        await press('Check')
+        expect(checking.waiting).toBe(1)
+        expect(text()).not.toContain(previous.answer)
+        expect(text()).not.toContain(previous.feedback)
+      } finally {
+        checking.release()
+      }
+      await quiet()
+      expect(text()).toContain(previous.answer)
+      expect(text()).toContain(previous.feedback)
+      await press(i + 1 === attempts.length ? 'Finish' : 'Next')
+    }
+
+    expect(fake.requests.filter((r) => r.path === CHECK)).toEqual(
+      fake.failedSentences.map(({ sentence, words, direction, grammar }, i) => ({
+        path: CHECK, url: CHECK, method: 'POST', body: { sentence, words, direction, grammar, answer: attempts[i] },
+      })),
+    )
+    fake.failedSentences = []
+    await press(REDO)
+    expect(text()).toContain('No failed sentences to redo.')
+    expect(fake.count(FAILED)).toBe(2)
+    expect(fake.count(GENERATE)).toBe(0)
+  })
+
+  it('says there is nothing to redo without generating new sentences', async () => {
+    await open()
+    await press(REDO)
+    expect(text()).toContain('No failed sentences to redo.')
+    expect(button('Start')?.disabled).toBe(false)
+    expect(fake.count(GENERATE)).toBe(0)
+    expect(fake.count(CHECK)).toBe(0)
   })
 })
 

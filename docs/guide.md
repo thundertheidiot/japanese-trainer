@@ -54,6 +54,12 @@ The Sentences tab shows how big that conversation is, how much of the last reque
 lasts: an hour after each request with a `claude/` model, as albedo asks for; other providers don't promise a time.
 **Start fresh** drops the conversation, so an expired one isn't sent again in full.
 
+The server saves translations in both directions. **Redo failed sentences** on the Sentences tab brings
+back saved answers graded Almost or Not quite, including older ones. Each exercise keeps its original
+direction and grammar point; after you answer, you can compare with your previous answer. Getting it right
+removes it from the redo queue without deleting the attempt history. Redo doesn't need to look up words
+in Anki or generate new sentences, though it still uses the AI to check your translation.
+
 Another API works too if it has `/responses` with
 `previous_response_id`.
 

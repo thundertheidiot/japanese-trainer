@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { skillId, type Skill } from '../../server/schedule'
-import type { CheckResult, DayDone, DuelSentencesRequest, GenerateRequest, HistoryRow, Plant, ProgressState, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
+import type { CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, Plant, ProgressState, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
 import type { AnkiNote } from '../lib/anki'
 
 /** Everything outside the app, for tests that open the whole of it (see app.ts): the server with its Anki and AI, and what happy-dom has no real version of. */
@@ -55,6 +55,8 @@ export class Fake {
   due: Card[] = Array.from({ length: 100 }, (_, i) => CARDS[i % CARDS.length])
   /** Failed in Anki since yesterday. A card graded Again gets in here. */
   failed = cards('犬', '猫')
+  /** Earlier sentence translations still to redo. */
+  failedSentences: FailedSentence[] = []
   /** Seen in Anki this week. */
   week = CARDS.slice(0, 6)
   /** Missed in the trainer, and due again. */
@@ -72,7 +74,7 @@ export class Fake {
   /** Paths that only answer with an error. */
   readonly broken = new Set<string>()
 
-  readonly requests: { path: string; body: unknown }[] = []
+  readonly requests: { path: string; url: string; method: string; body: unknown }[] = []
   /** Asked for, but nothing here answers it. */
   readonly unknown: string[] = []
 
@@ -109,6 +111,7 @@ export class Fake {
     '/api/review/finish': (): ReviewStatus => this.#status(),
     '/api/review/media': () => ({}),
     '/api/ai/conversation': () => ({ conversation: null }),
+    '/api/ai/failed-sentences': () => ({ sentences: this.failedSentences }),
     '/api/ai/sentences': ({ words, count }: GenerateRequest) => ({
       sentences: Array.from({ length: count }, (_, i) => ({ ja: 'これです。', en: `This is it, ${i}.`, wordIds: [words[i % words.length].id] })),
     }),
@@ -165,7 +168,7 @@ export class Fake {
   #fetch = async (url: string, init?: RequestInit): Promise<Response> => {
     const path = url.split('?')[0]
     const body = init?.body ? JSON.parse(init.body as string) : undefined
-    this.requests.push({ path, body })
+    this.requests.push({ path, url, method: init?.method ?? 'GET', body })
     const reply = this.replies[path]
     if (!reply) this.unknown.push(path)
     const ok = !!reply && !this.broken.has(path)

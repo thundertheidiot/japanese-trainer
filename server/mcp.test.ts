@@ -120,12 +120,20 @@ it('opens a database from before these columns existed', () => {
     INSERT INTO history VALUES ('gone', 30, NULL);
     CREATE TABLE practice (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, ja TEXT NOT NULL, en TEXT NOT NULL, direction TEXT NOT NULL,
       grammar TEXT, answer TEXT NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL);
-    INSERT INTO practice VALUES (1, 1, 'a', 'b', 'ja-en', NULL, 'c', 'wrong', '');`)
+    INSERT INTO practice VALUES
+      (1, 1, 'a', 'b', 'ja-en', NULL, 'c', 'wrong', ''),
+      (2, 1, 'a', 'b', 'ja-en', NULL, 'd', 'close', 'A little closer'),
+      (3, 1, 'a', 'b', 'en-ja', NULL, 'e', 'wrong', ''),
+      (4, 1, 'a', 'b', 'en-ja', NULL, 'a', 'correct', '');`)
   old.close()
   for (let i = 0; i < 2; i++) {
     const s = new Store(path)
     expect(s.all('SELECT reset_at FROM history')).toEqual([{ reset_at: 30 }])
-    expect(s.all('SELECT words, missed FROM practice')).toEqual([{ words: '[]', missed: '[]' }])
+    expect(s.all('SELECT words, missed FROM practice')).toEqual(Array(4).fill({ words: '[]', missed: '[]' }))
+    expect(s.failedSentences(10)).toEqual([{
+      sentence: { ja: 'a', en: 'b', wordIds: [] }, words: [], direction: 'ja-en', grammar: undefined,
+      previous: { answer: 'd', verdict: 'close', feedback: 'A little closer' },
+    }])
   }
 })
 

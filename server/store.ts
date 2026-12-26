@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import { afterAnswer } from './schedule.ts'
-import type { CheckRequest, CheckResult, HistoryRow, ItemStat, StoryEpisode, StoryState, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
+import type { CheckRequest, CheckResult, FailedSentence, HistoryRow, ItemStat, StoryEpisode, StoryState, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -60,6 +60,25 @@ export class Store {
     // Studied words in a practice sentence, and which of them were missed.
     add('practice', 'words', "TEXT NOT NULL DEFAULT '[]'")
     add('practice', 'missed', "TEXT NOT NULL DEFAULT '[]'")
+    // A redo round needs the word ids and readings, not just the names in the history.
+    add('practice', 'retry_words', "TEXT NOT NULL DEFAULT '[]'")
+    this.#db.exec('BEGIN')
+    try {
+      if (add('practice', 'retry_pending', 'INTEGER NOT NULL DEFAULT 0')) {
+        this.#db.exec(`UPDATE practice SET retry_pending = 1 WHERE verdict IN ('close', 'wrong') AND id IN (
+          SELECT MAX(id) FROM practice WHERE direction IN ('ja-en', 'en-ja')
+          GROUP BY ja, en, direction, COALESCE(grammar, '')
+        )`)
+      }
+      this.#db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS practice_retry ON practice (ja, en, direction, COALESCE(grammar, '')) WHERE retry_pending = 1;
+        CREATE INDEX IF NOT EXISTS practice_retry_order ON practice (id) WHERE retry_pending = 1;
+        COMMIT;
+      `)
+    } catch (e) {
+      this.#db.exec('ROLLBACK')
+      throw e
+    }
     // The other item of a duel.
     add('events', 'against', 'TEXT')
   }
@@ -152,12 +171,38 @@ export class Store {
   }
 
   addPractice(req: CheckRequest, result: CheckResult, now = Date.now()): void {
-    this.#db
-      .prepare('INSERT INTO practice (at, ja, en, direction, grammar, answer, verdict, feedback, words, missed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(
-        now, req.sentence.ja, req.sentence.en, req.direction, req.grammar ?? null, req.answer, result.verdict, result.feedback,
-        JSON.stringify(req.words.map((w) => w.text)), JSON.stringify(req.words.filter((w) => result.missedIds.includes(w.id)).map((w) => w.text)),
-      )
+    const { ja, en } = req.sentence
+    const pending = result.verdict !== 'correct'
+    this.#db.exec('BEGIN')
+    try {
+      // Only the latest attempt can be in the queue, but every attempt stays in the history.
+      this.#db.prepare("UPDATE practice SET retry_pending = 0 WHERE retry_pending = 1 AND ja = ? AND en = ? AND direction = ? AND COALESCE(grammar, '') = ?")
+        .run(ja, en, req.direction, req.grammar ?? '')
+      this.#db.prepare(`INSERT INTO practice (at, ja, en, direction, grammar, answer, verdict, feedback, words, missed, retry_pending, retry_words)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(
+          now, ja, en, req.direction, req.grammar || null, req.answer, result.verdict, result.feedback,
+          JSON.stringify(req.words.map((w) => w.text)), JSON.stringify(req.words.filter((w) => result.missedIds.includes(w.id)).map((w) => w.text)),
+          Number(pending), JSON.stringify(pending ? req.words : []),
+        )
+      this.#db.exec('COMMIT')
+    } catch (e) {
+      this.#db.exec('ROLLBACK')
+      throw e
+    }
+  }
+
+  /** Oldest pending attempt first, so an unsuccessful redo goes to the back. */
+  failedSentences(count: number): FailedSentence[] {
+    return this.#db.prepare(`SELECT ja, en, direction, grammar, answer, verdict, feedback, retry_words
+      FROM practice WHERE retry_pending = 1 ORDER BY id LIMIT ?`).all(count).map((r) => {
+      const words: FailedSentence['words'] = JSON.parse(r.retry_words as string)
+      return {
+        sentence: { ja: r.ja as string, en: r.en as string, wordIds: words.map((w) => w.id) },
+        words, direction: r.direction as FailedSentence['direction'], grammar: (r.grammar as string | null) || undefined,
+        previous: { answer: r.answer as string, verdict: r.verdict as FailedSentence['previous']['verdict'], feedback: r.feedback as string },
+      }
+    })
   }
 
   addNote(author: string, text: string, now = Date.now()): void {

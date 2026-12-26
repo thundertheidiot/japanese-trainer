@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import type { CheckResult, Direction, PracticeSentence, StudyWord } from '../../server/types'
+  import type { CheckResult, Direction, FailedSentence, PracticeSentence } from '../../server/types'
   import { skillId } from '../../server/schedule'
   import Prompt from '../components/Prompt.svelte'
   import Conversation from './Conversation.svelte'
   import { recordAnswer } from '../lib/history.svelte'
   import { shuffle } from '../lib/quiz/shuffle'
   import type { QuizItem } from '../lib/quiz/types'
-  import { ankiUrl, checkAnswer, generateSentences, server, serverReady, syncHistory } from '../lib/server.svelte'
+  import { ankiUrl, checkAnswer, generateSentences, loadFailedSentences, server, serverReady, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
   import { parseAnkiFurigana } from '../sources/anki/notes'
@@ -24,8 +24,10 @@
   let topic = $state(grammar)
   let phase = $state<'setup' | 'loading' | 'ask' | 'done'>('setup')
   let error = $state('')
-  let words: StudyWord[] = []
-  let sentences = $state<PracticeSentence[]>([])
+  let empty = $state(false)
+  let retrying = $state(false)
+  type Question = Omit<FailedSentence, 'previous'> & { previous?: FailedSentence['previous'] }
+  let questions = $state.raw<Question[]>([])
   let index = $state(0)
   let answer = $state('')
   let checking = $state(false)
@@ -35,51 +37,70 @@
   /** Changes when a round starts or is left, so a late reply can't land in the next one. */
   let round = 0
 
-  const current = $derived(sentences[index])
-  const direction = $derived<Direction>(both ? (index % 2 ? 'en-ja' : 'ja-en') : s.direction)
-  const japanese = $derived(current ? parseAnkiFurigana(current.ja) : null)
-  const used = $derived(words.filter((w) => current?.wordIds.includes(w.id)))
+  const current = $derived(questions[index])
+  const direction = $derived(current?.direction)
+  const japanese = $derived(current ? parseAnkiFurigana(current.sentence.ja) : null)
 
   const asItem = (p: ReturnType<typeof parseAnkiFurigana>, furigana: boolean): QuizItem =>
     ({ id: p.text, prompt: p.text, segments: furigana ? p.segments : undefined, answers: [], script: 'kanji' })
 
-  async function start() {
-    round++
+  async function newQuestions(size: number): Promise<Question[]> {
+    const grammar = topic.trim() || undefined
+    const { direction, window } = s
+    const mixed = both
+    const useFallback = autostart
+    const url = await ankiUrl()
+    let entries = await findWords(url, window)
+    // From Today there may be no cards yet this week; anything studied will do.
+    if (!entries.length && useFallback) entries = await findWords(url, '-is:new')
+    if (!entries.length) throw new Error('No words found for that choice. Pick a wider one.')
+    const words = shuffle(entries).slice(0, MAX_WORDS).map(({ id, text, reading, meaning }) => ({ id, text, reading, meaning }))
+    const sentences = await generateSentences({ words, count: size, direction, grammar })
+    return sentences.map((sentence, i) => ({
+      sentence, words: words.filter((w) => sentence.wordIds.includes(w.id)),
+      direction: mixed ? (i % 2 ? 'en-ja' : 'ja-en') : direction, grammar,
+    }))
+  }
+
+  async function start(redo = false) {
+    const mine = ++round
+    retrying = redo
     checking = false
     phase = 'loading'
     error = ''
+    empty = false
     try {
-      const url = await ankiUrl()
-      let entries = await findWords(url, s.window)
-      // From Today there may be no cards yet this week; anything studied will do.
-      if (!entries.length && autostart) entries = await findWords(url, '-is:new')
-      if (!entries.length) throw new Error('No words found for that choice. Pick a wider one.')
-      words = shuffle(entries).slice(0, MAX_WORDS).map(({ id, text, reading, meaning }) => ({ id, text, reading, meaning }))
-      sentences = await generateSentences({ words, count: count || s.count, direction: s.direction, grammar: topic.trim() || undefined })
+      const size = count || s.count
+      const found = await (redo ? loadFailedSentences(size) : newQuestions(size))
+      if (mine !== round) return
+      if (!found.length) {
+        empty = redo
+        phase = 'setup'
+        return
+      }
+      questions = found
       index = 0
       log = []
       answer = ''
       result = null
       phase = 'ask'
     } catch (e) {
+      if (mine !== round) return
       error = e instanceof Error ? e.message : String(e)
       phase = 'setup'
     }
   }
 
   async function check() {
-    if (checking || result || !answer.trim()) return
+    if (!current || checking || result || !answer.trim()) return
     checking = true
     error = ''
     const mine = round
-    const sentence = $state.snapshot(current)
-    const words = used
-    // What was asked, even if the choice changes in another tab meanwhile.
-    const asked = direction
+    const { sentence, words, direction: asked, grammar } = current
     // Made while the answer is checked.
     if (japanese && settings.speak) prepare(japanese.segments)
     try {
-      const r = await checkAnswer({ sentence, words, direction: asked, answer: answer.trim(), grammar: topic.trim() || undefined })
+      const r = await checkAnswer({ sentence, words, direction: asked, answer: answer.trim(), grammar })
       if (settings.trackProgress) {
         for (const w of words)
           recordAnswer({ id: skillId(w.id, asked === 'ja-en' ? 'meaning' : 'production'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !r.missedIds.includes(w.id), { mode: 'sentences' })
@@ -106,17 +127,18 @@
     hush()
     round++
     checking = false
+    error = ''
     phase = 'setup'
   }
 
   function next() {
-    if (index + 1 < sentences.length) {
+    if (index + 1 < questions.length) {
       index++
       answer = ''
       result = null
     } else {
       phase = 'done'
-      onfinish?.()
+      if (!retrying) onfinish?.()
     }
   }
 
@@ -135,6 +157,7 @@
   ]
 
   serverReady.then(() => {
+    if (round !== 0) return
     ready = true
     if (autostart && server.ai) void start()
   })
@@ -148,7 +171,7 @@
     See “Server” in docs/guide.md.
   </p>
 {:else if phase === 'setup'}
-  <p class="muted">New sentences made from your own Anki words. Translate them and get corrected; words you miss come back in later drills.</p>
+  <p class="muted">New sentences made from your own Anki words. Translate them and get feedback. Answers marked Almost or Not quite are saved for redo.</p>
   <div class="options">
     <label><span class="label">Words from</span>
       <select bind:value={s.window}>{#each WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}</select>
@@ -163,12 +186,16 @@
       <input bind:value={topic} placeholder="e.g. て-form, 〜たい" />
     </label>
   </div>
-  <button class="btn" disabled={!ready} onclick={start}>Start</button>
+  <div class="actions left">
+    <button class="btn" disabled={!ready} onclick={() => start()}>Start</button>
+    <button class="btn ghost" disabled={!ready} onclick={() => start(true)}>Redo failed sentences</button>
+  </div>
+  {#if empty}<p class="muted" role="status">No failed sentences to redo.</p>{/if}
 {:else if phase === 'loading'}
-  <p class="muted" role="status">Writing sentences from your words…</p>
+  <p class="muted" role="status">{retrying ? 'Loading failed sentences…' : 'Writing sentences from your words…'}</p>
 {:else if phase === 'ask' && japanese}
   <div class="top">
-    <span class="muted">{index + 1} / {sentences.length}</span>
+    <span class="muted">{retrying ? 'Redo · ' : ''}{index + 1} / {questions.length}</span>
     <button class="link" onclick={quit}>Quit</button>
   </div>
   <div class="card">
@@ -176,7 +203,7 @@
       <p class="sentence" class:vertical={settings.vertical}><Prompt item={asItem(japanese, s.furigana || !!result)} /></p>
       <label class="muted small"><input type="checkbox" bind:checked={s.furigana} /> Furigana</label>
     {:else}
-      <p class="sentence en">{current.en}</p>
+      <p class="sentence en">{current.sentence.en}</p>
     {/if}
     {#key index}
       <textarea rows="2" bind:value={answer} {onkeydown} readonly={!!result} use:focus
@@ -185,17 +212,25 @@
     {#if result}
       <div class="result" data-verdict={result.verdict} role="status">
         <strong>{VERDICT[result.verdict]}</strong>
-        {#if direction === 'ja-en'}<p>{current.en}</p>{:else}<p class="answer"><Prompt item={asItem(japanese, true)} /></p>{/if}
+        {#if direction === 'ja-en'}<p>{current.sentence.en}</p>{:else}<p class="answer"><Prompt item={asItem(japanese, true)} /></p>{/if}
         {#if result.feedback}<p>{result.feedback}</p>{/if}
-        <ul>
-          {#each used as w (w.id)}
-            <li class:missed={result.missedIds.includes(w.id)}><span class="jp">{w.text}</span> {w.reading} · {w.meaning}</li>
-          {/each}
-        </ul>
+        {#if current.words.length}
+          <ul>
+            {#each current.words as w (w.id)}
+              <li class:missed={result.missedIds.includes(w.id)}><span class="jp">{w.text}</span> {w.reading} · {w.meaning}</li>
+            {/each}
+          </ul>
+        {/if}
+        {#if current.previous}
+          <div class="previous">
+            <p><b>Previous answer ({VERDICT[current.previous.verdict]}):</b> {current.previous.answer}</p>
+            {#if current.previous.feedback}<p>{current.previous.feedback}</p>{/if}
+          </div>
+        {/if}
       </div>
       <div class="actions">
         {#if canSpeak()}<button class="btn ghost" onclick={() => speak(japanese!.segments, { force: true })}>Listen</button>{/if}
-        <button class="btn" onclick={next} use:focus>{index + 1 < sentences.length ? 'Next' : 'Finish'}</button>
+        <button class="btn" onclick={next} use:focus>{index + 1 < questions.length ? 'Next' : 'Finish'}</button>
       </div>
     {:else}
       <div class="actions">
@@ -213,7 +248,8 @@
     </div>
   {/each}
   <div class="actions left">
-    <button class="btn" onclick={start}>More sentences</button>
+    <button class="btn" onclick={() => start()}>More sentences</button>
+    <button class="btn ghost" onclick={() => start(true)}>Redo failed sentences</button>
     <button class="btn ghost" onclick={() => (phase = 'setup')}>Change options</button>
   </div>
 {/if}
@@ -238,10 +274,11 @@
   .result p { margin: 4px 0; }
   .result ul { list-style: none; margin: 8px 0 0; padding: 0; color: var(--muted); font-size: 0.9rem; }
   .result .missed { color: var(--bad); }
+  .previous { margin-top: 12px; color: var(--muted); }
   [data-verdict='correct'] { --verdict: var(--ok); }
   [data-verdict='close'] { --verdict: var(--warn); }
   [data-verdict='wrong'] { --verdict: var(--bad); }
-  .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 14px; }
   .actions.left { justify-content: flex-start; }
   .review p { margin: 6px 0 0; }
 </style>

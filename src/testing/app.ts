@@ -99,7 +99,7 @@ export async function key(key: string): Promise<void> {
   await quiet()
 }
 
-async function type(what: string): Promise<void> {
+export async function type(what: string): Promise<void> {
   const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>('input.answer, textarea')
   if (!field) throw new Error(`Nowhere to type in: ${text()}`)
   field.value = what
