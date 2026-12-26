@@ -81,16 +81,24 @@ function smallNote(line: StoryLine, p: StoryPiece): Note | null {
 }
 /** The う of でしょう, which means nothing by itself. */
 const isRest = (line: StoryLine, p: StoryPiece) => line.tokens[p.from].text === 'う' && /^(でしょ|だろ)$/.test(line.tokens[p.from - 1]?.text)
-const pointNote = (id: string): Note | null => {
-  const g = pointOf(id)
-  return g ? { name: g.name, short: g.short, explain: g.explain } : null
+function pointNote(line: StoryLine, match: StoryLine['grammar'][number]): Note | null {
+  const g = pointOf(match.id)
+  if (!g) return null
+  const text = match.id === 'dict' ? line.tokens.slice(match.from, match.to).map((t) => t.text).join('') : ''
+  return { name: text ? `${g.name} (${text})` : g.name, short: g.short, explain: g.explain }
 }
 const contains = (g: { from: number; to: number }, p: StoryPiece) => g.from <= p.from && g.to >= p.to
 
 /** The grammar a chunk is part of, smallest first, plus its endings no point covers. */
 export function notesFor(line: StoryLine, chunk: Chunk): Note[] {
   const found = line.grammar.filter((g) => g.from < chunk.to && g.to > chunk.from).sort((a, b) => a.to - a.from - (b.to - b.from))
-  const points = [...new Set(found.map((g) => g.id))].map(pointNote)
+  const seen = new Set<string>()
+  const points = found.flatMap((g) => {
+    if (seen.has(g.id)) return []
+    seen.add(g.id)
+    const note = pointNote(line, g)
+    return note ? [note] : []
+  })
   const small = chunk.pieces.filter((p) => p.kind === 'grammar' && !isRest(line, p) && !found.some((g) => contains(g, p))).map((p) => smallNote(line, p))
   return [...points, ...small].filter((n) => !!n)
 }
@@ -116,7 +124,7 @@ export function breakDown(line: StoryLine): Row[] {
     const inner = line.grammar.filter((g) => g.id !== 'relative' && contains(g, p)).sort((a, b) => a.to - a.from - (b.to - b.from))[0]
     // The pieces of one ending go together: て + いる.
     if ((inner && inner === last) || (rows.length && isRest(line, p))) rows.at(-1)!.text += text
-    else rows.push({ text, note: (inner && pointNote(inner.id)) ?? smallNote(line, p) })
+    else rows.push({ text, note: (inner && pointNote(line, inner)) ?? smallNote(line, p) })
     last = inner
   }
   return rows

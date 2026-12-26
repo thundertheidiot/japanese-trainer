@@ -64,7 +64,7 @@ export const GRAMMAR: GrammarPoint[] = [
   point('kudasai', '〜をください', 'please give me', 'Asks for a thing, for example in a shop.', '水[みず]をください。', 'をください', 'Water, please.', ['o']),
 
   // Plain forms
-  point('dict', 'plain form (食べる)', 'do, will do (casual)', 'The form you find in a dictionary. Used at the end, it is the casual ます. It is also the form many other patterns build on.', '私[わたし]も行[い]く。', '行く', "I'm going too.", ['masu']),
+  point('dict', 'plain form', 'do, will do (casual)', 'The form you find in a dictionary. Used at the end, it is the casual ます. It is also the form many other patterns build on.', '私[わたし]も行[い]く。', '行く', "I'm going too.", ['masu']),
   point('nai', '〜ない', "don't, won't (casual)", 'The casual ません. It says that someone does not or will not do something: 食べる becomes 食べない, 飲む becomes 飲まない.', '弟[おとうと]は野菜[やさい]を食[た]べない。', 'ない', "My younger brother doesn't eat vegetables.", ['dict', 'masen']),
   point('ta', '〜た', 'did (casual)', 'The casual ました. For some verbs the sound changes on the way: 飲む becomes 飲んだ, 書く becomes 書いた.', '昨日[きのう]、友達[ともだち]に会[あ]った。', '会った', 'I met a friend yesterday.', ['dict', 'mashita']),
   point('nakatta', '〜なかった', "didn't (casual)", 'The casual ませんでした. ない changes to なかった for the past.', '昨日[きのう]は何[なに]も買[か]わなかった。', 'なかった', "I didn't buy anything yesterday.", ['nai', 'ta']),

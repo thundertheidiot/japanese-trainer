@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { findGrammar } from '../../server/grammar'
 import type { StoryLine, StoryPiece } from '../../server/types'
 import { breakDown, chunks, notesFor, textOf } from './explain'
 
@@ -41,6 +42,14 @@ describe('explanations', () => {
     const [, wa, , , drinking] = chunks(EATING)
     expect(notesFor(EATING, drinking).map((n) => n.name)).toEqual(['〜ます', '〜ている'])
     expect(notesFor(EATING, wa)).toEqual([{ name: 'は', short: 'marks the topic' }])
+  })
+
+  it('labels plain form with the verb in the tapped chunk', () => {
+    const l = line(['動く 動詞 自立 known', 'よ 助詞 終助詞 grammar', '。 記号 句点 grammar', '読む 動詞 自立 known', '。 記号 句点 grammar'])
+    l.grammar = findGrammar(l.tokens)
+    const [move, , , read] = chunks(l)
+    expect(notesFor(l, move).map((n) => n.name)).toEqual(['plain form (動く)'])
+    expect(notesFor(l, read).map((n) => n.name)).toEqual(['plain form (読む)'])
   })
 
   it('takes a line apart, with every piece accounted for', () => {
