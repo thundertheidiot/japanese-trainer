@@ -7,6 +7,7 @@
   import { stageById } from '../garden/plants'
   import { distinctClips, findClips } from '../listen/clips'
   import { settings } from '../lib/settings.svelte'
+  import { prepareForLater } from '../lib/speech.svelte'
   import { findWords } from '../sources/anki/words'
   import { cardsDialog } from '../cards/cards.svelte'
   import Bed from './Bed.svelte'
@@ -86,6 +87,7 @@
     if (url) void showCards(url)
     try {
       ;[drill, pair] = await Promise.all([buildDrill(url), findDuel().catch(() => null)])
+      prepareForLater([...drill.meaning, ...drill.reading, ...drill.production])
     } catch (e) {
       ankiError ||= e instanceof Error ? e.message : String(e)
     }

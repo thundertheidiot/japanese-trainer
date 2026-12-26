@@ -320,6 +320,9 @@ export const progressApi = {
 export const voiceApi = {
   state: () => call<VoiceState>('/api/voice'),
   save: (s: VoiceChange) => call<VoiceState>('/api/voice/settings', s),
+  /** What was asked for with `ahead` is needed now. */
+  hurry: (req: VoiceRequest) => call<{ ok: true }>('/api/voice/hurry', req),
+  ahead: (requests: VoiceRequest[]) => call<{ ok: true }>('/api/voice/ahead', { requests }),
   async speak(req: VoiceRequest, signal: AbortSignal): Promise<Blob> {
     const res = await fetch('/api/voice/speak', { method: 'POST', body: JSON.stringify(req), signal })
     if (res.status === 401) server.loginNeeded = true

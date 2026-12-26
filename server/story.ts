@@ -78,7 +78,7 @@ export class Stories {
    * Starts on today's episode, unless it's there or being written. Doesn't wait for it: that can take
    * minutes, longer than proxies and phones keep a request open. False when there are no words to use.
    */
-  write(ai: AiOptions, req: StoryRequest, now = Date.now()): boolean {
+  write(ai: AiOptions, req: StoryRequest, now = Date.now(), written: (episode: StoryEpisode) => void = () => {}): boolean {
     const day = studyDay(now)
     if (this.#writing || this.#store.episode(day)) return true
     const words = clean(req.words, MAX_WORDS)
@@ -89,6 +89,7 @@ export class Stories {
     this.#writing = writeEpisode(ai, this.#store, { words, upcoming: clean(req.upcoming, MAX_UPCOMING), missed }, wish, day, now)
       .then((episode) => {
         this.#store.addEpisode(episode)
+        written(episode)
         // It may have been changed meanwhile, for the next one.
         const latest = this.steer()
         if (latest.text === wish && !latest.keep) this.setSteer({ text: '', keep: false })

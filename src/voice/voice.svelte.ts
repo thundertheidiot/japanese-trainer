@@ -1,5 +1,5 @@
-import type { VoiceChange, VoicePart, VoiceState, VoiceTone } from '../../server/types'
-import { TONES, voiceOf } from '../../server/voice-cast'
+import type { VoiceChange, VoicePart, VoiceState } from '../../server/types'
+import { voiceOf, voiceRequest, type Manner } from '../../server/voice-cast'
 import { server, ServerError, serverReady, voiceApi } from '../lib/server.svelte'
 
 /** VOICEVOX on the trainer's server: which voices there are, who has which, and what they said. */
@@ -14,9 +14,9 @@ export const voice = $state({
 /** Clips kept in memory, so repeating one needs no request. */
 const MAX_CLIPS = 60
 const RETRY_MS = 60_000
+/** As many as the server takes at once. */
+const MAX_AHEAD = 100
 const SAVE_MS = 500
-/** What the "slower" buttons do to the chosen speed. */
-const SLOWER = 0.7
 
 let loading: Promise<void> | null = null
 let failedAt = 0
@@ -47,24 +47,20 @@ export function loadVoice(force = false): Promise<void> {
 
 function failed(e: unknown) {
   // Refusing one text says nothing about the next.
-  if (e instanceof ServerError && e.status === 400) return
+  if (e instanceof ServerError && (e.status === 400 || e.status === 429)) return
   failedAt = Date.now()
   voice.error = e instanceof Error ? e.message : String(e)
 }
 
-export interface Manner {
-  /** Someone in the story, '' for its narrator; left out: the main voice. */
-  speaker?: string
-  slow?: boolean
-  /** Try out this style instead. */
-  style?: number
-}
+export type { Manner }
 
 interface Clip {
   url: Promise<string>
   /** How many want it; given up on when nobody does. */
   users: number
   ready: boolean
+  /** Asked for in advance, so on the server whatever somebody waits for goes first. */
+  ahead: boolean
   stop: AbortController
 }
 const clips = new Map<string, Clip>()
@@ -75,20 +71,19 @@ function drop(key: string, c: Clip) {
   void c.url.then((u) => URL.revokeObjectURL(u), () => {})
 }
 
-/** A URL to play, or null when there's no VOICEVOX and the browser should speak. `signal`: not needed any more. */
-export async function clip(parts: VoicePart[], { speaker, slow, style }: Manner = {}, signal?: AbortSignal): Promise<string | null> {
+/** A URL to play, or null when there's no VOICEVOX and the browser should speak. `signal`: not needed any more. `ahead`: for later. */
+export async function clip(parts: VoicePart[], manner: Manner = {}, { signal, ahead = false }: { signal?: AbortSignal; ahead?: boolean } = {}): Promise<string | null> {
   await loadVoice()
   const s = voice.info?.settings
   if (!s || signal?.aborted) return null
-  const tone: VoiceTone = { speed: Math.max(TONES.speed.min, slow ? s.speed * SLOWER : s.speed), pitch: s.pitch, intonation: s.intonation, pause: s.pause }
-  const req = { parts, style: style ?? (speaker === undefined ? s.main : voiceOf(speaker, s)), ...tone }
+  const req = voiceRequest(parts, manner, s)
   const key = JSON.stringify(req)
   let c = clips.get(key)
   if (!c) {
     // After a failure the browser speaks for a while, instead of every word waiting for the engine first.
     if (Date.now() - failedAt < RETRY_MS) return null
     const stop = new AbortController()
-    const mine: Clip = { url: voiceApi.speak(req, stop.signal).then((b) => URL.createObjectURL(b)), users: 0, ready: false, stop }
+    const mine: Clip = { url: voiceApi.speak({ ...req, ahead }, stop.signal).then((b) => URL.createObjectURL(b)), users: 0, ready: false, ahead, stop }
     mine.url.then(
       () => {
         mine.ready = true
@@ -102,6 +97,11 @@ export async function clip(parts: VoicePart[], { speaker, slow, style }: Manner 
     c = mine
   }
   const wanted = c
+  if (wanted.ahead && !ahead) {
+    wanted.ahead = false
+    // It comes all the same if this fails, just later.
+    if (!wanted.ready) void voiceApi.hurry(req).catch(() => {})
+  }
   wanted.users++
   signal?.addEventListener('abort', () => --wanted.users === 0 && !wanted.ready && drop(key, wanted), { once: true })
   // Newest last, whether it's new or used again.
@@ -109,6 +109,13 @@ export async function clip(parts: VoicePart[], { speaker, slow, style }: Manner 
   clips.set(key, wanted)
   if (clips.size > MAX_CLIPS) drop(...(clips.entries().next().value as [string, Clip]))
   return wanted.url
+}
+
+/** Has the server make what may be heard later today, once it has nothing else to do. */
+export async function makeAhead(all: VoicePart[][]): Promise<void> {
+  await loadVoice()
+  const s = voice.info?.settings
+  if (s && all.length) await voiceApi.ahead(all.slice(0, MAX_AHEAD).map((parts) => voiceRequest(parts, {}, s))).catch(() => {})
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined

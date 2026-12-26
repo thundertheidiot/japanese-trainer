@@ -7,14 +7,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp } from './app.ts'
 import { Store } from './store.ts'
 import { ownerWith } from './testing.ts'
-import type { VoiceRequest, VoiceState } from './types.ts'
-import { cleanVoices, DEFAULT_VOICES, voiceOf } from './voice-cast.ts'
+import type { StoryEpisode, VoiceRequest, VoiceState } from './types.ts'
+import { cleanVoices, DEFAULT_VOICES, episodeRequests, voiceOf, voiceRequest } from './voice-cast.ts'
 import { prune, sound, Voice } from './voice.ts'
 
 let servers: Server[] = []
 let engine: Server
 let base = ''
 let dir = ''
+let store: Store
 let asked: string[] = []
 let spoken: Record<string, unknown>[] = []
 /** How the engine reads a text; anything else comes back as it is. */
@@ -46,8 +47,9 @@ beforeEach(async () => {
   spoken = []
   dir = mkdtempSync(join(tmpdir(), 'voice-'))
   engine = fakeEngine()
-  const voice = new Voice(`http://127.0.0.1:${await listen(engine)}/`, dir, [50])
-  base = `http://127.0.0.1:${await listen(createApp({ ...ownerWith(new Store(':memory:')), staticDir: '', ai: null, voice }))}`
+  const voice = new Voice(`http://127.0.0.1:${await listen(engine)}/`, dir, { retry: [50], quiet: 60 })
+  store = new Store(':memory:')
+  base = `http://127.0.0.1:${await listen(createApp({ ...ownerWith(store), staticDir: '', ai: null, voice }))}`
 })
 afterEach(() => {
   for (const s of servers) s.close()
@@ -152,4 +154,51 @@ it('deletes the recordings not used for longest', async () => {
   }
   await prune(at, 20)
   expect(readdirSync(at).toSorted()).toEqual(['mid', 'new'])
+})
+
+const post = (path: string, body: unknown) => fetch(base + path, { method: 'POST', body: JSON.stringify(body) })
+
+it("has an episode's lines ready before anybody listens", async () => {
+  const line = (speaker: string, text: string, ruby?: string) => ({ speaker, pieces: [{ segments: [{ text, ruby }, { text: 'です。' }] }] })
+  const episode = { day: '2026-01-01', number: 1, title: 'x', cast: [{ name: 'アン', about: '' }], lines: [line('', '学校', 'がっこう'), line('アン', 'はい')] } as unknown as StoryEpisode
+  store.addEpisode(episode)
+  expect((await fetch(`${base}/api/story/episode?day=2026-01-01`)).status).toBe(200)
+  await vi.waitFor(() => expect(readdirSync(dir).filter((f) => f.endsWith('.wav'))).toHaveLength(2), { timeout: 3000 })
+  // Asked for the way the page does it.
+  const { settings } = (await (await fetch(`${base}/api/voice`)).json()) as VoiceState
+  for (const l of episode.lines) {
+    const req = voiceRequest(l.pieces.flatMap((p) => p.segments), { speaker: l.speaker }, settings)
+    expect(episodeRequests(episode, settings)).toContainEqual(req)
+    expect((await say({ ...req, ahead: true })).status).toBe(200)
+  }
+  expect(spoken).toHaveLength(2)
+})
+
+it('lets a tap go before what is made ahead', async () => {
+  const text = (t: string, ahead?: boolean) => ({ parts: [{ text: t }], style: 30, ahead })
+  const first = say(text('いち'))
+  await vi.waitFor(() => expect(asked).toEqual(['いち']), { interval: 1 })
+  const ahead = [say(text('に', true)), say(text('さん', true))]
+  await post('/api/voice/ahead', { requests: [text('ご'), { parts: 'x' }] })
+  await new Promise((r) => setTimeout(r, 30))
+  const tapped = say(text('よん'))
+  expect((await post('/api/voice/hurry', text('さん'))).status).toBe(200)
+  await Promise.all([first, tapped, ...ahead])
+  await vi.waitFor(() => expect(spoken).toHaveLength(5), { timeout: 3000 })
+  const order = spoken.map((q) => q.kana)
+  expect(order.slice(1, 3).toSorted()).toEqual(['さん', 'よん'])
+  expect([order[0], ...order.slice(3)]).toEqual(['いち', 'に', 'ご'])
+  expect((await post('/api/voice/ahead', { requests: Array(101).fill(text('あ')) })).status).toBe(400)
+})
+
+it('has a limit for one person, that nobody else notices', async () => {
+  const voice = new Voice(`http://127.0.0.1:${(engine.address() as AddressInfo).port}`, dir)
+  const stop = new AbortController()
+  const speak = (t: string, who: string) => voice.speak({ parts: [{ text: t }], style: 30 }, who, stop.signal)
+  const all = Array.from({ length: 41 }, (_, i) => speak(`あ${'い'.repeat(i)}`, 'greedy').catch(() => {}))
+  await new Promise((r) => setTimeout(r, 50))
+  await expect(speak('もう', 'greedy')).rejects.toThrow('Too much')
+  expect((await speak('わたし', 'other'))?.toString()).toBe('RIFF')
+  stop.abort()
+  await Promise.all(all)
 })

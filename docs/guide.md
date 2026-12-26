@@ -347,7 +347,7 @@ server/                 HTTP server: app.ts (routes), auth.ts (login), accounts.
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         albedo.ts (client for albedo's daemon), tutor.ts (chats about episodes),
                         mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers and your own pairs for the Mix-ups tab), pairs.ts (changes to those, shared),
-                        today.ts (what was finished today), audio.ts (recordings for Listen), voice.ts + voice-cast.ts (VOICEVOX), progress.ts (XP, garden),
+                        today.ts (what was finished today), audio.ts (recordings for Listen), voice.ts + voice-queue.ts + voice-cast.ts (VOICEVOX), progress.ts (XP, garden),
                         types.ts (shared),
                         grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
 offline/                Service worker that keeps the app on the device, and the Vite plugin that builds it
@@ -520,7 +520,13 @@ With a [VOICEVOX](https://voicevox.hiroshiba.jp) engine behind it (`VOICE_URL`),
 the browser's. **Voices** under Settings picks who reads drills, the story's narrator and everybody in it, and sets speed, pitch,
 intonation and pauses. The choice is stored on the server, for all devices. If the engine can't be reached, the browser speaks.
 
-- A line is made once and kept in `DATA_DIR/voice` (up to 300 MB, those not heard for longest go first).
+- The engine says one thing at a time; it can't do more, so `server/voice-queue.ts` decides what comes next. What somebody waits for goes first, then what
+  the app thinks they need next, then what is made ahead. Within each, people take turns.
+- Made ahead, whenever nobody asked for anything for two seconds: the lines of an episode, once it's written and when it's opened, and the words of the
+  day's drills when the Garden is opened. Changing a voice or its speed means making them again.
+- The log says when somebody waited more than 3 seconds for their turn. If that happens a lot, the machine is too slow for everybody using it:
+  raise `voicevox.threads`.
+- A line is made once for everybody and kept in `DATA_DIR/voice` (up to 300 MB, those not heard for longest go first).
 - Making a line takes a moment, so drills ask for the current word and the next two ahead (`prepareItems` in `lib/speech.svelte.ts`). If a word
   still comes late and you're already typing the next answer, it's skipped.
 - The engine guesses readings and gets some wrong (方, 一日, 何). `server/voice.ts` compares its reading with the furigana and gives it

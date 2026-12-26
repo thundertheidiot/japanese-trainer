@@ -28,8 +28,9 @@ import { MAX_REPLY, replyTo } from './story.ts'
 import { addDone } from './today.ts'
 import { cleanQuestion, type Tutor } from './tutor.ts'
 import type { AiModels, AiTask, CardImport, CheckRequest, DuelSentencesRequest, GenerateRequest, ServerConfig, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
-import { cleanVoices, voiceOf } from './voice-cast.ts'
-import { VoiceError, type Voice } from './voice.ts'
+import { cleanVoices, episodeRequests, voiceOf } from './voice-cast.ts'
+import { Abandoned } from './voice-queue.ts'
+import { VoiceBusy, VoiceError, type Voice } from './voice.ts'
 
 export interface AppOptions {
   accounts: Accounts
@@ -72,6 +73,8 @@ const MAX_WORDS = 60
 const MAX_SENTENCES = 10
 /** For each of a duel's two words. */
 const MAX_DUEL_SENTENCES = 4
+/** Things to be said later, in one request. */
+const MAX_AHEAD = 100
 /** Far more than a day has. */
 const MAX_STEPS = 20
 
@@ -213,6 +216,14 @@ export function createApp(opts: AppOptions): Server {
     // An engine with fewer voices may lack somebody's.
     const missing = cast.filter((name) => !styles.has(voiceOf(name, settings))).map((name) => [name, settings.main])
     return { voices, settings: { ...settings, cast: { ...settings.cast, ...Object.fromEntries(missing) } }, cast }
+  }
+
+  /** Has the lines of an episode ready for when they're listened to. Nothing waits for it, and nothing is lost if it fails. */
+  function readAhead(account: Account, episode: StoryEpisode): void {
+    if (!voice) return
+    void voiceState(learners.of(account))
+      .then(({ settings }) => voice.prepare(episodeRequests(episode, settings), account.id))
+      .catch((e) => e instanceof VoiceError || console.error(e))
   }
 
   /** Who is asking, or an error. */
@@ -436,11 +447,20 @@ export function createApp(opts: AppOptions): Server {
         return voiceState(learner)
       case 'POST /api/voice/settings':
         return voiceState(learner, await readJson<VoiceChange>(req))
+      case 'POST /api/voice/hurry':
+        requireVoice().hurry(await readJson<Partial<VoiceRequest>>(req), account.id)
+        return { ok: true }
+      case 'POST /api/voice/ahead': {
+        const { requests } = await readJson<{ requests?: unknown }>(req)
+        if (!Array.isArray(requests) || requests.length > MAX_AHEAD) throw new HttpError(400, `Expected at most ${MAX_AHEAD} requests`)
+        void requireVoice().prepare(requests, account.id).catch((e) => e instanceof VoiceError || console.error(e))
+        return { ok: true }
+      }
       case 'GET /api/story':
         return stories.state()
       case 'POST /api/story': {
         const body = await readJson<StoryRequest>(req)
-        if (!stories.write(requireAi(account, 'story'), body)) throw new HttpError(400, 'Expected words')
+        if (!stories.write(requireAi(account, 'story'), body, Date.now(), (episode) => readAhead(account, episode))) throw new HttpError(400, 'Expected words')
         return stories.state()
       }
       case 'POST /api/story/steer': {
@@ -449,8 +469,12 @@ export function createApp(opts: AppOptions): Server {
         stories.setSteer({ text, keep: keep === true })
         return stories.state()
       }
-      case 'GET /api/story/episode':
-        return requireEpisode(learner, url.searchParams.get('day'))
+      case 'GET /api/story/episode': {
+        const episode = requireEpisode(learner, url.searchParams.get('day'))
+        // It may be an older one, or the voices were changed since it was written.
+        readAhead(account, episode)
+        return episode
+      }
       case 'POST /api/story/reply': {
         const { day, text } = await readJson<{ day?: unknown; text?: unknown }>(req)
         const episode = requireEpisode(learner, day)
@@ -530,10 +554,17 @@ export function createApp(opts: AppOptions): Server {
   }
 
   async function serveVoice(req: IncomingMessage, res: ServerResponse) {
-    requireLogin(req, 'POST /api/voice/speak')
+    const account = requireLogin(req, 'POST /api/voice/speak')
     const gone = new AbortController()
     res.on('close', () => res.writableFinished || gone.abort())
-    const data = await requireVoice().speak(await readJson<Partial<VoiceRequest>>(req), gone.signal)
+    let data: Buffer | null
+    try {
+      data = await requireVoice().speak(await readJson<Partial<VoiceRequest>>(req), account.id, gone.signal)
+    } catch (e) {
+      // Whoever asked has left, so nobody reads this.
+      if (e instanceof Abandoned) return void res.destroy()
+      throw e
+    }
     if (!data) throw new HttpError(400, 'Expected parts and a style that exists')
     sendMedia(res, 'audio/wav', data)
   }
@@ -641,7 +672,7 @@ export function createApp(opts: AppOptions): Server {
       if (req.method === 'POST' && url.pathname === '/api/voice/speak') return await serveVoice(req, res)
       await sendJson(req, res, await api(req, url))
     } catch (e) {
-      const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof AiError || e instanceof AlbedoError || e instanceof AnkiCallError || e instanceof VoiceError ? 502 : 500
+      const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof VoiceBusy ? 429 : e instanceof AiError || e instanceof AlbedoError || e instanceof AnkiCallError || e instanceof VoiceError ? 502 : 500
       if (status === 500) console.error(e)
       const message = status === 500 ? 'Something went wrong on the server' : (e as Error).message
       if (res.headersSent) res.destroy()

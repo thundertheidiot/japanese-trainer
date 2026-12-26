@@ -1,4 +1,4 @@
-import type { VoiceSettings, VoiceTone } from './types.ts'
+import type { StoryEpisode, VoicePart, VoiceRequest, VoiceSettings, VoiceTone } from './types.ts'
 
 /** Who speaks with which voice. Used by the server and the web app. */
 
@@ -44,3 +44,27 @@ export function cleanVoices(raw: Partial<VoiceSettings> | null, exists: (style: 
     cast: Object.fromEntries(cast.slice(0, 40)), ...cleanTone(raw ?? {}),
   }
 }
+
+/** What the "slower" buttons do to the chosen speed. */
+const SLOWER = 0.7
+
+export interface Manner {
+  /** Someone in the story, '' for its narrator; left out: the main voice. */
+  speaker?: string
+  slow?: boolean
+  /** Try out this style instead. */
+  style?: number
+}
+
+/** How to ask for a text to be said. The server and the web app both use this, so what is made ahead is what is asked for later. */
+export function voiceRequest(parts: VoicePart[], { speaker, slow, style }: Manner, s: VoiceSettings): VoiceRequest {
+  return {
+    parts: parts.map(({ text, ruby }) => (ruby ? { text, ruby } : { text })),
+    style: style ?? (speaker === undefined ? s.main : voiceOf(speaker, s)),
+    speed: slow ? Math.max(TONES.speed.min, s.speed * SLOWER) : s.speed, pitch: s.pitch, intonation: s.intonation, pause: s.pause,
+  }
+}
+
+/** Every line of an episode, as it's read aloud. */
+export const episodeRequests = ({ lines }: StoryEpisode, s: VoiceSettings): VoiceRequest[] =>
+  lines.map((l) => voiceRequest(l.pieces.flatMap((p) => p.segments), { speaker: l.speaker }, s))

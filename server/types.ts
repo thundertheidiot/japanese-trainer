@@ -401,6 +401,8 @@ export interface VoiceState {
 export interface VoiceRequest extends VoiceTone {
   parts: VoicePart[]
   style: number
+  /** Probably needed soon, but nobody waits for it yet. */
+  ahead?: boolean
 }
 
 export interface Quest {

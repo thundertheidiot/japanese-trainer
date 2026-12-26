@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { VoiceCharacter, VoicePart, VoiceRequest } from './types.ts'
+import type { VoiceCharacter, VoicePart, VoiceRequest, VoiceTone } from './types.ts'
 import { cleanTone } from './voice-cast.ts'
+import { VoiceQueue, type Urgency } from './voice-queue.ts'
 
 export class VoiceError extends Error {}
-/** Nobody was waiting for it any more. */
-class Abandoned extends VoiceError {}
+/** Somebody has too much waiting already. */
+export class VoiceBusy extends VoiceError {}
 
 const MAX_CHARS = 300
 const MAX_PARTS = 120
@@ -16,6 +17,20 @@ const PRUNE_EVERY = 50
 const TIMEOUT_MS = 60_000
 /** The engine restarts when it has loaded too many voices, which takes a few seconds. */
 const RETRY_MS = [1000, 2000, 4000]
+/** How long nobody may have asked for anything before something is made ahead. */
+const QUIET_MS = 2000
+/** What one person can have waiting. The app itself never comes close to the first. */
+const MAX_WAITING = 40
+const MAX_AHEAD = 200
+/** A wait worth a line in the log: it says if the machine is too slow for everybody using it. */
+const LONG_WAIT_MS = 3000
+
+interface Said {
+  parts: VoicePart[]
+  style: number
+  tone: VoiceTone
+  key: string
+}
 
 interface Query {
   kana: string
@@ -28,16 +43,15 @@ export class Voice {
   #dir: string
   #retry: number[]
   #voices: VoiceCharacter[] | null = null
-  /** Being made or waiting for its turn, so asking twice makes it once. */
-  #making = new Map<string, { waiting: number; done: Promise<Buffer> }>()
-  /** One at a time: the machine has other things to do as well. */
-  #last: Promise<unknown> = Promise.resolve()
+  /** One at a time: the engine itself can't do more, and the machine has other things to do as well. */
+  #queue: VoiceQueue<Buffer>
   #made = 0
 
-  constructor(url: string, dir: string, retry = RETRY_MS) {
+  constructor(url: string, dir: string, { retry = RETRY_MS, quiet = QUIET_MS } = {}) {
     this.#url = url.replace(/\/+$/, '')
     this.#dir = dir
     this.#retry = retry
+    this.#queue = new VoiceQueue(quiet)
   }
 
   /** Voices that can talk; some only sing. */
@@ -55,13 +69,10 @@ export class Voice {
   }
 
   /** A WAV of the text, or null when the request makes no sense. What `signal` gives up on isn't made. */
-  async speak(raw: Partial<VoiceRequest>, signal?: AbortSignal): Promise<Buffer | null> {
-    const parts = cleanParts(raw.parts)
-    const { style } = raw
-    if (!parts || typeof style !== 'number') return null
-    const tone = cleanTone(raw)
-    const key = createHash('sha256').update(JSON.stringify([2, parts, style, tone.speed, tone.pitch, tone.intonation, tone.pause])).digest('hex')
-    const path = join(this.#dir, `${key}.wav`)
+  async speak(raw: Partial<VoiceRequest>, who: string, signal?: AbortSignal): Promise<Buffer | null> {
+    const said = understand(raw)
+    if (!said) return null
+    const path = this.#path(said)
     try {
       const data = await readFile(path)
       const now = new Date()
@@ -70,32 +81,49 @@ export class Voice {
     } catch {
       /* not said yet */
     }
-    if (!(await this.has(style))) return null
-    let job = this.#making.get(key)
-    if (!job) {
-      const mine = { waiting: 0, done: this.#inTurn(async () => {
-        if (!mine.waiting) throw new Abandoned('Not needed any more')
-        const query = await this.#read(parts, style)
-        Object.assign(query, { speedScale: tone.speed, pitchScale: tone.pitch, intonationScale: tone.intonation, pauseLengthScale: tone.pause })
-        const data = await this.#call('POST', `/synthesis?speaker=${style}`, query)
-        // Speaking matters more than keeping it, as when the disk is full.
-        await this.#keep(path, data).catch((e) => console.error(e))
-        return data
-      }).finally(() => this.#making.delete(key)) }
-      this.#making.set(key, (job = mine))
-    }
-    const wanted = job
-    if (!signal?.aborted) {
-      wanted.waiting++
-      signal?.addEventListener('abort', () => wanted.waiting--, { once: true })
-    }
-    return wanted.done
+    if (!(await this.has(said.style))) return null
+    if (this.#queue.waiting(who) - this.#queue.waiting(who, 'later') >= MAX_WAITING) throw new VoiceBusy('Too much is waiting to be said already.')
+    const from = Date.now()
+    const { done, leave } = this.#queue.ask(said.key, who, raw.ahead ? 'soon' : 'now', () => {
+      const waited = Date.now() - from
+      if (waited > LONG_WAIT_MS && !raw.ahead) console.log(`voice: somebody waited ${(waited / 1000).toFixed(1)} s for their turn`)
+      return this.#make(said)
+    })
+    if (signal?.aborted) leave()
+    else signal?.addEventListener('abort', leave, { once: true })
+    return done
   }
 
-  #inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const mine = this.#last.then(work)
-    this.#last = mine.catch(() => {})
-    return mine
+  /** What was asked for with `ahead` is needed now. */
+  hurry(raw: Partial<VoiceRequest>, who: string): void {
+    const said = understand(raw)
+    if (said) this.#queue.hurry(said.key, who)
+  }
+
+  /** Makes what will probably be heard later, whenever nobody needs anything else. */
+  async prepare(all: Partial<VoiceRequest>[], who: string): Promise<void> {
+    const urgency: Urgency = 'later'
+    for (const said of all.map(understand)) {
+      if (!said || this.#queue.waiting(who, urgency) >= MAX_AHEAD) continue
+      if (await stat(this.#path(said)).catch(() => null)) continue
+      if (!(await this.has(said.style))) continue
+      // One failure is enough: the engine is probably gone, and everything is made when it's needed anyway.
+      this.#queue.ask(said.key, who, urgency, () => this.#make(said)).done.catch((e) => e instanceof VoiceError && this.#queue.dropLater())
+    }
+  }
+
+  #path({ key }: Said): string {
+    return join(this.#dir, `${key}.wav`)
+  }
+
+  async #make(said: Said): Promise<Buffer> {
+    const { parts, style, tone } = said
+    const query = await this.#read(parts, style)
+    Object.assign(query, { speedScale: tone.speed, pitchScale: tone.pitch, intonationScale: tone.intonation, pauseLengthScale: tone.pause })
+    const data = await this.#call('POST', `/synthesis?speaker=${style}`, query)
+    // Speaking matters more than keeping it, as when the disk is full.
+    await this.#keep(this.#path(said), data).catch((e) => console.error(e))
+    return data
   }
 
   /**
@@ -173,6 +201,15 @@ export async function prune(dir: string, max: number): Promise<void> {
     await rm(f.path, { force: true })
     total -= f.size
   }
+}
+
+/** Null for what makes no sense. Whatever sounds the same has the same key. */
+function understand(raw: Partial<VoiceRequest>): Said | null {
+  const parts = cleanParts(raw?.parts)
+  if (!parts || typeof raw.style !== 'number') return null
+  const tone = cleanTone(raw)
+  const key = createHash('sha256').update(JSON.stringify([2, parts, raw.style, tone.speed, tone.pitch, tone.intonation, tone.pause])).digest('hex')
+  return { parts, style: raw.style, tone, key }
 }
 
 function cleanParts(raw: unknown): VoicePart[] | null {

@@ -1,5 +1,5 @@
 import type { VoicePart } from '../../server/types'
-import { clip, type Manner } from '../voice/voice.svelte'
+import { clip, makeAhead, type Manner } from '../voice/voice.svelte'
 import type { Segment } from './japanese/furigana'
 import type { QuizItem } from './quiz/types'
 import { server } from './server.svelte'
@@ -69,7 +69,7 @@ export async function speak(what: string | Segment[], { force = false, ...manner
   const asked = Date.now()
   waiting = new AbortController()
   const parts: VoicePart[] = typeof what === 'string' ? [{ text: what }] : what.map(({ text, ruby }) => (ruby ? { text, ruby } : { text }))
-  const url = await clip(parts, manner, waiting.signal).catch(() => null)
+  const url = await clip(parts, manner, { signal: waiting.signal }).catch(() => null)
   if (mine !== turn) return false
   if (!force && typedAt > asked && Date.now() - asked > LATE_MS) return false
   return new Promise((resolve) => {
@@ -103,7 +103,7 @@ function sayInBrowser(parts: VoicePart[], slow: boolean, end: (finished: boolean
 
 /** Fetches something that will probably be said next. */
 export function prepare(what: Segment[], manner: Manner = {}): void {
-  void clip(what.map(({ text, ruby }) => (ruby ? { text, ruby } : { text })), manner).catch(() => {})
+  void clip(what.map(({ text, ruby }) => (ruby ? { text, ruby } : { text })), manner, { ahead: true }).catch(() => {})
 }
 
 /** An item as it's read on its card. */
@@ -115,6 +115,11 @@ const AHEAD = 3
 /** Fetches what will be read aloud after the next answers. `items` starts with the one being asked. */
 export function prepareItems(items: QuizItem[]): void {
   if (settings.speak) for (const item of items.slice(0, AHEAD)) prepare(asRead(item))
+}
+
+/** Has the server make the readings of items for later today, so they're there when they're needed. */
+export function prepareForLater(items: QuizItem[]): void {
+  if (settings.speak && server.voice) void makeAhead(items.map(asRead))
 }
 
 /** Says an item. */
