@@ -456,7 +456,8 @@ Zen Maru Gothic, from `src/assets/fonts` and without its Japanese, so it can't g
 ### Vertical text
 
 **Vertical text** under Settings sets stories, review cards and practice sentences in columns from right to left. Stories have the switch above the text
-too. Reading line by line stays horizontal.
+too, and reviews have Settings at the top right. Reading line by line stays horizontal. On a wide window, a vertical review card has its answer to
+the left of the text instead of below.
 
 ### Voices
 

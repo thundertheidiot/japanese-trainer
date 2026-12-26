@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import type { ReviewState } from '../../server/types'
+  import SettingsMenu from '../components/SettingsMenu.svelte'
   import type { Segment } from '../lib/japanese/furigana'
   import { review, ServerError } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
@@ -10,8 +11,9 @@
   import { stageOfInterval } from '../garden/plants'
   import { kaishiCard, type Marked } from './card'
 
-  let { onclose, limit = 0, onfinish, onsettling }: {
+  let { onclose, onvoices, limit = 0, onfinish, onsettling }: {
     onclose: () => void
+    onvoices: () => void
     /** Stop after this many answers; 0 goes on until nothing is left. */
     limit?: number
     /** Enough was answered, nothing is left, or you stopped after some. Syncing comes after this. */
@@ -186,7 +188,11 @@
     if (card && settings.reviewAudio) play([card.wordAudio, card.sentenceAudio])
   }
 
+  let menuOpen = $state(false)
+
   function onkeydown(e: KeyboardEvent) {
+    // Those are for the menu, not for the card behind it.
+    if (menuOpen) return
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return
     if (e.key === ' ' || e.key === 'Enter') {
       if (e.target instanceof HTMLButtonElement) return
@@ -213,7 +219,10 @@
       <span class="due" title="To review">{view.counts.review}</span>
     </span>
   {/if}
-  <button class="link" onclick={undo} disabled={!canUndo}>Undo</button>
+  <div class="right">
+    <button class="link" onclick={undo} disabled={!canUndo}>Undo</button>
+    <SettingsMenu {onvoices} bind:open={menuOpen} />
+  </div>
 </div>
 
 {#if error}
@@ -227,22 +236,24 @@
 
 {#if view?.card && !ended && !enough}
   <Scene stage={stageOfInterval(view.card.intervals[2])} name={card?.word ?? ''} thirsty {pour}>
-    <article>
+    <article class:columns={settings.vertical && card}>
       {#if card}
         <div class="text" class:vertical={settings.vertical} style:--n={[...card.word].length}>
           <p class="jp word" lang="ja">{#if revealed}{@render ruby(card.wordFurigana)}{:else}{card.word}{/if}</p>
           <p class="jp sentence" lang="ja">{@render sentence(revealed ? card.sentenceFurigana : card.sentence)}</p>
         </div>
         {#if revealed}
-          <p class="meaning">{card.meaning}</p>
-          <p class="muted">{card.sentenceMeaning}</p>
-          <div class="sound">
-            {#if files[card.wordAudio]}<button class="link" onclick={() => play([card!.wordAudio])}>▶ Word</button>{/if}
-            {#if files[card.sentenceAudio]}<button class="link" onclick={() => play([card!.sentenceAudio])}>▶ Sentence</button>{/if}
-            <label class="muted"><input type="checkbox" bind:checked={settings.reviewAudio} /> Autoplay audio</label>
+          <div class="answer">
+            <p class="meaning">{card.meaning}</p>
+            <p class="muted">{card.sentenceMeaning}</p>
+            <div class="sound">
+              {#if files[card.wordAudio]}<button class="link" onclick={() => play([card!.wordAudio])}>▶ Word</button>{/if}
+              {#if files[card.sentenceAudio]}<button class="link" onclick={() => play([card!.sentenceAudio])}>▶ Sentence</button>{/if}
+              <label class="muted"><input type="checkbox" bind:checked={settings.reviewAudio} /> Autoplay audio</label>
+            </div>
+            {#if files[card.picture]}<img src={files[card.picture]} alt="" />{/if}
+            {#if card.notes}<p class="muted notes">{card.notes}</p>{/if}
           </div>
-          {#if files[card.picture]}<img src={files[card.picture]} alt="" />{/if}
-          {#if card.notes}<p class="muted notes">{card.notes}</p>{/if}
         {/if}
       {:else}
         {#each view.card.fields.slice(0, revealed ? undefined : 1) as f (f.name)}
@@ -276,8 +287,12 @@
 {/if}
 
 <style>
-  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .top .link { min-width: 60px; min-height: 44px; }
+  /* The counts stay in the middle, whatever is on either side. */
+  .top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .top .link { min-height: 44px; }
+  .top > .link { justify-self: start; }
+  .right { grid-column: 3; display: flex; justify-content: flex-end; align-items: center; gap: clamp(12px, 3vw, 24px); }
+  .right :global(.open) { margin-left: 0; }
   .link:disabled { opacity: 0.4; cursor: default; }
   .counts { display: flex; gap: 12px; font-weight: 700; }
   .new { color: var(--hiragana); }
@@ -289,9 +304,22 @@
   .sentence { font-size: clamp(1.25rem, 3.2vw, 1.6rem); line-height: 2; }
   .sentence b { color: var(--accent); }
   /* The word is the right column and its sentence the next. Long words shrink to one column. */
-  .text.vertical { width: fit-content; max-height: min(44dvh, 420px); margin: 0 auto 12px; text-align: start; max-width: 100%; overflow-x: auto; }
+  /* A grid, as Firefox ignores auto margins on columns. */
+  .columns { padding-top: clamp(4px, 3dvh, 32px); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .text.vertical { width: fit-content; max-height: min(40dvh, 400px); margin: 0 0 16px; text-align: start; max-width: 100%; overflow-x: auto; }
   .vertical p { margin: 0; }
-  .vertical .word { font-size: min(5.6rem, 20vw, calc(40dvh / var(--n))); margin-left: 0.15em; white-space: nowrap; }
+  .vertical .word { font-size: min(4.4rem, 17vw, calc(38dvh / var(--n))); line-height: 1.5; margin-left: 0.3em; white-space: nowrap; }
+  /* Columns of about the same length, instead of a last one with two characters. */
+  .vertical .sentence { font-size: clamp(1.3rem, 2.6vw, 1.6rem); line-height: 1.9; text-wrap: balance; line-break: strict; }
+  /* With room for it, the answer is where you'd read on: to the left. The text stays where it was. */
+  @media (min-width: 760px) {
+    .columns { grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 48px; }
+    .columns .text { grid-area: 1 / 2; margin-bottom: 0; max-height: min(52dvh, 480px); }
+    .vertical .word { font-size: min(5.2rem, calc(46dvh / var(--n))); }
+    .vertical .sentence { font-size: min(1.75rem, 3.6dvh); }
+    .columns .answer { grid-area: 1 / 1; justify-self: end; max-width: 24rem; text-align: right; text-wrap: balance; }
+    .columns .sound { justify-content: flex-end; }
+  }
   .meaning { font-size: 1.35rem; font-weight: 700; }
   .plain { font-size: 1.1rem; overflow-wrap: anywhere; }
   rt { font-size: max(0.26em, 11px); font-weight: 400; color: var(--muted); }

@@ -4,9 +4,12 @@
   import ModelPicker from './ModelPicker.svelte'
 
   /** What applies everywhere, behind one button. */
-  let { onvoices }: { onvoices: () => void } = $props()
+  let { onvoices, open = $bindable(false) }: {
+    onvoices: () => void
+    /** Only to be read, by pages with keys of their own. */
+    open?: boolean
+  } = $props()
   let menu: HTMLElement
-  let open = $state(false)
 </script>
 
 <button class="open" popovertarget="settings-menu">Settings</button>
@@ -46,6 +49,10 @@
     inset: 60px max(14px, calc((100vw - 1120px) / 2)) auto auto; width: min(320px, calc(100vw - 28px)); margin: 0; padding: 18px;
     background: var(--card); color: var(--fg); border: 0; border-radius: 18px; box-shadow: 0 8px 32px rgb(0 0 0 / 0.24);
     max-height: calc(100dvh - 76px); overflow-y: auto;
+  }
+  /* Right below the button, wherever a page has it. */
+  @supports (position-area: bottom span-left) {
+    #settings-menu { position-area: bottom span-left; inset: auto; margin-top: 4px; max-height: calc(100% - 18px); }
   }
   #settings-menu:popover-open { display: grid; gap: 16px; }
   label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
