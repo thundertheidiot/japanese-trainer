@@ -14,14 +14,14 @@ import { customInstructions, setCustomInstructions } from './custom.ts'
 import { stuckCards } from './learner.ts'
 import { createMcp } from './mcp.ts'
 import { changePairs, mixupAnswers } from './mixups.ts'
-import { check, conversation, forget, generate } from './practice.ts'
+import { check, conversation, duelSentences, forget, generate } from './practice.ts'
 import { AnkiLog, GOALS, progress } from './progress.ts'
 import { ReviewConflict, type Reviews } from './review.ts'
 import type { Store } from './store.ts'
 import { Stories } from './story.ts'
 import { addDone } from './today.ts'
 import { cleanQuestion, type Tutor } from './tutor.ts'
-import type { AiModels, AiTask, CheckRequest, GenerateRequest, ServerConfig, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import type { AiModels, AiTask, CheckRequest, DuelSentencesRequest, GenerateRequest, ServerConfig, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, voiceOf } from './voice-cast.ts'
 import { VoiceError, type Voice } from './voice.ts'
 
@@ -60,6 +60,8 @@ const HEARTBEAT = 20_000
 const MAX_BODY = 8 * 1024 * 1024
 const MAX_WORDS = 60
 const MAX_SENTENCES = 10
+/** For each of a duel's two words. */
+const MAX_DUEL_SENTENCES = 4
 /** Far more than a day has. */
 const MAX_STEPS = 20
 
@@ -344,6 +346,12 @@ export function createApp(opts: AppOptions): Server {
         if (!Array.isArray(body.words) || !body.words.length) throw new HttpError(400, 'Expected words')
         const count = Math.min(Math.max(1, Math.floor(Number(body.count) || 5)), MAX_SENTENCES)
         return { sentences: await generate(requireAi('sentences'), store, { ...body, words: body.words.slice(0, MAX_WORDS), count }) }
+      }
+      case 'POST /api/ai/duel': {
+        const body = await readJson<DuelSentencesRequest>(req)
+        if (!Array.isArray(body.words) || body.words.length !== 2) throw new HttpError(400, 'Expected two words')
+        const count = Math.min(Math.max(1, Math.floor(Number(body.count) || 1)), MAX_DUEL_SENTENCES)
+        return { sentences: await duelSentences(requireAi('sentences'), store, { words: body.words, count }) }
       }
       case 'POST /api/ai/check': {
         const body = await readJson<CheckRequest>(req)

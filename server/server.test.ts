@@ -235,6 +235,19 @@ describe('HTTP', () => {
     expect(aiPrompt).toContain('It is a student.')
   })
 
+  it('writes sentences for a duel', async () => {
+    const words = [{ id: 'anki:1', text: 'あげる', reading: 'あげる', meaning: 'to give' }, { id: 'anki:2', text: 'もらう', reading: 'もらう', meaning: 'to receive' }]
+    aiReply = JSON.stringify({ sentences: [
+      { word: 2, ja: '本[ほん]を<b>もらいました</b>。', en: 'I got a book.' },
+      { word: 1, ja: '本をあげました。', en: 'Unmarked.' },
+      { word: 3, ja: '<b>x</b>', en: 'No such word.' },
+    ] })
+    const res = await post('/api/ai/duel', { words, count: 99 })
+    expect(await res.json()).toEqual({ sentences: [{ wordId: 'anki:2', ja: '本[ほん]を<b>もらいました</b>。', en: 'I got a book.' }] })
+    expect(aiPrompt).toContain('write 4 sentences')
+    expect((await post('/api/ai/duel', { words: [words[0]], count: 1 })).status).toBe(400)
+  })
+
   it('says how long the conversation is cached, and starts a fresh one', async () => {
     const words = [{ id: 'anki:1', text: '学校', reading: 'がっこう', meaning: 'school' }]
     aiReply = '{"sentences": [{"ja": "学校です。", "en": "It is a school.", "words": [1]}]}'

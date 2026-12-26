@@ -185,6 +185,19 @@ describe('the duel', () => {
     expect(planned()).toEqual(left)
   })
 
+  it('asks about newly written sentences after the ones on the cards', async () => {
+    fake.due = fake.failed = fake.week = []
+    await openApp(fake)
+    await press('Start today')
+    const seen: string[] = []
+    const watch = new MutationObserver(() => seen.push(document.querySelector('.question .sentence')?.textContent ?? ''))
+    watch.observe(document.body, { childList: true, subtree: true })
+    await play()
+    watch.disconnect()
+    expect(fake.count('/api/ai/duel')).toBe(1)
+    expect(seen.some((s) => s.startsWith('あれは'))).toBe(true)
+  })
+
   it("isn't done when you quit it", async () => {
     fake.due = fake.failed = fake.week = []
     await openApp(fake)

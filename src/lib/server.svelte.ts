@@ -1,5 +1,5 @@
 import type {
-  AiModels, AiTask, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
+  AiModels, AiTask, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { history, refreshHistory, updateHistory } from './history.svelte'
@@ -201,6 +201,8 @@ async function exchangeOnce(): Promise<boolean> {
 
 export const generateSentences = (req: GenerateRequest) =>
   call<{ sentences: PracticeSentence[] }>('/api/ai/sentences', req).then((r) => r.sentences)
+export const duelSentences = (req: DuelSentencesRequest) =>
+  call<{ sentences: DuelSentence[] }>('/api/ai/duel', req).then((r) => r.sentences)
 export const aiModels = () => call<AiModels>('/api/ai/models')
 /** Null goes back to the standard model. */
 export const chooseModel = (task: AiTask, model: string | null) => call<Pick<AiModels, 'chosen'>>('/api/ai/models', { [task]: model })

@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { skillId, type Skill } from '../../server/schedule'
-import type { CheckResult, DayDone, GenerateRequest, HistoryRow, Plant, ProgressState, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
+import type { CheckResult, DayDone, DuelSentencesRequest, GenerateRequest, HistoryRow, Plant, ProgressState, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
 import type { AnkiNote } from '../lib/anki'
 
 /** Everything outside the app, for tests that open the whole of it (see app.ts): the server with its Anki and AI, and what happy-dom has no real version of. */
@@ -111,6 +111,9 @@ export class Fake {
     '/api/ai/conversation': () => ({ conversation: null }),
     '/api/ai/sentences': ({ words, count }: GenerateRequest) => ({
       sentences: Array.from({ length: count }, (_, i) => ({ ja: 'これです。', en: `This is it, ${i}.`, wordIds: [words[i % words.length].id] })),
+    }),
+    '/api/ai/duel': ({ words }: DuelSentencesRequest) => ({
+      sentences: words.map((w) => ({ wordId: w.id, ja: `あれは<b>${w.text}</b>です。`, en: `That is the ${w.meaning}.` })),
     }),
     '/api/ai/check': (): CheckResult => ({ verdict: 'correct', feedback: '', missedIds: [] }),
   }

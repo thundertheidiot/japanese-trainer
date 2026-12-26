@@ -192,7 +192,9 @@ others. The server keeps them (`mixup-pairs` in the settings table), so they're 
 Two that mean or sound the same can't be paired, and two with one spelling need an example sentence each, so they have to be on cards.
 
 Clicking a line plays a duel of 8 questions. Furigana stays hidden until you've answered, unless you switch it on. Every mix-up adds 1 to a pair and every right duel answer takes 0.25
-off, so a clean duel clears two. Duel answers are stored with mode `duel` and the other word in `against`, and count
+off, so a clean duel clears two. With an AI set up, new sentences are written for the two words as the duel starts (`POST /api/ai/duel`, in the same conversation
+as the Sentences page): a card's own sentence is soon known by its look, so it's only asked about once per duel. Questions already on screen keep what they
+show, and without an AI, or while it hasn't answered, the card's sentence is used. Duel answers are stored with mode `duel` and the other word in `against`, and count
 for the word's meaning (kana: reading) like any other drill. Without a server, the map knows only this browser's answers.
 
 ### Building sentences

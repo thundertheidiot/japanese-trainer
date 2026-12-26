@@ -2,7 +2,7 @@ import { AiError, AiForgotten, ask, type AiOptions } from './ai.ts'
 import { customInstructions, withCustom } from './custom.ts'
 import { studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
-import type { CheckRequest, CheckResult, GenerateRequest, PracticeConversation, PracticeSentence, StudyWord } from './types.ts'
+import type { CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, GenerateRequest, PracticeConversation, PracticeSentence, StudyWord } from './types.ts'
 
 /** Everything that is the same for every request, so it's cached for the whole conversation. */
 const INSTRUCTIONS = `You are a patient Japanese tutor for a beginner (around JLPT N5/N4). In this conversation you write practice sentences and check the learner's answers. Reply to every message with a single JSON object and nothing else.
@@ -119,6 +119,27 @@ ${listWords(req.words)}`,
     .slice(0, req.count)
   if (!out.length) throw new AiError("The AI didn't return any sentences. Try again.")
   return out
+}
+
+/** New sentences for a duel, as the ones on the cards are soon known by their look. */
+export async function duelSentences(ai: AiOptions, store: Store, { words, count }: DuelSentencesRequest): Promise<DuelSentence[]> {
+  const reply = await say(
+    ai,
+    store,
+    `Write sentences for a quiz on two words the learner keeps mixing up. They see one sentence with one of the words marked, and pick which of the two meanings it has.
+
+For each word, write ${count} sentence${count > 1 ? 's' : ''} using it and not the other one. Wrap the word, in the form it has there, in <b></b>: <b>行[い]きました</b>. Where it stays natural, choose a situation that would fit either word, so that only reading the marked word tells which it is.
+Reply as {"sentences": [{"word": number of the word, "ja": "...", "en": "..."}]}
+
+The words:
+${listWords(words)}`,
+  )
+  const list = Array.isArray(reply.sentences) ? (reply.sentences as Record<string, unknown>[]) : []
+  return list.flatMap((s) => {
+    const word = words[Number(s?.word) - 1]
+    if (!word || typeof s.ja !== 'string' || !/<b>[^<]+<\/b>/.test(s.ja) || typeof s.en !== 'string' || !s.en) return []
+    return [{ wordId: word.id, ja: s.ja, en: s.en }]
+  })
 }
 
 export async function check(ai: AiOptions, store: Store, req: CheckRequest): Promise<CheckResult> {

@@ -5,12 +5,13 @@
   import Prompt from '../components/Prompt.svelte'
   import { recordAnswer } from '../lib/history.svelte'
   import { queueRound } from '../lib/outbox.svelte'
-  import { syncHistory } from '../lib/server.svelte'
+  import { parseFurigana } from '../lib/japanese/furigana'
+  import { duelSentences, server, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { prepareItems, speakItem } from '../lib/speech.svelte'
-  import { makeDuel, optionText, sameSpelling } from './duel'
+  import { freshNeeded, makeDuel, optionText, sameSpelling, withFresh } from './duel'
   import SentenceText from './SentenceText.svelte'
-  import { isKana, type Word } from './words'
+  import { isKana, parseSentence, type Sentence, type Word } from './words'
 
   let { a, b, back = 'Back to the map', onanswer, onclose, onfinish }: {
     a: Word
@@ -36,7 +37,29 @@
   let score = $state(0)
   let startedAt = Date.now()
   let timer: ReturnType<typeof setTimeout> | undefined
-  onDestroy(() => clearTimeout(timer))
+  let closed = false
+  onDestroy(() => {
+    closed = true
+    clearTimeout(timer)
+  })
+
+  /** Has new sentences written meanwhile. Without an AI, or if it fails, the duel goes on with the cards' own. */
+  async function freshen() {
+    const asked = questions
+    const count = freshNeeded(asked)
+    if (!server.ai || !count) return
+    const words = [a, b].map((w) => ({ id: w.id, text: w.prompt, reading: w.reading ?? w.prompt, meaning: w.meaning ?? '' }))
+    const written = await duelSentences({ words, count }).catch(() => [])
+    // Another duel may have begun meanwhile.
+    if (closed || questions !== asked) return
+    const fresh = written.flatMap((s) => {
+      const sentence = parseSentence(s.ja, s.en, parseFurigana)
+      return sentence ? [{ wordId: s.wordId, sentence }] : []
+    })
+    // The question on screen stays as it is.
+    questions = withFresh(asked, index + 1, fresh)
+  }
+  untrack(() => void freshen())
 
   const q = $derived(questions[index])
   const done = $derived(index >= questions.length)
@@ -80,6 +103,7 @@
     index = 0
     score = 0
     startedAt = Date.now()
+    void freshen()
   }
 
   function close() {
@@ -102,13 +126,13 @@
 
 <svelte:window {onkeydown} />
 
-{#snippet card(w: Word)}
+{#snippet card(w: Word, sentence: Sentence | undefined = w.sentence)}
   <div class="side" class:right={w === q?.target}>
     <p class="word"><Prompt item={w} /></p>
     <p>{kana ? w.answers[0] : w.meaning}</p>
-    {#if w.sentence}
-      <p class="example"><SentenceText sentence={w.sentence} /></p>
-      <p class="muted">{w.sentence.en}</p>
+    {#if sentence}
+      <p class="example"><SentenceText {sentence} /></p>
+      <p class="muted">{sentence.en}</p>
     {/if}
   </div>
 {/snippet}
@@ -132,11 +156,11 @@
         <p class="ask">Which one is this?</p>
         <p class="en">{kana ? q.target.answers[0] : q.target.meaning}</p>
       {:else}
-        <p class="ask">{kana ? 'How is this read?' : q.target.sentence ? 'What does the marked word mean?' : 'What does this mean?'}</p>
-        {#if q.target.sentence}
-          {#if !q.target.sentence.parts.some((p) => p.hit)}<p class="word"><Prompt item={shown(q.target)} /></p>{/if}
+        <p class="ask">{kana ? 'How is this read?' : q.sentence ? 'What does the marked word mean?' : 'What does this mean?'}</p>
+        {#if q.sentence}
+          {#if !q.sentence.parts.some((p) => p.hit)}<p class="word"><Prompt item={shown(q.target)} /></p>{/if}
           <!-- With one spelling and two readings, the reading would give it away, asked for or not. -->
-          <p class="sentence"><SentenceText sentence={q.target.sentence} furigana={readings} hideReading={!picked && sameSpelling(a, b)} /></p>
+          <p class="sentence"><SentenceText sentence={q.sentence} furigana={readings} hideReading={!picked && sameSpelling(a, b)} /></p>
         {:else}
           <p class="big"><Prompt item={shown(q.target)} /></p>
         {/if}
@@ -153,7 +177,8 @@
   {/key}
   <p class="verdict" class:miss={missed} role="status">{picked ? (missed ? 'Not quite' : 'Right') : ''}</p>
   {#if missed}
-    <div class="both">{@render card(q.target)}{@render card(q.other)}</div>
+    <!-- The one that was asked about, to see what it meant. -->
+    <div class="both">{@render card(q.target, q.sentence)}{@render card(q.other)}</div>
     <div class="actions"><button class="btn" onclick={next} use:focus>{index + 1 < questions.length ? 'Next' : 'Finish'}</button></div>
   {/if}
 {/if}
