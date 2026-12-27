@@ -79,7 +79,7 @@
       v.maxLength && `up to ${v.maxLength} kana`,
       !knownOnly && !v.includeKanji && 'no kanji words',
       knownOnly && settings.knownKanji.skipCards && 'not on my cards',
-      v.kanaFilter && 'only kana I can read',
+      v.kanaFilter && 'picked kana only',
       settings.trackProgress && v.order === 'random' && 'random order',
     ].filter(Boolean).join(', '),
   )
@@ -177,15 +177,14 @@
           <input type="checkbox" bind:checked={v.showFurigana} disabled={!v.includeKanji} />Show furigana
         </label>
       {/if}
-      <label class="chip" class:on={v.kanaFilter} title="Only words written with the kana rows selected below">
-        <input type="checkbox" bind:checked={v.kanaFilter} />Only kana I can read
+      <label class="chip" class:on={v.kanaFilter} title="Only words written with the kana you pick">
+        <input type="checkbox" bind:checked={v.kanaFilter} />Pick kana
       </label>
       <label class="chip" class:on={v.allowSpecial && v.kanaFilter} class:disabled={!v.kanaFilter} title="Small tsu (っ) and the long-vowel mark (ー)">
         <input type="checkbox" bind:checked={v.allowSpecial} disabled={!v.kanaFilter} />Allow っ and ー
       </label>
     </div>
     {#if v.kanaFilter}
-      <h2>Kana I can read</h2>
       <div class="cols">
         {#each SCRIPTS as script (script.id)}
           <ScriptColumn {script} {selection} ontoggle={(keys) => (v.selection = toggleKeys(v.selection, keys))} />
@@ -221,8 +220,7 @@
 </p>
 
 <style>
-  h2 { margin: 18px 0 10px; font-size: 1.05rem; }
-  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0 28px; }
+  .cols { margin-top: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0 28px; }
   .copy { margin-top: -12px; }
   .resets { display: flex; gap: 20px; margin: 10px 0 4px; }
   .credit { color: var(--muted); font-size: 0.8rem; margin: 14px 0 0; }

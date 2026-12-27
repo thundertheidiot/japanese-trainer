@@ -738,7 +738,7 @@ describe('the practice page', () => {
     await choose('Words from', 'Dictionary')
     expect(filters()).toMatch(/^N5, /)
     await press('Reset filters')
-    expect(filters()).toBe('2,500 most common, only kana I can read')
+    expect(filters()).toBe('2,500 most common, picked kana only')
     expect(button('Reset filters')!.disabled).toBe(true)
   })
 
