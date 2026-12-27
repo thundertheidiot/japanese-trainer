@@ -71,7 +71,7 @@
       <button class="link" disabled={sent !== null} onclick={() => dialog.close()}>Close</button>
     </header>
     {#if error}<p class="bad" role="alert">{error}</p>{/if}
-    {#if done}<p role="status">{done.added} {done.added === 1 ? 'note' : 'notes'} added{done.updated ? `, ${done.updated} updated` : ''}.</p>{/if}
+    {#if done}<p role="status">{done.added} {done.added === 1 ? 'note' : 'notes'} added{done.updated ? `, ${done.updated} updated` : ''}.{#if cards?.reviewDeck}{' '}Reviews are from {cards.reviewDeck.replaceAll('::', ' › ')}; you can choose another deck below.{/if}</p>{/if}
 
     {#if cards?.decks.length}
       <label>Deck to review

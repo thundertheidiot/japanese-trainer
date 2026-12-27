@@ -253,16 +253,27 @@ fn stats(col: &mut Collection, params: &Value) -> Outcome {
     Ok(Value::Object(out))
 }
 
-/// Decks with cards of their own or below them, and how many.
+/// Decks with cards of their own or below them, how many, and how much they were reviewed lately: in the month before the newest review.
 fn decks(col: &mut Collection) -> Outcome {
+    const MONTH: i64 = 30 * 24 * 60 * 60 * 1000;
     let mut out = vec![];
     for name in deck_names(col)? {
         let id = deck_id(col, &name)?;
         let ids = col.get_deck_and_child_names(id)?;
         let mut cards = 0;
+        let mut recent = 0;
         for (id, _) in ids {
             let mut statement = col.storage.db().prepare_cached("SELECT COUNT(*) FROM cards WHERE did = ?1 OR odid = ?1").map_err(sql)?;
             cards += statement.query_row([id.0], |r| r.get::<_, i64>(0)).map_err(sql)?;
+            let mut statement = col
+                .storage
+                .db()
+                .prepare_cached(
+                    "SELECT COUNT(*) FROM revlog WHERE ease > 0 AND id > (SELECT MAX(id) FROM revlog) - ?2
+                     AND cid IN (SELECT id FROM cards WHERE did = ?1 OR odid = ?1)",
+                )
+                .map_err(sql)?;
+            recent += statement.query_row([id.0, MONTH], |r| r.get::<_, i64>(0)).map_err(sql)?;
         }
         if cards == 0 {
             continue;
@@ -276,7 +287,7 @@ fn decks(col: &mut Collection) -> Outcome {
             Some(c) => col.get_deck_config(c, true)?.map(|c| c.inner.new_per_day),
             None => None,
         };
-        out.push(json!({ "id": id.0, "name": name, "cards": cards, "newPerDay": own.or(preset) }));
+        out.push(json!({ "id": id.0, "name": name, "cards": cards, "recent": recent, "newPerDay": own.or(preset) }));
     }
     Ok(json!(out))
 }

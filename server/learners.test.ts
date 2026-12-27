@@ -3,7 +3,7 @@ import type { AnkiCall } from './anki.ts'
 import { Learner } from './learners.ts'
 import { Store } from './store.ts'
 
-const deck = (id: number, name: string, cards: number) => ({ id, name, cards, newPerDay: 20 })
+const deck = (id: number, name: string, cards: number, recent = 0) => ({ id, name, cards, recent, newPerDay: 20 })
 
 it('keeps to the deck that is reviewed when a sync brings another name for it', async () => {
   let decks = [deck(1, 'Big', 100), deck(2, 'Kaishi', 25)]
@@ -23,6 +23,10 @@ it('keeps to the deck that is reviewed when a sync brings another name for it', 
   decks = [deck(1, 'Big', 100)]
   await learner.sync.run()
   expect(learner.reviewDeck).toBe('Big')
+  // A big one that was never studied isn't what somebody reviews.
+  decks = [deck(4, 'Never opened', 4240), deck(5, 'Studied', 1501, 139)]
+  await learner.sync.run()
+  expect(learner.reviewDeck).toBe('Studied')
   decks = []
   await learner.sync.run()
   expect(learner.reviewDeck).toBeNull()

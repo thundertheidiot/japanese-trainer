@@ -149,6 +149,8 @@ export interface CardDeck {
   name: string
   /** With those in the decks below it. */
   cards: number
+  /** Reviews in the month before the newest one, also with those below it. */
+  recent: number
   /** New cards a day; null for a filtered deck, which has no limit. */
   newPerDay: number | null
 }

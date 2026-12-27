@@ -55,7 +55,8 @@ describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages m
   it.each(['scheduled.apkg', 'legacy.apkg'])('takes over the words, reviews and recordings of %s', async (name) => {
     expect(await cards()).toMatchObject({ decks: [], reviewDeck: null })
     expect(await (await send(fixture(name))).json()).toEqual({ found: 25, added: 25, updated: 0 })
-    expect(await cards()).toMatchObject({ decks: [{ name: DECK, cards: 25, newPerDay: 20 }], reviewDeck: DECK })
+    expect(await cards()).toMatchObject({ decks: [{ name: DECK, cards: 25, recent: expect.any(Number), newPerDay: 20 }], reviewDeck: DECK })
+    expect((await cards()).decks[0].recent).toBeGreaterThan(0)
     const { call, file } = learners.of(who).cards
     expect(await call('findNotes', { query: '-is:new' })).toHaveLength(12)
     const [dog] = await call<number[]>('findNotes', { query: `"deck:${DECK}" 犬` })

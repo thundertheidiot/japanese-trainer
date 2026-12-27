@@ -51,12 +51,12 @@ export class Learner {
     return !!found
   }
 
-  /** After cards came in: follows a deck that was renamed. With none to review, or one that is gone, takes the biggest. */
+  /** After cards came in: follows a deck that was renamed. With none to review, or one that is gone, takes the one studied most lately, or else the biggest. */
   async settleDeck(): Promise<void> {
     const decks = await this.cards.call<CardDeck[]>('decks')
     const now = this.store.setting<ReviewDeck>(REVIEW_DECK)
     // By name as well, as a deck from another collection has another id. The first of equals is the one the others are in.
-    const next = decks.find((d) => d.id === now?.id) ?? decks.find((d) => d.name === now?.name) ?? decks.reduce<CardDeck | null>((a, b) => (a && a.cards >= b.cards ? a : b), null)
+    const next = decks.find((d) => d.id === now?.id) ?? decks.find((d) => d.name === now?.name) ?? decks.reduce<CardDeck | null>((a, b) => (a && (a.recent - b.recent || a.cards - b.cards) >= 0 ? a : b), null)
     if (next?.id !== now?.id || next?.name !== now?.name) this.#reviewFrom(next)
   }
 
