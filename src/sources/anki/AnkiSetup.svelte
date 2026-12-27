@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ModePicker from '../../components/ModePicker.svelte'
   import type { VocabEntry } from '../../data/vocab/types'
   import { deckNames, findNotes, requestPermission, type AnkiNote } from '../../lib/anki'
   import { hasMeaning } from '../../lib/quiz/meaning'
@@ -7,8 +6,10 @@
   import { ankiUrl, server } from '../../lib/server.svelte'
   import { currentModeId, settings } from '../../lib/settings.svelte'
   import { getMode } from '../../modes/registry'
+  import Choice from '../../practice/Choice.svelte'
+  import ExerciseOptions from '../../practice/ExerciseOptions.svelte'
+  import Fold from '../../practice/Fold.svelte'
   import type { SourceSetupProps } from '../types'
-  import Filters from '../Filters.svelte'
   import Round from '../Round.svelte'
   import { sharedSpellings, toQuizItem } from '../vocab/items'
   import { buildQuery, guessFields, noteToEntries, ROLES, SCOPES, type FieldMap } from './notes'
@@ -111,7 +112,11 @@
   /** Without English there is nothing to ask for. */
   const matching = $derived(mode.skill === 'meaning' || mode.skill === 'production' ? chosen.filter((e) => hasMeaning(e.meaning)) : chosen)
   const smart = $derived(settings.trackProgress && a.order === 'smart')
-  const COUNTS = [10, 20, 50, 100, 0]
+  const COUNTS = [10, 20, 50, 100, 0].map((n) => ({ id: n, label: n ? String(n) : 'All' }))
+  const sentencesOut = $derived(mode.noSentences ? `Not for “${mode.name}”` : undefined)
+  const summary = $derived(
+    [a.deck.replaceAll('::', ' › '), SCOPES.find((s) => s.id === a.scope)?.label, a.query, settings.trackProgress && a.order === 'random' && 'random order'].filter(Boolean).join(', '),
+  )
 
   function start(picked: VocabEntry[]) {
     const shared = sharedSpellings(built.all)
@@ -119,7 +124,77 @@
   }
 </script>
 
-<ModePicker />
+<div class="lines">
+  <div class="line" role="group" aria-label="Content">
+    <span class="name">Content</span>
+    <div class="chips">
+      <label class="chip" class:on={a.kinds.word}><input type="checkbox" bind:checked={a.kinds.word} />Words</label>
+      <label class="chip" class:on={a.kinds.sentence && !sentencesOut} class:disabled={!!sentencesOut} title={sentencesOut}>
+        <input type="checkbox" bind:checked={a.kinds.sentence} disabled={!!sentencesOut} />Example sentences
+      </label>
+    </div>
+  </div>
+  <Choice label="How many" bind:value={a.count} options={COUNTS} />
+  <ExerciseOptions />
+  <Fold label="Filters" {summary}>
+    <div class="options">
+      <label>
+        <span class="label">Deck</span>
+        <select bind:value={a.deck}>
+          <option value="">All decks</option>
+          {#each [...new Set([...(decks ?? []), ...(a.deck ? [a.deck] : [])])] as d (d)}<option value={d}>{d.replaceAll('::', ' › ')}</option>{/each}
+        </select>
+      </label>
+      <label>
+        <span class="label">Cards</span>
+        <select bind:value={a.scope}>
+          {#each SCOPES as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
+        </select>
+      </label>
+      <label title={settings.trackProgress ? 'Smart: words due for review here first, then new ones' : 'Progress tracking is off, so cards are drawn at random'}>
+        <span class="label">Order</span>
+        <select bind:value={a.order} disabled={!settings.trackProgress}>
+          <option value="smart">Smart</option>
+          <option value="random">Random</option>
+        </select>
+      </label>
+      <label title="Any Anki search, added to the deck and cards filters">
+        <span class="label">Extra search</span>
+        <input class="text-input search" placeholder="e.g. tag:verb" bind:value={extra}
+          onchange={() => (a.query = extra)} onkeydown={(e) => e.key === 'Enter' && (a.query = extra)} />
+      </label>
+    </div>
+    <div class="chips">
+      <label class="chip" class:on={a.showFurigana}><input type="checkbox" bind:checked={a.showFurigana} />Show furigana</label>
+    </div>
+    {#if models.length}
+      <details class="models">
+        <summary>Card fields</summary>
+        <p class="muted">Guessed from the names of the fields.</p>
+        {#each models as m (m.name)}
+          {@const map = fieldMap(m.name, m.fields)}
+          <div class="model">
+            <strong>{m.name}</strong> <span class="muted">{m.count} notes</span>
+            <div class="roles">
+              {#each ROLES as r (r.id)}
+                <label title={r.hint}>
+                  <span class="label">{r.label}</span>
+                  <select value={map[r.id] ?? ''} onchange={(e) => setRole(m.name, m.fields, r.id, e.currentTarget.value)}>
+                    <option value="">—</option>
+                    {#each m.fields as f (f)}<option value={f}>{f}</option>{/each}
+                  </select>
+                </label>
+              {/each}
+            </div>
+          </div>
+        {/each}
+      </details>
+    {/if}
+    {#if notes}<p class="muted small">{notes.length.toLocaleString()} notes: <code>{query}</code></p>{/if}
+    {#if built.skipped}<p class="muted small">{built.skipped} skipped: no reading found (add a Reading or furigana field) or characters that can't be typed as romaji.</p>{/if}
+    {#if matching.length < chosen.length}<p class="muted small">{chosen.length - matching.length} left out: no English meaning. If there is one, pick its field under Card fields.</p>{/if}
+  </Fold>
+</div>
 
 {#if error}
   <div class="error-box" role="alert">
@@ -139,96 +214,14 @@
   </div>
 {/if}
 
-{#if decks}
-  <Filters>
-  <div class="options">
-      <label>
-        <span class="label">Deck</span>
-        <select bind:value={a.deck}>
-          <option value="">All decks</option>
-          {#each decks as d (d)}<option value={d}>{d.replaceAll('::', ' › ')}</option>{/each}
-        </select>
-      </label>
-      <label>
-        <span class="label">Cards</span>
-        <select bind:value={a.scope}>
-          {#each SCOPES as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
-        </select>
-      </label>
-      <label title="Any Anki search, added to the deck and cards filters">
-        <span class="label">Extra search</span>
-        <input class="text-input search" placeholder="e.g. tag:verb" bind:value={extra}
-          onchange={() => (a.query = extra)} onkeydown={(e) => e.key === 'Enter' && (a.query = extra)} />
-      </label>
-    <div>
-      <span class="label">Content</span>
-      <div class="chips">
-        <label class="chip" class:on={a.kinds.word}><input type="checkbox" bind:checked={a.kinds.word} />Words</label>
-        <label class="chip" class:on={a.kinds.sentence}><input type="checkbox" bind:checked={a.kinds.sentence} />Example sentences</label>
-        <label class="chip" class:on={a.showFurigana}><input type="checkbox" bind:checked={a.showFurigana} />Show furigana</label>
-      </div>
-    </div>
-      <label title={settings.trackProgress ? 'Smart: words due for review here first, then new ones' : 'Progress tracking is off, so cards are drawn at random'}>
-        <span class="label">Order</span>
-        <select bind:value={a.order} disabled={!settings.trackProgress}>
-          <option value="smart">Smart</option>
-          <option value="random">Random</option>
-        </select>
-      </label>
-      <label>
-        <span class="label">Per round</span>
-        <select bind:value={a.count}>
-          {#each COUNTS as n (n)}<option value={n}>{n || 'All'}</option>{/each}
-        </select>
-      </label>
-  </div>
-
-  {#if models.length}
-    <details class="models">
-      <summary>Card fields ({models.map((m) => m.name).join(', ')})</summary>
-      <p class="muted">Which note field holds what. Guessed from the field names; change it if a guess is wrong.</p>
-      {#each models as m (m.name)}
-        {@const map = fieldMap(m.name, m.fields)}
-        <div class="model">
-          <strong>{m.name}</strong> <span class="muted">{m.count} notes</span>
-          <div class="roles">
-            {#each ROLES as r (r.id)}
-              <label title={r.hint}>
-                <span class="label">{r.label}</span>
-                <select value={map[r.id] ?? ''} onchange={(e) => setRole(m.name, m.fields, r.id, e.currentTarget.value)}>
-                  <option value="">—</option>
-                  {#each m.fields as f (f)}<option value={f}>{f}</option>{/each}
-                </select>
-              </label>
-            {/each}
-          </div>
-        </div>
-      {/each}
-    </details>
-  {/if}
-
-  </Filters>
-
-  {#if loading && !notes}<p class="muted" role="status">Searching Anki…</p>{/if}
-  {#if built.skipped}
-    <p class="muted small">
-      {built.skipped} skipped: no reading found (add a Reading or furigana field) or characters that can't be typed as romaji.
-    </p>
-  {/if}
-  {#if matching.length < chosen.length}
-    <p class="muted small">{chosen.length - matching.length} left out: no English meaning. If there is one, pick its field under Card fields.</p>
-  {/if}
-  {#if mode.noSentences && a.kinds.sentence}<p class="muted small">{mode.name} leaves example sentences out.</p>{/if}
-  {#if notes && !matching.length}
-    <p class="muted">Nothing to practice here yet. Try another deck, "All cards", or switch on example sentences.</p>
-  {/if}
-{:else if !error}
-  <p class="muted">Connecting to Anki…</p>
+{#if !error}
+  {#if !decks}<p class="muted" role="status">Connecting to Anki…</p>
+  {:else if loading && !notes}<p class="muted" role="status">Searching Anki…</p>
+  {:else if notes && !matching.length}<p class="muted">Nothing matches. Change the content or the filters.</p>{/if}
 {/if}
+{#if !settings.trackProgress}<p class="muted">Progress tracking is off, so words are drawn at random.</p>{/if}
 
-<Round {matching} {smart} count={a.count} skill={mode.skill} unit="word" onstart={start}>
-  <span class="muted small">from {notes?.length ?? 0} notes: <code>{query}</code></span>
-</Round>
+<Round {matching} {smart} count={a.count} skill={mode.skill} what={mode.name} onstart={start} />
 
 <style>
   .error-box p:first-child { font-weight: 700; color: var(--bad); }
@@ -236,8 +229,9 @@
   .url { display: flex; flex-direction: column; gap: 4px; font-size: 0.88rem; color: var(--muted); }
   code { font-size: 0.9em; overflow-wrap: anywhere; }
   .search { width: 13em; }
-  .models { margin-bottom: 16px; }
-  summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
+  .models { margin-top: 8px; }
+  .models summary { cursor: pointer; color: var(--accent); font-weight: 700; padding: 8px 0; }
+  .models p { margin: 0; }
   .model { margin-top: 12px; }
   .roles { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 6px; }
   .roles label { display: flex; flex-direction: column; gap: 5px; }

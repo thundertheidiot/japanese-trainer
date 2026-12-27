@@ -1,44 +1,47 @@
 <script lang="ts">
-  import ModePicker from '../../components/ModePicker.svelte'
   import ScriptColumn from '../../components/ScriptColumn.svelte'
   import StartBar from '../../components/StartBar.svelte'
   import { SCRIPTS } from '../../data/kana'
   import { toggleKeys } from '../../lib/quiz/selection'
-  import { settings } from '../../lib/settings.svelte'
+  import { currentModeId, setCurrentModeId, settings } from '../../lib/settings.svelte'
+  import { getMode, modesFor, nameOf } from '../../modes/registry'
+  import Choice from '../../practice/Choice.svelte'
+  import ExerciseOptions from '../../practice/ExerciseOptions.svelte'
   import type { SourceSetupProps } from '../types'
   import { buildKanaPool } from './pool'
 
   let { onstart }: SourceSetupProps = $props()
 
+  const modes = modesFor('kana').map((m) => ({ id: m.id, label: nameOf(m, 'kana') }))
+  const mode = $derived(getMode(currentModeId(), 'kana'))
   const selection = $derived(new Set(settings.selection))
   const chosen = (id: string) => buildKanaPool(settings.selection.filter((k) => k.startsWith(`${id}:`))).length
   const pool = $derived(buildKanaPool(settings.selection))
+  const script = $derived(SCRIPTS.find((s) => s.id === settings.kanaScript) ?? SCRIPTS[0])
 </script>
 
-<ModePicker />
-<p class="sub">Tap the rows to practice. You can mix hiragana and katakana.</p>
-<nav class="jump" aria-label="Go to">
+<div class="lines">
+  <Choice label="Exercise" bind:value={() => mode.id, setCurrentModeId} options={modes} />
+  <ExerciseOptions />
+</div>
+<!-- What is picked of one stays picked while you look at the other. -->
+<div class="chips" role="radiogroup" aria-label="Kana chart">
   {#each SCRIPTS as s (s.id)}
-    <button class="btn small ghost" data-script={s.id} onclick={() => document.getElementById(`script-${s.id}`)?.scrollIntoView()}>{s.name} <span class="muted">{chosen(s.id)} picked</span></button>
+    {@const n = chosen(s.id)}
+    <label class="chip"><input type="radio" name="script" value={s.id} bind:group={settings.kanaScript} />{s.name}{n ? `, ${n} picked` : ''}</label>
   {/each}
-</nav>
-<div class="cols">
-  {#each SCRIPTS as script (script.id)}
+</div>
+<div class="chart">
+  {#key script.id}
     <ScriptColumn
       {script} {selection} plants
       ontoggle={(keys) => (settings.selection = toggleKeys(settings.selection, keys))}
       onpick={(keys) => (settings.selection = [...settings.selection.filter((k) => !k.startsWith(`${script.id}:`)), ...keys])}
     />
-  {/each}
+  {/key}
 </div>
-<StartBar count={pool.length} unit="kana" onstart={() => onstart(pool)} />
+<StartBar size={pool.length ? `${pool.length} kana` : ''} what={nameOf(mode, 'kana')} disabled={!pool.length} onstart={() => onstart(pool)} />
 
 <style>
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
-  .jump { display: none; gap: 8px; margin-bottom: 16px; }
-  .jump .btn { flex: 1; min-height: 44px; color: var(--script-color); }
-  .jump .muted { font-weight: 500; }
-  /* Next to each other there is nowhere to jump to. */
-  @media (max-width: 760px) { .jump { display: flex; } }
-  @media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  .chart { margin-top: 18px; }
 </style>

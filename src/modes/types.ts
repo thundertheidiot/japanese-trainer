@@ -23,7 +23,8 @@ export interface ModeOption {
 export interface QuizMode {
   id: string
   name: string
-  description: string
+  /** What it's called for a source where the usual name doesn't say enough. */
+  names?: Record<string, string>
   component: Component<QuizModeProps>
   options: ModeOption[]
   /**

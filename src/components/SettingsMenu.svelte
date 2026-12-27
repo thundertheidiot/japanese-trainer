@@ -1,6 +1,7 @@
 <script lang="ts">
   import { logout, server } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
+  import { canSpeak, speech } from '../lib/speech.svelte'
   import { cardsDialog } from '../cards/cards.svelte'
   import ModelPicker from './ModelPicker.svelte'
 
@@ -38,6 +39,11 @@
     <input type="checkbox" bind:checked={settings.vertical} />
     <span>Vertical text<small>Stories, review cards and practice sentences, right to left</small></span>
   </label>
+  {#if canSpeak()}
+    <label class="check"><input type="checkbox" bind:checked={settings.speak} /><span>Read words aloud<small>{server.voice || speech.hasJapaneseVoice ? 'After answering' : 'No Japanese voice found'}</small></span></label>
+  {/if}
+  <label class="check"><input type="checkbox" bind:checked={settings.trackProgress} /><span>Track progress</span></label>
+  <label class="check"><input type="checkbox" bind:checked={settings.showScriptLabel} /><span>Show script label<small>Hiragana, katakana or kanji</small></span></label>
   {#if open && server.ai}<ModelPicker />{/if}
   {#if server.online && !server.loginNeeded}<button class="btn small ghost" onclick={() => { menu.hidePopover(); cardsDialog.open = true }}>Cards</button>{/if}
   {#if server.voice}<button class="btn small ghost" onclick={() => { menu.hidePopover(); onvoices() }}>Voices</button>{/if}
@@ -59,7 +65,7 @@
   #settings-menu:popover-open { display: grid; gap: 16px; }
   label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .check { justify-content: flex-start; align-items: flex-start; cursor: pointer; }
-  .check input { width: 18px; height: 18px; margin: 3px 0 0; }
+  .check input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; }
   .sample { margin-top: 10px; font-size: 1.5rem; }
   small { display: block; color: var(--muted); font-size: 0.85rem; }
   p { margin: 0; display: flex; justify-content: space-between; align-items: center; }

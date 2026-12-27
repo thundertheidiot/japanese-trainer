@@ -11,6 +11,8 @@
   import { likelyPairs, ownPairs, pairKey, pickPairs, RIGHT, tally, type Pair } from './pairs'
   import { loadStudied, WordIndex, type Word } from './words'
 
+  let { playing = $bindable(false) }: { playing?: boolean } = $props()
+
   let loading = $state(true)
   let serverError = $state('')
   /** Why the pairs you added aren't on the server. */
@@ -25,6 +27,11 @@
   let news = $state('')
   let newsEl = $state<HTMLElement>()
 
+  /** The app shows only the duel while there is one. */
+  $effect(() => {
+    playing = !!duel
+  })
+
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
   const index = $derived(new WordIndex(studied, answers, own.pairs.flatMap((p) => [p.a, p.b])))
@@ -34,9 +41,9 @@
   const pairs = $derived(pickPairs(tallies, guesses, mine))
   const drawn = $derived(pairs.filter((p) => !p.own?.blocked))
   const groups = $derived([
-    { title: 'Pairs you added', about: 'They stay here until you remove them.', pairs: mine },
-    { title: 'Your mix-ups', about: 'You answered one for the other.', pairs: pairs.filter((p) => p.kind === 'real' && !p.own) },
-    { title: 'Likely mix-ups', about: 'Only guesses: words that are alike, and at least one of them failed in Anki in the last 30 days.', pairs: pairs.filter((p) => p.kind === 'likely') },
+    { title: 'Pairs you added', pairs: mine },
+    { title: 'Your mix-ups', pairs: pairs.filter((p) => p.kind === 'real' && !p.own) },
+    { title: 'Guesses', pairs: pairs.filter((p) => p.kind === 'likely') },
   ].filter((g) => g.pairs.length))
 
   async function loadAnswers() {
@@ -146,40 +153,41 @@
     {#if adding}
       <PairForm {studied} added={new Set(mine.map((p) => p.key))} onadd={add} onclose={() => (adding = false)} />
     {:else}
-      <p class="add"><button class="btn small ghost" onclick={() => { news = ''; adding = true }}>Add a pair</button></p>
+      <div class="top">
+        <p class="muted">{drawn.length ? 'Tap a line to practice the pair.' : ''}</p>
+        <button class="btn small ghost" onclick={() => { news = ''; adding = true }}>Add a pair</button>
+      </div>
     {/if}
     {#if !pairs.length}
-      <div class="panel">
-        <p><strong>No mix-ups to show.</strong></p>
-        <p class="muted">When you answer one word or kana for another in a drill, the two show up here, and you can play them against each other until they stay apart. You can also add two yourself.</p>
-      </div>
+      <p class="muted">None yet. When you answer one word or kana for another, the two show up here.</p>
     {:else}
-      <p class="muted">What you mix up with what. Tap a line to play the two against each other: {DUEL_SIZE} quick questions.</p>
-      {#if drawn.length}<div class="panel map">
+      {#if drawn.length}
         <MixupMap pairs={drawn} onplay={play} />
         <p class="legend muted">
+          {#if drawn.some((p) => p.kind === 'real')}<span><i class="real"></i> mixed up</span>{/if}
           {#if drawn.some((p) => p.kind === 'own')}<span><i class="own"></i> added by you</span>{/if}
-          {#if drawn.some((p) => p.kind === 'real')}<span><i class="real"></i> mixed up by you, thicker is more often</span>{/if}
-          {#if drawn.some((p) => p.kind === 'likely')}<span><i class="likely"></i> only a guess</span>{/if}
+          {#if drawn.some((p) => p.kind === 'likely')}<span title="Alike, and one of them failed in Anki in the last 30 days"><i class="likely"></i> guess</span>{/if}
         </p>
-      </div>{/if}
-      {#each groups as g (g.title)}
-        <h2>{g.title}</h2>
-        <p class="muted about">{g.about}</p>
-        <ul>
-          {#each g.pairs as p (p.key)}
-            <li>
-              <button class="pair" class:real={p.kind !== 'likely'} disabled={!!p.own?.blocked} onclick={() => play(p)}>
-                <span class="words">
-                  {#each [p.a, p.b] as w (w.id)}<span><span class="jp" lang="ja">{w.prompt}</span> {gloss(w)}</span>{/each}
-                </span>
-                <span class="muted small">{detail(p)}</span>
-              </button>
-              {#if p.own}{@const { saved } = p.own}<button class="link remove" aria-label="Remove {names(p)}" onclick={() => remove(p, saved)}>Remove</button>{/if}
-            </li>
-          {/each}
-        </ul>
-      {/each}
+      {/if}
+      <details open={!drawn.length}>
+        <summary>List</summary>
+        {#each groups as g (g.title)}
+          <h2>{g.title}</h2>
+          <ul>
+            {#each g.pairs as p (p.key)}
+              <li>
+                <button class="pair" class:real={p.kind !== 'likely'} disabled={!!p.own?.blocked} onclick={() => play(p)}>
+                  <span class="words">
+                    {#each [p.a, p.b] as w (w.id)}<span><span class="jp" lang="ja">{w.prompt}</span> {gloss(w)}</span>{/each}
+                  </span>
+                  <span class="muted small">{detail(p)}</span>
+                </button>
+                {#if p.own}{@const { saved } = p.own}<button class="link remove" aria-label="Remove {names(p)}" onclick={() => remove(p, saved)}>Remove</button>{/if}
+              </li>
+            {/each}
+          </ul>
+        {/each}
+      </details>
     {/if}
   {/if}
 {/if}
@@ -188,23 +196,21 @@
   .small:not(.btn) { font-size: 0.85rem; }
   .error { color: var(--bad); font-weight: 600; }
   .news { color: var(--ok); font-weight: 600; outline: none; }
-  /* Margins add up here instead of overlapping. */
-  .add { display: flex; margin-bottom: 0; }
-  .panel { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
-  .panel p { margin: 0 0 6px; }
-  .panel.map { padding: 6px; }
-  .panel .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 8px; font-size: 0.85rem; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 8px; }
+  .top p { margin: 0; }
+  .top .btn { flex: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 4px; font-size: 0.9rem; }
+  summary { width: fit-content; min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 700; cursor: pointer; }
   .legend i { display: inline-block; width: 28px; border-top: 4px solid var(--bad); vertical-align: middle; margin-right: 4px; }
   .legend .own { border-top-color: var(--accent); }
   .legend .likely { border-top: 2px dashed var(--muted); }
-  h2 { font-size: 1.1rem; margin: 20px 0 0; }
-  .about { margin: 2px 0 10px; }
+  h2 { font-size: 1.05rem; margin: 12px 0 8px; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 8px; }
   li { display: grid; position: relative; }
   .remove { position: absolute; right: 12px; bottom: 5px; }
   .pair {
     display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; width: 100%; padding: 10px 14px; text-align: left;
-    background: var(--card); color: var(--fg); border: 1px dashed var(--muted); border-radius: 16px; font: inherit; cursor: pointer;
+    background: var(--chip); color: var(--fg); border: 1px dashed var(--muted); border-radius: 16px; font: inherit; cursor: pointer;
   }
   /* Guesses are only outlined. */
   .pair.real { border: 1px solid transparent; }

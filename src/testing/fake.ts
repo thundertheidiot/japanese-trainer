@@ -183,6 +183,7 @@ export class Fake {
 
   #anki(action: string, params: any): unknown {
     if (action === 'requestPermission') return { permission: 'granted' }
+    if (action === 'deckNames') return ['Kaishi']
     if (action === 'notesInfo') return (params.notes as number[]).map((id) => this.#note(CARDS.find((c) => c.id === id)!))
     if (action === 'findNotes' || action === 'findCards') {
       for (const [part, find] of this.#searches) {

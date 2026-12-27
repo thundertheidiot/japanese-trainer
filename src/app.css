@@ -93,6 +93,9 @@
 /* Native checkboxes, radios and range inputs follow the theme accent. */
 :root { accent-color: var(--accent); }
 
+/* Going from a long page to a short one shouldn't move everything sideways. */
+html { scrollbar-gutter: stable; }
+
 body {
   margin: 0;
   background: var(--bg);
@@ -137,6 +140,7 @@ main { --pad: max(clamp(14px, 4vw, 48px), calc((100vw - 1120px) / 2)); padding-i
   /* Only there to be easier to hit: the text lines up with what's around it. */
   margin-inline: -4px;
 }
+.link:disabled { opacity: 0.45; cursor: not-allowed; }
 .link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
 
 /* Choices: a set of filters, options or modes. */
@@ -161,6 +165,35 @@ select, .text-input {
   font: inherit; min-height: 40px; max-width: 100%; padding: 6px 10px; border-radius: 12px; border: 0; background: var(--chip); color: var(--fg);
 }
 select:disabled { opacity: 0.5; }
+
+/* Settings under each other, one to a line: its name, and what it's set to. */
+.lines { max-width: 640px; margin-bottom: 20px; }
+.line { position: relative; display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 6px 14px; align-items: center; min-height: 54px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.line > .name { grid-area: 1 / 1; color: var(--muted); }
+/* The whole line opens the menu, so its name lies on top of it. */
+.line > select, .line > input { grid-area: 1 / 1 / 2 / -1; width: 100%; min-height: 42px; margin: 0; padding: 0 4px 0 calc(9em + 14px); background: none; border: 0; border-radius: 10px; font: inherit; font-weight: 700; color: var(--fg); }
+.line > select { cursor: pointer; }
+.line > select:hover:not(:disabled) { color: var(--accent); }
+.line:has(> select) > .name { z-index: 1; pointer-events: none; }
+.line > input::placeholder { font-weight: 500; color: var(--muted); opacity: 1; }
+@supports (appearance: base-select) {
+  .line > select, .line > select::picker(select) { appearance: base-select; }
+  .line > select { display: flex; align-items: center; }
+  .line > select::picker-icon { content: ''; box-sizing: border-box; flex: none; width: 8px; height: 8px; margin: -4px 3px 0 auto; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .line > select::picker(select) { min-width: 250px; margin: 4px 0; margin-left: calc(9em + 2px); padding: 6px; border: 0; border-radius: 18px; background: var(--bg); color: var(--fg); box-shadow: 0 12px 40px rgb(0 0 0 / 0.28); }
+  .line option { min-height: 44px; padding: 9px 12px; border-radius: 12px; font-weight: 700; }
+  .line option:hover, .line option:focus-visible { background: var(--chip); outline: none; }
+  .line option:checked { color: var(--accent); }
+  .line option::checkmark { display: none; }
+}
+@media (max-width: 819.98px) {
+  .line { grid-template-columns: auto minmax(0, 1fr); }
+  .line > select { justify-content: flex-end; padding-left: 6em; text-align: right; text-align-last: right; }
+  .line > select::picker-icon { margin-left: 12px; }
+  .line > select::picker(select) { position-area: bottom span-left; margin-left: 0; }
+  .line > input { padding-left: 6em; text-align: right; }
+  .line:has(> .chips) { grid-template-columns: minmax(0, 1fr); padding: 10px 0; }
+}
 
 /* A question or a short form: wide lines and far-off buttons don't help either. */
 .narrow { width: 100%; max-width: 720px; margin-inline: auto; }

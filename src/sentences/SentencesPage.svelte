@@ -3,6 +3,8 @@
   import type { CheckResult, Direction, FailedSentence, PracticeSentence } from '../../server/types'
   import { skillId } from '../../server/schedule'
   import Prompt from '../components/Prompt.svelte'
+  import StartBar from '../components/StartBar.svelte'
+  import Choice from '../practice/Choice.svelte'
   import Conversation from './Conversation.svelte'
   import { recordAnswer } from '../lib/history.svelte'
   import { shuffle } from '../lib/quiz/shuffle'
@@ -14,7 +16,7 @@
   import { findWords, WINDOWS } from '../sources/anki/words'
 
   /** `autostart` skips the setup screen (used from Today); `grammar` presets the grammar point, and `count` goes before the number set there. With `both`, every other one is translated into Japanese. */
-  let { grammar = '', autostart = false, count = 0, both = false, onfinish }: { grammar?: string; autostart?: boolean; count?: number; both?: boolean; onfinish?: () => void } = $props()
+  let { grammar = '', autostart = false, count = 0, both = false, playing = $bindable(false), onfinish }: { grammar?: string; autostart?: boolean; count?: number; both?: boolean; playing?: boolean; onfinish?: () => void } = $props()
 
   /** Enough for variety without swamping the prompt. */
   const MAX_WORDS = 40
@@ -36,6 +38,17 @@
   let ready = $state(false)
   /** Changes when a round starts or is left, so a late reply can't land in the next one. */
   let round = 0
+
+  /** The app shows only the round while there is one. */
+  $effect(() => {
+    playing = phase !== 'setup'
+  })
+
+  // What went wrong was about the settings as they were.
+  $effect(() => {
+    void [s.window, s.direction]
+    error = ''
+  })
 
   const current = $derived(questions[index])
   const direction = $derived(current?.direction)
@@ -168,31 +181,23 @@
 {#if ready && !server.ai}
   <p class="muted">
     {server.member ? "This needs the AI, which isn't part of your account." : server.online ? 'The server has no AI model set up.' : 'This needs the trainer\'s server, which isn\'t running here.'}
-    {#if !server.member}See “Server” in docs/guide.md.{/if}
   </p>
 {:else if phase === 'setup'}
-  <p class="muted">New sentences made from your own Anki words. Translate them and get feedback. Answers marked Almost or Not quite are saved for redo.</p>
-  <div class="options">
-    <label><span class="label">Words from</span>
-      <select bind:value={s.window}>{#each WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}</select>
-    </label>
-    {#if !both}<label><span class="label">Direction</span>
-      <select bind:value={s.direction}>{#each DIRECTIONS as d (d.id)}<option value={d.id}>{d.label}</option>{/each}</select>
-    </label>{/if}
-    {#if !count}<label><span class="label">Sentences</span>
-      <select bind:value={s.count}>{#each [3, 5, 10] as n (n)}<option value={n}>{n}</option>{/each}</select>
-    </label>{/if}
-    <label class="wide"><span class="label">Grammar point (optional)</span>
-      <input bind:value={topic} placeholder="e.g. て-form, 〜たい" />
-    </label>
-  </div>
-  <div class="actions left">
-    <button class="btn" disabled={!ready} onclick={() => start()}>Start</button>
-    <button class="btn ghost" disabled={!ready} onclick={() => start(true)}>Redo failed sentences</button>
+  <div class="lines">
+    {#if !both}<Choice label="Direction" bind:value={s.direction} options={DIRECTIONS} />{/if}
+    <Choice label="Words from" bind:value={s.window} options={WINDOWS} />
+    {#if !count}<Choice label="How many" bind:value={s.count} options={[3, 5, 10].map((n) => ({ id: n, label: String(n) }))} />{/if}
+    <label class="line"><span class="name">Grammar</span><input bind:value={topic} placeholder="Any, or e.g. て-form, 〜たい" /></label>
   </div>
   {#if empty}<p class="muted" role="status">No failed sentences to redo.</p>{/if}
+  <StartBar size="{count || s.count} sentences" what={DIRECTIONS.find((d) => d.id === s.direction)?.label} disabled={!ready} onstart={() => start()}>
+    <button class="btn ghost" disabled={!ready} onclick={() => start(true)}>Redo failed sentences</button>
+  </StartBar>
 {:else if phase === 'loading'}
-  <p class="muted" role="status">{retrying ? 'Loading failed sentences…' : 'Writing sentences from your words…'}</p>
+  <div class="top">
+    <span class="muted" role="status">{retrying ? 'Loading failed sentences…' : 'Writing sentences from your words…'}</span>
+    <button class="link" onclick={quit}>Quit</button>
+  </div>
 {:else if phase === 'ask' && japanese}
   <div class="top">
     <span class="muted">{retrying ? 'Redo · ' : ''}{index + 1} / {questions.length}</span>
@@ -259,8 +264,7 @@
   .small { font-size: 0.85rem; }
   .error { color: var(--bad); font-weight: 600; }
   .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
-  .wide { flex: 1 1 14em; }
-  select, input:not([type='checkbox']), textarea {
+  textarea {
     font: inherit; width: 100%; padding: 8px 10px; border-radius: 12px; border: 0; background: var(--chip); color: var(--fg);
   }
   textarea { font-size: 1.1rem; margin-top: 14px; resize: vertical; }

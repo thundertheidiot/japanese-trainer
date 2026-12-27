@@ -4,6 +4,8 @@
   import AnswerDiff from '../components/AnswerDiff.svelte'
   import MistakeNote from '../components/MistakeNote.svelte'
   import Prompt from '../components/Prompt.svelte'
+  import StartBar from '../components/StartBar.svelte'
+  import Choice from '../practice/Choice.svelte'
   import { requestPermission } from '../lib/anki'
   import { history, recordAnswer } from '../lib/history.svelte'
   import { queueRound } from '../lib/outbox.svelte'
@@ -18,7 +20,7 @@
   import { Player, SLOW } from './player.svelte'
 
   /** `autostart` skips the setup screen (used from Today), and `count` is how many to play instead of the number set there. */
-  let { autostart = false, count = 0, onfinish }: { autostart?: boolean; count?: number; onfinish?: () => void } = $props()
+  let { autostart = false, count = 0, playing = $bindable(false), onfinish }: { autostart?: boolean; count?: number; playing?: boolean; onfinish?: () => void } = $props()
 
   interface Outcome {
     clip: Clip
@@ -57,6 +59,17 @@
   let fallback = autostart
   /** Changes when a round starts or is left, so late replies can't land in the next one. */
   let round = 0
+
+  /** The app shows only the round while there is one. */
+  $effect(() => {
+    playing = phase !== 'setup'
+  })
+
+  // What went wrong was about the settings as they were.
+  $effect(() => {
+    void [s.window, s.what, s.answer]
+    error = ''
+  })
 
   const clip = $derived(clips[index])
   const shown = $derived(judging || !!outcome)
@@ -263,27 +276,21 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if phase === 'setup'}
-  <p class="muted">Hear the recordings on your Anki cards without seeing the text.</p>
-  <div class="options">
-    <label><span class="label">Cards</span>
-      <select bind:value={s.window}>{#each WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}</select>
-    </label>
-    <label><span class="label">Listen to</span>
-      <select bind:value={s.what}><option value="word">Words</option><option value="sentence">Sentences</option></select>
-    </label>
-    <label><span class="label">Type</span>
-      <select bind:value={s.answer}><option value="meaning">What it means</option><option value="heard">What you heard</option></select>
-    </label>
-    {#if !count}<label><span class="label">How many</span>
-      <select bind:value={s.count}>{#each [5, 10, 20] as n (n)}<option value={n}>{n}</option>{/each}</select>
-    </label>{/if}
+  <div class="lines">
+    <Choice label="Listen to" bind:value={s.what} options={[{ id: 'sentence', label: 'Sentences' }, { id: 'word', label: 'Words' }]} />
+    <Choice label="Type" bind:value={s.answer} options={[{ id: 'meaning', label: 'What it means' }, { id: 'heard', label: 'What you heard' }]} />
+    <Choice label="Cards" bind:value={s.window} options={WINDOWS} />
+    {#if !count}<Choice label="How many" bind:value={s.count} options={[5, 10, 20].map((n) => ({ id: n, label: String(n) }))} />{/if}
   </div>
   {#if ready && !server.ai && s.what === 'sentence' && s.answer === 'meaning'}
-    <p class="muted small">There is no AI to check translations here, so you'll compare your answer yourself.</p>
+    <p class="muted small">There's no AI to check translations here. You compare them yourself.</p>
   {/if}
-  <button class="btn" disabled={!ready} onclick={start}>Start</button>
+  <StartBar size="{count || s.count} recordings" what="{s.what === 'word' ? 'Words' : 'Sentences'}, {s.answer === 'heard' ? 'what you heard' : 'what it means'}" disabled={!ready} onstart={start} />
 {:else if phase === 'loading'}
-  <p class="muted" role="status">Getting the recordings…</p>
+  <div class="top">
+    <span class="muted" role="status">Getting the recordings…</span>
+    <button class="link" onclick={quit}>Quit</button>
+  </div>
 {:else if phase === 'ask' && clip}
   <div class="top">
     <span class="muted">{index + 1} / {clips.length}</span>
@@ -360,10 +367,10 @@
   .small:not(.btn) { font-size: 0.85rem; }
   .error { color: var(--bad); font-weight: 600; }
   .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
-  select, textarea {
+  textarea {
     font-size: inherit; line-height: inherit; width: 100%; padding: 8px 10px; border-radius: 12px; border: 0; background: var(--chip); color: var(--fg);
   }
-  select, textarea:not(.jp) { font-family: inherit; }
+  textarea:not(.jp) { font-family: inherit; }
   textarea { font-size: 1.1rem; margin-top: 16px; resize: vertical; }
   .top { display: flex; justify-content: space-between; margin-bottom: 8px; }
   .sound { display: flex; flex-wrap: wrap; gap: 10px; }

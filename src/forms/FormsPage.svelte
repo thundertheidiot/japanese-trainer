@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import StartBar from '../components/StartBar.svelte'
+  import Choice from '../practice/Choice.svelte'
+  import Fold from '../practice/Fold.svelte'
   import { grammarItemId } from '../../server/grammar'
   import { skillId } from '../../server/schedule'
   import Prompt from '../components/Prompt.svelte'
@@ -16,6 +19,8 @@
   import { isKnown } from '../story/known'
   import { FOCUS, FORMS, openForms, Plan, pointOf, reason, spoken, type Question } from './forms'
   import { conjugate } from './verbs'
+
+  let { playing = $bindable(false) }: { playing?: boolean } = $props()
 
   const s = settings.forms
   /** A schedule of its own: making a form is more than recognising it in the story. */
@@ -37,8 +42,14 @@
   let startedAt = 0
   let moves = 0
 
+  /** The app shows only the round while there is one. */
+  $effect(() => {
+    playing = phase === 'ask' || phase === 'done'
+  })
+
   const answer = $derived(question && conjugate(question.verb, question.form.make))
   const ahead = $derived(FOCUS.find((f) => f.id === s.focus)?.forms ?? openForms(stat, isKnown))
+  const names = $derived(FORMS.filter((f) => ahead.includes(f.id)).map((f) => f.name))
 
   function item(text: string, reading: string): QuizItem {
     const c = compileReading(reading)
@@ -133,27 +144,23 @@
 </script>
 
 {#if phase === 'setup' || phase === 'loading'}
-  <p class="muted">Turn a verb into the form asked for. The verbs come from your cards where possible, and every kind of verb takes its turn. A mistake brings the same change back with another verb.</p>
-  <div class="options">
-    <label><span class="label">Practice</span>
-      <select bind:value={s.focus}>{#each FOCUS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}</select>
-    </label>
-    <label><span class="label">Questions</span>
-      <select bind:value={s.count}>{#each [10, 20, 40] as n (n)}<option value={n}>{n}</option>{/each}</select>
-    </label>
+  <div class="lines">
+    <Choice label="Forms" bind:value={s.focus} options={FOCUS} />
+    <Choice label="How many" bind:value={s.count} options={[10, 20, 40].map((n) => ({ id: n, label: String(n) }))} />
+    <Fold label="In this round" jp={names.length < 5} summary={names.length < 5 ? names.join('、') : `${names.length} forms`}>
+      <ul class="points">
+        {#each FORMS.filter((f) => ahead.includes(f.id)) as f (f.id)}
+          {@const status = statusOf(itemId(f.id))}
+          <li><details>
+            <summary><span class="jp name">{f.name}</span> <span class="muted">{pointOf(f.id).short}</span> <span class="status" data-status={status}>{status}</span></summary>
+            <p>{pointOf(f.id).explain}</p>
+          </details></li>
+        {/each}
+      </ul>
+      {#if s.focus === 'next'}<p class="muted small">More join in as you go.</p>{/if}
+    </Fold>
   </div>
-  <button class="btn" disabled={phase === 'loading'} onclick={start}>{phase === 'loading' ? 'Looking up your words…' : 'Start'}</button>
-  <h2>Forms in this round</h2>
-  <ul class="points">
-    {#each FORMS.filter((f) => ahead.includes(f.id)) as f (f.id)}
-      {@const status = statusOf(itemId(f.id))}
-      <li><details>
-        <summary><span class="jp name">{f.name}</span> <span class="muted">{pointOf(f.id).short}</span> <span class="status" data-status={status}>{status}</span></summary>
-        <p>{pointOf(f.id).explain}</p>
-      </details></li>
-    {/each}
-  </ul>
-  {#if s.focus === 'next'}<p class="muted small">Forms you ticked in the story's grammar list are here from the start. More join in as you go.</p>{/if}
+  <StartBar size="{s.count} questions" busy={phase === 'loading' ? 'Looking up your words…' : ''} what={FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
 {:else if phase === 'ask' && question && answer}
   <div class="top">
     <span>{index + 1} / {s.count}</span>
@@ -209,10 +216,10 @@
 <style>
   .small { font-size: 0.85rem; }
   h2 { font-size: 1.05rem; margin: 28px 0 8px; outline: none; }
-  .points { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 20px; }
+  .points { list-style: none; margin: 0; padding: 0; }
   .points li + li { border-top: 1px solid var(--line); }
-  summary { cursor: pointer; padding: 11px 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-  .points p { margin: 0; padding: 0 14px 12px; }
+  .points summary { cursor: pointer; padding: 11px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .points p { margin: 0; padding: 0 0 12px; }
   .name { font-weight: 600; }
   .status { margin-left: auto; font-size: 0.8rem; color: var(--muted); }
   .status[data-status='due'] { color: var(--accent); }
