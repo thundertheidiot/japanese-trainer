@@ -98,8 +98,6 @@ export interface Settings {
   vertical: boolean
   /** Which of the two sources under Vocabulary was used last: 'anki' or 'vocab'. */
   wordsFrom: string
-  /** The practice page a round was last started from. */
-  played: string
   /** The kana chart shown under Kana. */
   kanaScript: 'hiragana' | 'katakana'
   /** Selected kana rows for the kana source (see lib/quiz/selection.ts). */
@@ -140,7 +138,6 @@ export const DEFAULTS: Settings = {
   font: 'standard',
   practice: 'kana',
   wordsFrom: 'vocab',
-  played: '',
   kanaScript: 'hiragana',
   vertical: false,
   selection: ['hiragana:main:a'],

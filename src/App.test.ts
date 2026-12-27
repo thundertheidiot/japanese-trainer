@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bar, button, closeApp, grade, key, openApp, plan, planned, play, press, quiet, quiz, text, type, until, warmUp } from './testing/app'
 import { FORMS } from './forms/forms'
 import { conjugate, VERBS } from './forms/verbs'
@@ -792,16 +792,40 @@ describe('the practice page', () => {
     expect(button(/^Start [\d,]+ words$/)!.disabled).toBe(false)
   })
 
-  it('offers the last round again, and shows why when there is nothing for it', async () => {
+  it('starts from the list as well, and shows why when there is nothing to start', async () => {
     await open(/^文 Translate/)
-    expect(text()).not.toContain('Last time')
-    await press('Start 5 sentences')
-    await press('Quit')
     fake.week = []
-    await press('Start again: Translate sentences')
+    await press('Start: Translate sentences')
     expect(text()).toContain('No words found')
     await choose('Words from', 'Everything studied')
     expect(text()).not.toContain('No words found')
+  })
+
+  it.each([
+    [/^を Build/, 'Start 10 sentences', 'Build sentences'],
+    [/^て Verb forms/, 'Start 20 questions', 'Verb forms'],
+  ])('does not start %s after all when you quit while words are looked up', async (row, start, name) => {
+    await open(row)
+    // The words from the Garden are only kept for a while.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60_000)
+    const lookup = fake.hold('/api/anki')
+    await press(start)
+    expect(text()).toContain('Looking up your words')
+    await press('Quit')
+    lookup.release()
+    await quiet()
+    expect(title()).toBe(name)
+  })
+
+  it('forgets every filter on the cards when they are reset', async () => {
+    await open(VOCABULARY)
+    await choose('Words from', 'My Anki cards')
+    await choose('Cards', 'All cards, new ones too')
+    await choose('Order', 'Random')
+    expect(filters()).toBe('All cards, new ones too, random order')
+    await press('Reset filters')
+    expect(filters()).toBe("Cards I've studied")
+    expect(button('Reset filters')!.disabled).toBe(true)
   })
 
   it.each([

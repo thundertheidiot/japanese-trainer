@@ -129,6 +129,7 @@ export class Fake {
     // Known for so long that they could be asked from English.
     [/prop:ivl/, () => []],
     [/-is:new/, () => CARDS],
+    [/^deck:\*$/, () => CARDS],
   ]
 
   /** Holds back the replies to a path, from now on. */

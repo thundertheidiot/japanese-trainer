@@ -45,7 +45,7 @@
   }
 
   /** The page comes along, as it says so when there is nothing to start. */
-  function again() {
+  function start() {
     opened = true
     ready.start?.()
   }
@@ -59,10 +59,10 @@
 <div class="frame" class:opened class:solo>
   {#if !solo}
     <nav aria-label="Practice" bind:this={list}>
-      {#if ready.start && row.ids.includes(settings.played)}
-        <div class="last">
-          <p><span class="muted">Last time</span><b>{row.name}</b><span>{ready.what}</span></p>
-          <button class="btn small" aria-label="Start again: {row.name}" disabled={ready.disabled} onclick={again}>Start</button>
+      {#if ready.start}
+        <div class="now">
+          <p><b>{row.name}</b><span class="muted">{ready.what}</span></p>
+          <button class="btn small" aria-label="Start: {row.name}" disabled={ready.disabled} onclick={start}>Start</button>
         </div>
       {/if}
       {#each ROWS as r (r.name)}
@@ -93,16 +93,16 @@
   section { min-width: 0; }
   h1 { margin: 0 0 4px; font-size: 1.5rem; line-height: 1.4; outline: none; }
   .solo section { width: 100%; max-width: 720px; margin-inline: auto; }
-  .last { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; padding: 12px 14px 12px 18px; border-radius: 20px; background: var(--card); }
-  .last p { margin: 0; min-width: 0; }
-  .last span, .last b { display: block; }
+  .now { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; padding: 12px 14px 12px 18px; border-radius: 20px; background: var(--card); }
+  .now p { margin: 0; min-width: 0; }
+  .now span, .now b { display: block; }
   @media (min-width: 820px) {
-    .frame:not(.solo) { display: grid; grid-template-columns: clamp(250px, 26vw, 340px) minmax(0, 1fr); gap: clamp(16px, 2.5vw, 36px); align-items: start; margin-bottom: 28px; }
+    .frame:not(.solo) { display: grid; grid-template-columns: clamp(276px, 26vw, 340px) minmax(0, 1fr); gap: clamp(16px, 2.5vw, 36px); align-items: start; margin-bottom: 28px; }
     nav { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: thin; }
     .item:hover { background: color-mix(in srgb, var(--card) 60%, transparent); }
     .item[aria-current='true'] { background: var(--card); }
     .frame:not(.solo) section { --pad: clamp(18px, 2.4vw, 32px); padding: 22px var(--pad); background: var(--card); border-radius: 24px; }
-    .back, .last { display: none; }
+    .back, .now { display: none; }
   }
   @media (max-width: 819.98px) {
     .frame { flex: 1; display: flex; flex-direction: column; }

@@ -4,7 +4,7 @@
   import { hasMeaning } from '../../lib/quiz/meaning'
   import type { QuizItem } from '../../lib/quiz/types'
   import { ankiUrl, server } from '../../lib/server.svelte'
-  import { currentModeId, settings } from '../../lib/settings.svelte'
+  import { currentModeId, DEFAULTS, settings } from '../../lib/settings.svelte'
   import { getMode } from '../../modes/registry'
   import Choice from '../../practice/Choice.svelte'
   import ExerciseOptions from '../../practice/ExerciseOptions.svelte'
@@ -114,6 +114,13 @@
   const smart = $derived(settings.trackProgress && a.order === 'smart')
   const COUNTS = [10, 20, 50, 100, 0].map((n) => ({ id: n, label: n ? String(n) : 'All' }))
   const sentencesOut = $derived(mode.noSentences ? `Not for “${mode.name}”` : undefined)
+  const { deck, scope, query: search, order, showFurigana } = DEFAULTS.anki
+  const usual = { deck, scope, query: search, order, showFurigana }
+  const changed = $derived((Object.keys(usual) as (keyof typeof usual)[]).some((k) => a[k] !== usual[k]))
+  function reset() {
+    Object.assign(a, usual)
+    extra = usual.query
+  }
   const summary = $derived(
     [a.deck.replaceAll('::', ' › '), SCOPES.find((s) => s.id === a.scope)?.label, a.query, settings.trackProgress && a.order === 'random' && 'random order'].filter(Boolean).join(', '),
   )
@@ -193,6 +200,7 @@
     {#if notes}<p class="muted small">{notes.length.toLocaleString()} notes: <code>{query}</code></p>{/if}
     {#if built.skipped}<p class="muted small">{built.skipped} skipped: no reading found (add a Reading or furigana field) or characters that can't be typed as romaji.</p>{/if}
     {#if matching.length < chosen.length}<p class="muted small">{chosen.length - matching.length} left out: no English meaning. If there is one, pick its field under Card fields.</p>{/if}
+    <p class="resets"><button class="link" disabled={!changed} onclick={reset}>Reset filters</button></p>
   </Fold>
 </div>
 
@@ -229,6 +237,7 @@
   .url { display: flex; flex-direction: column; gap: 4px; font-size: 0.88rem; color: var(--muted); }
   code { font-size: 0.9em; overflow-wrap: anywhere; }
   .search { width: 13em; }
+  .resets { margin: 10px 0 4px; }
   .models { margin-top: 8px; }
   .models summary { cursor: pointer; color: var(--accent); font-weight: 700; padding: 8px 0; }
   .models p { margin: 0; }

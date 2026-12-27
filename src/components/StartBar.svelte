@@ -1,11 +1,10 @@
 <script lang="ts">
   import { onDestroy, type Snippet } from 'svelte'
-  import { settings } from '../lib/settings.svelte'
   import { ready } from '../practice/ready.svelte'
 
-  /** Start, in reach however long the page is. `size` is how much of what, as in "20 words". `what` says what kind of round it is, for the list on phones. `busy` is what is going on instead. `children` go next to it. */
-  let { size, what = '', busy = '', disabled = false, onstart, children }: {
-    size: string; what?: string; busy?: string; disabled?: boolean; onstart: () => void; children?: Snippet
+  /** Start, in reach however long the page is. `size` is how much of what, as in "20 words". `what` says what kind of round it is, for the list on phones. `children` go next to it. */
+  let { size, what = '', disabled = false, onstart, children }: {
+    size: string; what?: string; disabled?: boolean; onstart: () => void; children?: Snippet
   } = $props()
 
   /** Scrolling to something, such as what Tab moves to, stops clear of the bar. */
@@ -15,12 +14,9 @@
     return () => document.documentElement.style.removeProperty('scroll-padding-bottom')
   })
 
-  function start() {
-    settings.played = settings.sourceId
-    onstart()
-  }
+  const start = () => onstart()
   $effect(() => {
-    Object.assign(ready, { start, disabled: disabled || !!busy, what: [what, size].filter(Boolean).join(', ') })
+    Object.assign(ready, { start, disabled, what: [what, size].filter(Boolean).join(', ') })
   })
   onDestroy(() => {
     if (ready.start === start) ready.start = null
@@ -28,7 +24,7 @@
 </script>
 
 <div class="bar bleed" bind:offsetHeight={height}>
-  <button class="btn" disabled={disabled || !!busy} onclick={start}>{busy || (size ? `Start ${size}` : 'Start')}</button>
+  <button class="btn" {disabled} onclick={start}>{size ? `Start ${size}` : 'Start'}</button>
   {@render children?.()}
 </div>
 

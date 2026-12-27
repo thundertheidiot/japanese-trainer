@@ -49,7 +49,7 @@
 
   /** The app shows only the round while there is one. */
   $effect(() => {
-    playing = phase === 'ask' || phase === 'done'
+    playing = phase !== 'setup'
   })
 
   const solved = $derived(!!result?.ok || gaveUp)
@@ -186,7 +186,7 @@
   <span class="jp">{#each answerOf(of).segments as x, i (i)}{#if x.ruby}<ruby>{x.text}<rt>{x.ruby}</rt></ruby>{:else}{x.text}{/if}{/each}</span>
 {/snippet}
 
-{#if phase === 'setup' || phase === 'loading'}
+{#if phase === 'setup'}
   <div class="lines">
     <Choice label="Particles" bind:value={s.focus} options={FOCUS} />
     <Choice label="How many" bind:value={s.count} options={[5, 10, 20].map((n) => ({ id: n, label: String(n) }))} />
@@ -204,7 +204,12 @@
       {#if s.focus === 'next'}<p class="muted small">More join in once you use these well.</p>{/if}
     </Fold>
   </div>
-  <StartBar size="{s.count} sentences" busy={phase === 'loading' ? 'Looking up your words…' : ''} what={FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
+  <StartBar size="{s.count} sentences" what={FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
+{:else if phase === 'loading'}
+  <div class="top">
+    <span role="status">Looking up your words…</span>
+    <button class="link" onclick={quit}>Quit</button>
+  </div>
 {:else if phase === 'ask' && sentence}
   <div class="top">
     <span>{index + 1} / {s.count}</span>

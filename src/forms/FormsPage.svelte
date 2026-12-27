@@ -44,7 +44,7 @@
 
   /** The app shows only the round while there is one. */
   $effect(() => {
-    playing = phase === 'ask' || phase === 'done'
+    playing = phase !== 'setup'
   })
 
   const answer = $derived(question && conjugate(question.verb, question.form.make))
@@ -143,7 +143,7 @@
   const focus = (el: HTMLElement) => el.focus()
 </script>
 
-{#if phase === 'setup' || phase === 'loading'}
+{#if phase === 'setup'}
   <div class="lines">
     <Choice label="Forms" bind:value={s.focus} options={FOCUS} />
     <Choice label="How many" bind:value={s.count} options={[10, 20, 40].map((n) => ({ id: n, label: String(n) }))} />
@@ -160,7 +160,12 @@
       {#if s.focus === 'next'}<p class="muted small">More join in as you go.</p>{/if}
     </Fold>
   </div>
-  <StartBar size="{s.count} questions" busy={phase === 'loading' ? 'Looking up your words…' : ''} what={FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
+  <StartBar size="{s.count} questions" what={FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
+{:else if phase === 'loading'}
+  <div class="top">
+    <span role="status">Looking up your words…</span>
+    <button class="link" onclick={quit}>Quit</button>
+  </div>
 {:else if phase === 'ask' && question && answer}
   <div class="top">
     <span>{index + 1} / {s.count}</span>
