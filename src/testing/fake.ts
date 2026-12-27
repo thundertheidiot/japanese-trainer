@@ -129,6 +129,7 @@ export class Fake {
     // Known for so long that they could be asked from English.
     [/prop:ivl/, () => []],
     [/-is:new/, () => CARDS],
+    [/^deck:\*$/, () => CARDS],
   ]
 
   /** Holds back the replies to a path, from now on. */
@@ -183,6 +184,7 @@ export class Fake {
 
   #anki(action: string, params: any): unknown {
     if (action === 'requestPermission') return { permission: 'granted' }
+    if (action === 'deckNames') return ['Kaishi']
     if (action === 'notesInfo') return (params.notes as number[]).map((id) => this.#note(CARDS.find((c) => c.id === id)!))
     if (action === 'findNotes' || action === 'findCards') {
       for (const [part, find] of this.#searches) {

@@ -27,7 +27,8 @@
   import { currentModeId, settings } from './lib/settings.svelte'
   import { getMode, MODES, resolveOptions } from './modes/registry'
   import SentencesPage from './sentences/SentencesPage.svelte'
-  import { SOURCES, getSource } from './sources/registry'
+  import PracticeFrame, { isPractice } from './practice/PracticeFrame.svelte'
+  import { getSource } from './sources/registry'
   import TodayPage from './today/TodayPage.svelte'
   import { doneToday, markDone, type Step } from './today/done.svelte'
   import type { Pair } from './mixups/pairs'
@@ -63,9 +64,11 @@
 
   // Always open on the day's plan.
   settings.sourceId = 'today'
-  /** What the Practice tab holds. */
-  const PRACTICE = [...SOURCES, { id: 'sentences', name: 'Sentences' }, { id: 'builder', name: 'Build' }, { id: 'forms', name: 'Verb forms' }, { id: 'listen', name: 'Listening' }, { id: 'mixups', name: 'Mix-ups' }]
-  const practicing = $derived(PRACTICE.some((s) => s.id === settings.sourceId))
+  const practicing = $derived(isPractice(settings.sourceId))
+  /** A narrow window shows the list of what there is to practice, or one of its pages. */
+  let opened = $state(false)
+  /** The page has a round of its own under way. */
+  let playing = $state(false)
 
   $effect(() => {
     const root = document.documentElement
@@ -89,14 +92,22 @@
     session = null
     sentences = null
     autostart = false
+    playing = false
+    opened = true
     settings.sourceId = id
     if (practicing) settings.practice = id
+    if (id === 'anki' || id === 'vocab') settings.wordsFrom = id
+  }
+
+  function openPractice() {
+    openTab(isPractice(settings.practice) ? settings.practice : 'kana')
+    opened = false
   }
 
   function open(id: 'listen' | 'story') {
     moves++
     step = id
-    autostart = true
+    autostart = opened = true
     settings.sourceId = id
   }
 
@@ -104,6 +115,7 @@
     moves++
     step = 'sentences'
     sentences = { grammar }
+    opened = true
     settings.sourceId = 'sentences'
   }
 
@@ -258,7 +270,7 @@
 <!-- Voices may have been changed on another device meanwhile. -->
 <svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && void loadVoice(true)} />
 
-<main>
+<main class:roomy={phase === 'setup' && !session}>
   {#if session && !server.noRoom}<SessionBar plan={session.plan} at={session.at} done={stepDone} waiting={phase === 'wait' || (phase === 'review' && settling)} onnext={nextStep} onend={endSession} />{/if}
   {#if server.noRoom}
     <NoRoom />
@@ -275,21 +287,16 @@
   {:else if phase === 'progress'}
     <ProgressPage onclose={toSetup} onwater={water} onlength={() => practiceLength()} onmove={() => moves++} />
   {:else if phase === 'setup'}
-    <!-- A session leads from one thing to the next by itself. -->
-    {#if !session}
+    <!-- A session leads from one thing to the next by itself, and a round has its own way out. -->
+    {#if !session && !playing}
     <header>
       <nav aria-label="Main">
         <button aria-current={settings.sourceId === 'today'} onclick={() => openTab('today')}>Garden</button>
-        <button aria-current={practicing} onclick={() => openTab(PRACTICE.some((s) => s.id === settings.practice) ? settings.practice : 'kana')}>Practice</button>
+        <button aria-current={practicing} onclick={openPractice}>Practice</button>
         <button aria-current={settings.sourceId === 'story'} onclick={() => openTab('story')}>Read</button>
       </nav>
       <SettingsMenu onvoices={() => (pickingVoice = true)} />
     </header>
-    {#if practicing}
-      <nav class="practice bleed" aria-label="Practice">
-        {#each PRACTICE as s (s.id)}<button aria-current={s.id === settings.sourceId} onclick={() => openTab(s.id)}>{s.name}</button>{/each}
-      </nav>
-    {/if}
     {/if}
     {#if settings.sourceId === 'today'}
       <TodayPage
@@ -297,23 +304,19 @@
         ondrill={(items, what) => { start(items, MODE_FOR[STEP_SKILL[what]]); step = what }}
         onprogress={() => { moves++; phase = 'progress'; window.scrollTo({ top: 0 }) }}
       />
-    {:else if settings.sourceId === 'sentences'}
-      {#key sentences}
-        <div class="narrow"><SentencesPage grammar={sentences?.grammar} count={sentences?.count} both={!!session} autostart={!!sentences} onfinish={finishStep} /></div>
-      {/key}
-    {:else if settings.sourceId === 'builder'}
-      <div class="narrow"><BuilderPage /></div>
-    {:else if settings.sourceId === 'forms'}
-      <div class="narrow"><FormsPage /></div>
-    {:else if settings.sourceId === 'listen'}
-      <div class="narrow"><ListenPage {autostart} count={session?.plan[session.at].count} onfinish={finishStep} /></div>
     {:else if settings.sourceId === 'story'}
       <!-- May come late, when another step is under way already. -->
       <StoryPage {autostart} onfinish={() => markDone('story')} />
-    {:else if settings.sourceId === 'mixups'}
-      <MixupsPage />
     {:else}
-      <Setup onstart={(items) => start(items)} />
+      <PracticeFrame current={settings.sourceId} bind:opened solo={!!session || playing} onpick={openTab}>
+        {#if settings.sourceId === 'sentences'}
+          {#key sentences}<SentencesPage grammar={sentences?.grammar} count={sentences?.count} both={!!session} autostart={!!sentences} bind:playing onfinish={finishStep} />{/key}
+        {:else if settings.sourceId === 'builder'}<BuilderPage bind:playing />
+        {:else if settings.sourceId === 'forms'}<FormsPage bind:playing />
+        {:else if settings.sourceId === 'listen'}<ListenPage {autostart} count={session?.plan[session.at].count} bind:playing onfinish={finishStep} />
+        {:else if settings.sourceId === 'mixups'}<MixupsPage bind:playing />
+        {:else}<Setup onstart={(items) => start(items)} />{/if}
+      </PracticeFrame>
     {/if}
     {#if credits().length && settings.sourceId !== 'today'}<footer>{credits().join(', ')}</footer>{/if}
   {:else}
@@ -349,12 +352,7 @@
   nav button { flex: none; min-height: 44px; padding: 0; font: inherit; font-size: 1.05rem; color: var(--muted); background: none; border: 0; white-space: nowrap; cursor: pointer; }
   nav button:hover { color: var(--fg); }
   nav button[aria-current='true'] { color: var(--fg); font-weight: 700; }
-  .practice { gap: 20px; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
-  /* Every tab starts at the same height, with text or without. */
-  .practice + :global(p), .practice + :global(.narrow) > :global(p:first-child) { margin-top: 0; }
-  .practice button { font-size: 1rem; border-bottom: 3px solid transparent; }
-  .practice button[aria-current='true'] { border-color: var(--accent); }
-  /* All of them in sight, rather than some of them off to the side. */
-  @media (max-width: 560px) { .practice { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 12px; } .practice button { justify-self: start; } }
+  /* Room for the list and its page next to each other. The header stays where it is from one tab to the next. */
+  .roomy { --pad: max(clamp(14px, 3vw, 40px), calc((100vw - 1360px) / 2)); }
   footer { padding: 28px 0 16px; text-align: center; font-size: 0.8rem; color: var(--muted); }
 </style>

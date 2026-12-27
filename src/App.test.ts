@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bar, button, closeApp, grade, key, openApp, plan, planned, play, press, quiet, quiz, text, type, until, warmUp } from './testing/app'
 import { FORMS } from './forms/forms'
 import { conjugate, VERBS } from './forms/verbs'
@@ -486,7 +486,7 @@ describe('redoing failed sentences', () => {
   async function open() {
     await openApp(fake)
     await press('Practice')
-    await press('Sentences')
+    await press(/^文 Translate sentences/)
   }
 
   it('uses the saved directions and grammar, and keeps old answers hidden until checked', async () => {
@@ -550,7 +550,7 @@ describe('redoing failed sentences', () => {
     await open()
     await press(REDO)
     expect(text()).toContain('No failed sentences to redo.')
-    expect(button('Start')?.disabled).toBe(false)
+    expect(button('Start 5 sentences')?.disabled).toBe(false)
     expect(fake.count(GENERATE)).toBe(0)
     expect(fake.count(CHECK)).toBe(0)
   })
@@ -570,8 +570,8 @@ describe('building sentences', () => {
   async function open() {
     await openApp(fake)
     await press('Practice')
-    await press('Build')
-    await press('Start')
+    await press(/^を Build sentences/)
+    await press('Start 10 sentences')
   }
 
   it('says which particles are wrong, and lets you put others there until it is right', async () => {
@@ -620,8 +620,8 @@ describe('verb forms', () => {
   it('marks what you type, explains a miss, and keeps both under the form', async () => {
     await openApp(fake)
     await press('Practice')
-    await press('Verb forms')
-    await press('Start')
+    await press(/^て Verb forms/)
+    await press('Start 20 questions')
     const seen: string[] = []
     for (let i = 1; i <= 20; i++) {
       expect(text()).toContain(`${i} / 20`)
@@ -696,5 +696,147 @@ describe('practice of long vowels and っ', () => {
     lookup.release()
     await quiet()
     expect(there()).toBe(true)
+  })
+})
+
+describe('the practice page', () => {
+  /** The menu or box with this name. */
+  const field = <T extends HTMLElement>(name: string) =>
+    [...document.querySelectorAll('label')].find((l) => (l.querySelector('.name, .label') ?? l).textContent!.trim() === name)!.querySelector<T>('select, input')!
+  const picked = (name: string) => field<HTMLSelectElement>(name).selectedOptions[0].textContent
+  async function choose(name: string, option: string) {
+    const select = field<HTMLSelectElement>(name)
+    const chosen = [...select.options].find((o) => o.textContent === option)!
+    select.value = chosen.value
+    // Svelte asks for the option that is :checked, which happy-dom only knows of boxes.
+    select.querySelector = () => chosen
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await quiet()
+  }
+  const tick = async (name: string) => {
+    field<HTMLInputElement>(name).click()
+    await quiet()
+  }
+  const filters = () => document.querySelector('details .name + b, summary b')!.textContent
+  const title = () => document.querySelector('h1')!.textContent
+  async function open(row: RegExp) {
+    await openApp(fake)
+    await press('Practice')
+    await press(row)
+  }
+  const VOCABULARY = /^犬 Vocabulary/
+
+  it('keeps the exercise when the words come from somewhere else, and the filters of each apart', async () => {
+    await open(VOCABULARY)
+    await until(() => !!button(/^Start [\d,]+ words$/), 'the dictionary')
+    await choose('Exercise', 'Type what it means')
+    await choose('JLPT', 'N5')
+    expect(filters()).toMatch(/^N5, /)
+    await choose('Words from', 'My Anki cards')
+    expect([picked('Exercise'), title()]).toEqual(['Type what it means', 'Vocabulary'])
+    expect(filters()).toBe("Cards I've studied")
+    await choose('Words from', 'Dictionary')
+    expect(filters()).toMatch(/^N5, /)
+    await press('Reset filters')
+    expect(filters()).toBe('2,500 most common, only kana I can read')
+    expect(button('Reset filters')!.disabled).toBe(true)
+  })
+
+  it('has every kind of content on the page, except sentences where an exercise has none', async () => {
+    await open(VOCABULARY)
+    await until(() => !!button(/^Start [\d,]+ words$/), 'the dictionary')
+    for (const kind of ['Words', 'Expressions', 'Phrases']) expect(field<HTMLInputElement>(kind).disabled).toBe(false)
+    expect(field<HTMLInputElement>('Sentences').disabled).toBe(false)
+    await choose('Exercise', 'Type the Japanese')
+    expect(field<HTMLInputElement>('Sentences').disabled).toBe(true)
+    await tick('Words')
+    await tick('Phrases')
+    expect(text()).toContain('Nothing matches')
+    expect(button('Start')!.disabled).toBe(true)
+  })
+
+  it('starts only the words you choose', async () => {
+    await open(VOCABULARY)
+    await choose('Words from', 'My Anki cards')
+    await choose('Exercise', 'Type what it means')
+    await until(() => !!button(/^Start \d+ words$/), 'the cards')
+    await press('Choose words')
+    await press('犬')
+    expect(text()).toContain('1 picked')
+    await press('Start 1 word')
+    expect(text()).toContain('0 / 1')
+    expect(document.querySelector<HTMLInputElement>('input.answer')!.placeholder).toBe('in English')
+  })
+
+  it('opens again where you were, and shows only the round while there is one', async () => {
+    await open(/^て Verb forms/)
+    await press('Garden')
+    await press('Practice')
+    expect(title()).toBe('Verb forms')
+    await press('Start 20 questions')
+    expect(button(VOCABULARY)).toBeUndefined()
+    expect(button('Garden')).toBeUndefined()
+    await press('Quit')
+    expect(button(VOCABULARY)).toBeDefined()
+    expect(title()).toBe('Verb forms')
+  })
+
+  it('gives back the kana you can read when the filters are reset', async () => {
+    await open(VOCABULARY)
+    await until(() => !!button(/^Start [\d,]+ words$/), 'the dictionary')
+    const none = [...document.querySelectorAll<HTMLButtonElement>('details section[data-script="hiragana"] h2 button')][0]
+    none.click()
+    await quiet()
+    expect(button('Start')!.disabled).toBe(true)
+    await press('Reset filters')
+    expect(button(/^Start [\d,]+ words$/)!.disabled).toBe(false)
+  })
+
+  it('starts from the list as well, and shows why when there is nothing to start', async () => {
+    await open(/^文 Translate/)
+    fake.week = []
+    await press('Start: Translate sentences')
+    expect(text()).toContain('No words found')
+    await choose('Words from', 'Everything studied')
+    expect(text()).not.toContain('No words found')
+  })
+
+  it.each([
+    [/^を Build/, 'Start 10 sentences', 'Build sentences'],
+    [/^て Verb forms/, 'Start 20 questions', 'Verb forms'],
+  ])('does not start %s after all when you quit while words are looked up', async (row, start, name) => {
+    await open(row)
+    // The words from the Garden are only kept for a while.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60_000)
+    const lookup = fake.hold('/api/anki')
+    await press(start)
+    expect(text()).toContain('Looking up your words')
+    await press('Quit')
+    lookup.release()
+    await quiet()
+    expect(title()).toBe(name)
+  })
+
+  it('forgets every filter on the cards when they are reset', async () => {
+    await open(VOCABULARY)
+    await choose('Words from', 'My Anki cards')
+    await choose('Cards', 'All cards, new ones too')
+    await choose('Order', 'Random')
+    expect(filters()).toBe('All cards, new ones too, random order')
+    await press('Reset filters')
+    expect(filters()).toBe("Cards I've studied")
+    expect(button('Reset filters')!.disabled).toBe(true)
+  })
+
+  it.each([
+    [/^ア Kana/, 'Kana', /^Start \d+ kana$/],
+    [/^文 Translate/, 'Translate sentences', 'Start 5 sentences'],
+    [/^を Build/, 'Build sentences', 'Start 10 sentences'],
+    [/^耳 Listening/, 'Listening', 'Start 10 recordings'],
+    [/^シツ Mix-ups/, 'Mix-ups', 'Add a pair'],
+  ])('opens %s', async (row, name, start) => {
+    await open(row)
+    expect(title()).toBe(name)
+    expect(button(start)?.disabled).toBe(false)
   })
 })

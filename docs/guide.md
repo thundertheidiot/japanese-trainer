@@ -8,7 +8,7 @@ text-to-speech. Svelte 5 + TypeScript + Vite.
 
 It has three pages. **Garden** is the day's work: your card reviews, a drill of the meanings of words you failed,
 listening, the story, a few AI-written sentences using your recent words, and the story's grammar that is due. **Start today** goes through reviews, trouble words, a duel, recordings, sentences and more in one go. **Practice** has everything you choose
-yourself: kana, vocabulary, your Anki cards, sentences, building sentences, verb forms, listening and mix-ups. **Read** is the daily story. Everything you answer goes into your profile on
+yourself: kana, vocabulary (from your Anki cards or the dictionary), translating and building sentences, verb forms, listening and mix-ups. **Read** is the daily story. Everything you answer goes into your profile on
 the server, shared by all your devices. Everyone who logs in has their own. The owner's is also readable by any AI she studies with.
 
 ```sh
@@ -55,11 +55,11 @@ conversation of its own, which the rewrites go on with.
 
 Every request for sentences lists the grammar you've met or ticked (`metGrammar`), so they use that and not just the basics.
 
-The Sentences tab shows how big that conversation is, how much of the last request came from cache, and how long the cache
+The Translate sentences page shows how big that conversation is, how much of the last request came from cache, and how long the cache
 lasts: an hour after each request with a `claude/` model, as albedo asks for; other providers don't promise a time.
 **Start fresh** drops the conversation, so an expired one isn't sent again in full.
 
-The server saves translations in both directions. **Redo failed sentences** on the Sentences tab brings
+The server saves translations in both directions. **Redo failed sentences** there brings
 back saved answers graded Almost or Not quite, including older ones. Each exercise keeps its original
 direction and grammar point; after you answer, you can compare with your previous answer. Getting it right
 removes it from the redo queue without deleting the attempt history. Redo doesn't need to look up words
@@ -270,7 +270,7 @@ Without MCP, the same token works for `GET /api/profile?days=30` (weakest items,
 
 ### Mix-ups
 
-The Mix-ups tab draws what you take for what. It goes through the last 180 days of wrong answers: a picked
+The Mix-ups page draws what you take for what. It goes through the last 180 days of wrong answers: a picked
 meaning or typed English that belongs to another studied word, or romaji that is how another word or kana is
 read. An answer that fits two words counts half for each, and one that fits more or none is left out. Dashed lines are
 guesses: studied words that share a spelling or a meaning or are one kana apart, when Anki has one of them as failed in
@@ -289,7 +289,7 @@ for the word's meaning (kana: reading) like any other drill. Without a server, t
 
 ### Building sentences
 
-The **Build** tab shows an English sentence and the Japanese words for it in a jumble. You drag or tap them into place and give each word its particle. The code is in
+**Build sentences** shows an English sentence and the Japanese words for it in a jumble. You drag or tap them into place and give each word its particle. The code is in
 `src/builder/`; it needs neither the AI nor, once the app has been opened, a connection.
 
 The sentences aren't from a list. `frames.ts` has verbs with the words each one takes and the job of each word (`jobs.ts`), and `make.ts` fills them in at random. So the app knows
@@ -309,7 +309,7 @@ reading, or list what is possible under `maybe`. `builder.test.ts` compares the 
 
 ### Verb forms
 
-The **Verb forms** tab under Practice gives you a verb and a form to put it in: 〜て, 〜ない, 〜ば, the passive and so on. Like Build, it needs neither the AI nor a
+**Verb forms** under Practice gives you a verb and a form to put it in: 〜て, 〜ない, 〜ば, the passive and so on. Like Build, it needs neither the AI nor a
 connection. The code is in `src/forms/`; `server/grammar-forms.ts` does the conjugating.
 
 - **Verbs** are picked from about 80 common ones, those on your cards first. Every kind (食べる, 飲む, 書く…) takes its turn, whatever is on the cards.
@@ -389,7 +389,7 @@ server/                 HTTP server: app.ts (routes), auth.ts (login), accounts.
                         practice.ts (writing and checking sentences), custom.ts (your own instructions), backup.ts (daily copies),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         albedo.ts (client for albedo's daemon), tutor.ts (chats about episodes),
-                        mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers and your own pairs for the Mix-ups tab), pairs.ts (changes to those, shared),
+                        mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers and your own pairs for the Mix-ups page), pairs.ts (changes to those, shared),
                         today.ts (what was finished today), audio.ts (recordings for Listen), voice.ts + voice-queue.ts + voice-cast.ts (VOICEVOX), progress.ts (XP, garden),
                         types.ts (shared),
                         grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
@@ -402,15 +402,15 @@ src/
   garden/               The look: plants, fields of words, and the scene around one word at a time
   review/               Reviewing a deck
   cards/                Adding decks and choosing the one to review
-  sentences/            Sentences tab: translate AI-written sentences
-  story/                Story tab: reading, word and grammar explanations, the tutor, questions, grammar so far
+  sentences/            Translate sentences: translate AI-written sentences
+  story/                Read: reading, word and grammar explanations, the tutor, questions, grammar so far
   progress/             XP pop-ups, the page with all words and badges
   voice/                Voice picker, and clips from the server
-  listen/               Listen tab: play a card's recording, type what it was
-  builder/              Build tab: frames.ts (verbs and what they take), words.ts, jobs.ts (what particles do), make.ts (sentences),
+  listen/               Listening: play a card's recording, type what it was
+  builder/              Build sentences: frames.ts (verbs and what they take), words.ts, jobs.ts (what particles do), make.ts (sentences),
                         check.ts (what is right), plan.ts (what comes next), Board.svelte (dragging)
-  forms/                Verb forms tab: verbs.ts (verbs and their readings), forms.ts (what is asked, and why it's so)
-  mixups/               Mix-ups tab: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
+  forms/                Verb forms: verbs.ts (verbs and their readings), forms.ts (what is asked, and why it's so)
+  mixups/               Mix-ups: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
                         duel.ts (questions with one right answer), layout.ts (where the map puts words),
                         own.svelte.ts (pairs you added), search.ts (looking up words for them)
   data/                 Quiz data, no UI code
@@ -432,9 +432,12 @@ src/
     speech.svelte.ts    Reading aloud: VOICEVOX, else the browser
     persisted.svelte.ts localStorage-backed $state
     settings.svelte.ts  User settings
+  practice/             The Practice page: PracticeFrame.svelte (the list, and the chosen page next to it), and what setup pages are made of:
+                        Choice.svelte, Fold.svelte, ExerciseOptions.svelte
   sources/              What to quiz on; each source has a setup screen that emits QuizItems
-    registry.ts         SOURCES (shown under Practice)
-    Round.svelte        The words up next, to tap or filter, for vocabulary and Anki
+    registry.ts         SOURCES
+    WordsSetup.svelte   Vocabulary: the exercise and where the words come from, above the setup of vocab/ or anki/
+    Round.svelte        The words up next, to choose or filter, for vocabulary and Anki
     kana/               Kana chart rows
     vocab/              Words/phrases: filters (kana, JLPT, frequency, length, known kanji), smart picking
     anki/               Words + example sentences from your cards
@@ -446,7 +449,7 @@ src/
     grid/               Everything on screen at once (kana only)
     match/              Match words to English meanings on a rolling board (vocab and anki)
     type/               Speed typing: a stream of words typed as romaji, with WPM and accuracy
-  components/           Shared UI: settings menu, kana rows, mode picker, start bar, prompt (with furigana), results
+  components/           Shared UI: settings menu, kana rows, start bar, prompt (with furigana), results
   testing/              For tests of the whole app: what is outside of it (fake.ts), and using the page (app.ts)
   App.svelte            Pages + setup → quiz → results flow
   app.css               Colours and the shared buttons, chips and selects
@@ -460,10 +463,10 @@ with a suffix (`anki:1#meaning`, `anki:1#listening`, `anki:1#production`; `skill
 
 | Skill | Practiced by |
 | --- | --- |
-| reading | One at a time, All at once (kana), Speed typing |
-| meaning | Recall meanings, Match meanings, Sentences into English |
+| reading | Type how it is read, All at once (kana), Speed typing |
+| meaning | Type what it means, Match meanings, Sentences into English |
 | listening | Listening |
-| production | Recall the Japanese, Sentences into Japanese; for grammar, Build and Verb forms |
+| production | Type the Japanese, Sentences into Japanese; for grammar, Build and Verb forms |
 
 - **Progress from before this split stays where it was**, on the plain id. So it now counts as reading, including
   what came from matching meanings and from sentences, and every word starts as new for its meaning.
@@ -472,9 +475,9 @@ with a suffix (`anki:1#meaning`, `anki:1#listening`, `anki:1#production`; `skill
 - Reading drills don't show the English until you've answered.
 - Two words written the same way (聞く "to ask", 聞く "to hear") are told apart by the card's example sentence.
   Without one, a meaning drill shows the reading and a reading drill the English.
-- **Recall meanings** accepts any one of the meanings listed, with a small typo (`src/lib/quiz/meaning.ts`). A fair answer it
+- **Type what it means** accepts any one of the meanings listed, with a small typo (`src/lib/quiz/meaning.ts`). A fair answer it
   refuses can be taken back with "I was right"; nothing of the miss is kept. It leaves example sentences out.
-- **Recall the Japanese** takes rōmaji, kana or kanji. When your answer is another word for the same English, going by the built-in dictionary, it isn't
+- **Type the Japanese** takes rōmaji, kana or kanji. When your answer is another word for the same English, going by the built-in dictionary, it isn't
   counted: you're asked again, with the card's sentence as a hint.
 - **Speed typing** scores a word when the run ends, so one fixed with Backspace counts as right. A word ended by
   accident is a slip: it costs speed, but isn't stored and doesn't touch the schedule. The rule is in
@@ -508,19 +511,19 @@ Reviews beyond the 15 stay due in Anki.
 
 ## Anki
 
-The **Anki** tab practices the words on your cards, which the server keeps (see [Cards](#cards)). Without a server, it reads them from an Anki that is open on
+**My Anki cards** under Practice > Vocabulary practices the words on your cards, which the server keeps (see [Cards](#cards)). Without a server, it reads them from an Anki that is open on
 the same machine, through [AnkiConnect](https://foosoft.net/projects/anki-connect/) (read-only), whose `webCorsOriginList` must include the page's
-origin (e.g. `http://localhost:5173`). Pick a deck and which cards (studied, recently reviewed, …);
+origin (e.g. `http://localhost:5173`). Pick a deck and which cards (studied, recently reviewed, …) under Filters;
 the fields holding the word, reading/furigana, meaning and example sentence are guessed from their
-names per note type and can be changed under **Fields**. Words with neither furigana nor a reading
+names per note type and can be changed under **Card fields** there. Words with neither furigana nor a reading
 field get their reading from the built-in dictionary.
 
 ### Kanji I know
 
-**Kanji I know** at the top of the Vocabulary tab draws random words and sentences from the built-in data that use only kana and
+**Dictionary, only kanji I know** under Practice > Vocabulary draws random words and sentences from the built-in data that use only kana and
 the kanji on your studied Anki cards, without furigana (`src/sources/vocab/known.ts`). Any card that isn't new counts as studied,
 and only its word does, not its example sentence. Words that are on a card themselves are left out unless you switch that off.
-It has filters of its own, so the ones for All words stay as they are.
+It has filters of its own, and so do the dictionary and your Anki cards. The exercise stays the same when you switch.
 
 ### XP, streaks and the garden
 
@@ -541,7 +544,7 @@ Every word is drawn as a plant: seed, sprout, leaves, bud, flower (`stageOf` in 
 the plant shows how long Anki would wait after Good instead (`stageOfInterval` in `src/garden/plants.ts`). Colour and shape come from the word itself, so
 a word keeps its plant.
 
-Under Practice, the field shows the words of the next round. Tap some to practice only those, or tap a number such as "12 due" to draw from those.
+Under Practice, the field shows the words of the next round. **Choose words** lets you tap some to practice only those, and a number such as "12 due" draws from those.
 The Kana page can pick the rows that are due, shaky (missed before and not known yet) or not started.
 
 ### Japanese font
@@ -575,12 +578,12 @@ intonation and pauses. The choice is stored on the server, for all devices. If t
 - The engine guesses readings and gets some wrong (方, 一日, 何). `server/voice.ts` compares its reading with the furigana and gives it
   only the words it got wrong in kana, so the rest keeps its melody.
 - People who join the story get a voice by their name (`server/voice-cast.ts`), so it stays the same.
-- The Listen tab plays the recordings on your cards, not VOICEVOX.
+- Listening plays the recordings on your cards, not VOICEVOX.
 - The voices ask for a credit such as `VOICEVOX:No.7`, which the app shows at the bottom. Each has its own terms, linked in VOICEVOX.
 
 ### Listening
 
-The **Listen** tab plays the word or sentence recordings on your cards and hides the text. You type what you
+**Listening** plays the word or sentence recordings on your cards and hides the text. You type what you
 heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter slower.
 
 - Listening has its own schedule per word (`anki:<note>#listening`), also when the word was heard in its
@@ -601,9 +604,9 @@ heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter 
 - **Add a mode:** create `modes/<name>/<Name>Mode.svelte` that takes `QuizModeProps`, records answers
   with `ResultTracker`, and calls `onfinish(tracker.result())`; register it in `modes/registry.ts`
   with the `skill` it tests, which decides whose schedule it moves.
-  Options declared there appear on the setup screen and reach the mode via `options`.
+  Options declared there appear as chips on the setup screen and reach the mode via `options`.
 - **Add a source** (kanji meanings, numbers, …): make a setup component taking `SourceSetupProps` that
-  calls `onstart(items)` with `QuizItem`s, and register it in `sources/registry.ts`.
+  calls `onstart(items)` with `QuizItem`s, and register it in `sources/registry.ts` and in the list in `practice/PracticeFrame.svelte`.
 
 ## Grammar
 

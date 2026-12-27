@@ -16,7 +16,7 @@ export async function invoke<T>(url: string, action: string, params: Record<stri
     throw new AnkiError(
       url.startsWith('/')
         ? "Can't reach the trainer's server, which has your cards."
-        : `Can't reach your cards: there is no connection to the trainer's server, and no AnkiConnect at ${url} that allows this page (webCorsOriginList). Kana and Vocabulary work without them.`,
+        : `Can't reach your cards: there is no connection to the trainer's server, and no AnkiConnect at ${url} that allows this page (webCorsOriginList). Kana and the dictionary work without them.`,
     )
   }
   const body = (await res.json()) as { result: T; error: string | null }

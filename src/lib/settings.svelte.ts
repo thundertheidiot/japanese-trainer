@@ -96,6 +96,10 @@ export interface Settings {
   practice: string
   /** Set stories, review cards and practice sentences in columns, right to left. */
   vertical: boolean
+  /** Which of the two sources under Vocabulary was used last: 'anki' or 'vocab'. */
+  wordsFrom: string
+  /** The kana chart shown under Kana. */
+  kanaScript: 'hiragana' | 'katakana'
   /** Selected kana rows for the kana source (see lib/quiz/selection.ts). */
   selection: string[]
   vocab: VocabSettings
@@ -128,11 +132,13 @@ export interface Settings {
 
 const allHiragana = SCRIPTS[0].groups.flatMap((g) => g.rows.map((r) => rowKey('hiragana', g.id, r.id)))
 
-export const settings = persisted<Settings>('kana-quiz:settings:v1', {
+export const DEFAULTS: Settings = {
   sourceId: 'today',
   theme: 'system',
   font: 'standard',
   practice: 'kana',
+  wordsFrom: 'vocab',
+  kanaScript: 'hiragana',
   vertical: false,
   selection: ['hiragana:main:a'],
   vocab: {
@@ -189,7 +195,9 @@ export const settings = persisted<Settings>('kana-quiz:settings:v1', {
   speak: true,
   reviewAudio: true,
   modeOptions: {},
-})
+}
+
+export const settings = persisted<Settings>('kana-quiz:settings:v1', structuredClone(DEFAULTS))
 
 /** Mode chosen for the current source. Reactive when read inside $derived / templates. */
 export function currentModeId(): string {

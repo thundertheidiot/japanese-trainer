@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import StartBar from '../components/StartBar.svelte'
+  import Choice from '../practice/Choice.svelte'
+  import Fold from '../practice/Fold.svelte'
   import { GRAMMAR, grammarItemId } from '../../server/grammar'
   import { skillId } from '../../server/schedule'
   import { history, recordAnswer, statusOf } from '../lib/history.svelte'
@@ -15,6 +18,8 @@
   import { JOBS, type Job, type JobId } from './jobs'
   import { answerOf, type Piece, type Sentence } from './make'
   import { FOCUS, openPoints, ORDER, Plan } from './plan'
+
+  let { playing = $bindable(false) }: { playing?: boolean } = $props()
 
   const s = settings.builder
   const pointOf = (id: string) => GRAMMAR.find((g) => g.id === id)!
@@ -42,6 +47,11 @@
   let startedAt = 0
   let moves = 0
 
+  /** The app shows only the round while there is one. */
+  $effect(() => {
+    playing = phase !== 'setup'
+  })
+
   const solved = $derived(!!result?.ok || gaveUp)
   const answer = $derived(sentence && answerOf(sentence))
   const complete = $derived(pieces.length > 0 && tiles.filter((t) => 'word' in t).length === pieces.length)
@@ -52,6 +62,7 @@
   })
   const marks = $derived(Object.fromEntries(solved ? [] : problems.map((p) => [p.phrase.piece.id, p.state])))
   const ahead = $derived(FOCUS.find((f) => f.id === s.focus)?.points ?? openPoints(stat))
+  const names = $derived(ORDER.filter((p) => ahead.includes(p)).map((p) => pointOf(p).name))
 
   async function start() {
     const mine = ++moves
@@ -175,29 +186,30 @@
   <span class="jp">{#each answerOf(of).segments as x, i (i)}{#if x.ruby}<ruby>{x.text}<rt>{x.ruby}</rt></ruby>{:else}{x.text}{/if}{/each}</span>
 {/snippet}
 
-{#if phase === 'setup' || phase === 'loading'}
-  <p class="muted">Build the Japanese for an English sentence and give each word its particle. The sentences are made up as you go, from the words on your cards, so there are none to learn by heart. A mistake brings the same rule back with another verb.</p>
-  <div class="options">
-    <label><span class="label">Practice</span>
-      <select bind:value={s.focus}>{#each FOCUS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}</select>
-    </label>
-    <label><span class="label">Sentences</span>
-      <select bind:value={s.count}>{#each [5, 10, 20] as n (n)}<option value={n}>{n}</option>{/each}</select>
-    </label>
+{#if phase === 'setup'}
+  <div class="lines">
+    <Choice label="Particles" bind:value={s.focus} options={FOCUS} />
+    <Choice label="How many" bind:value={s.count} options={[5, 10, 20].map((n) => ({ id: n, label: String(n) }))} />
+    <Fold label="In this round" jp={names.length < 5} summary={names.length < 5 ? names.join('、') : `${names.length} uses`}>
+      <ul class="points">
+        {#each ORDER.filter((p) => ahead.includes(p)) as id (id)}
+          {@const p = pointOf(id)}
+          {@const status = statusOf(itemId(id))}
+          <li><details>
+            <summary><span class="jp name">{p.name}</span> <span class="muted">{p.short}</span> <span class="status" data-status={status}>{status}</span></summary>
+            <p>{p.explain}</p>
+          </details></li>
+        {/each}
+      </ul>
+      {#if s.focus === 'next'}<p class="muted small">More join in once you use these well.</p>{/if}
+    </Fold>
   </div>
-  <button class="btn" disabled={phase === 'loading'} onclick={start}>{phase === 'loading' ? 'Looking up your words…' : 'Start'}</button>
-  <h2>In these sentences</h2>
-  <ul class="points">
-    {#each ORDER.filter((p) => ahead.includes(p)) as id (id)}
-      {@const p = pointOf(id)}
-      {@const status = statusOf(itemId(id))}
-      <li><details>
-        <summary><span class="jp name">{p.name}</span> <span class="muted">{p.short}</span> <span class="status" data-status={status}>{status}</span></summary>
-        <p>{p.explain}</p>
-      </details></li>
-    {/each}
-  </ul>
-  {#if s.focus === 'next'}<p class="muted small">More join in once you use these well.</p>{/if}
+  <StartBar size="{s.count} sentences" what={FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
+{:else if phase === 'loading'}
+  <div class="top">
+    <span role="status">Looking up your words…</span>
+    <button class="link" onclick={quit}>Quit</button>
+  </div>
 {:else if phase === 'ask' && sentence}
   <div class="top">
     <span>{index + 1} / {s.count}</span>
@@ -278,10 +290,10 @@
 <style>
   .small { font-size: 0.85rem; }
   h2 { font-size: 1.05rem; margin: 28px 0 8px; outline: none; }
-  .points { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 20px; }
+  .points { list-style: none; margin: 0; padding: 0; }
   .points li + li { border-top: 1px solid var(--line); }
-  summary { cursor: pointer; padding: 11px 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-  .points p { margin: 0; padding: 0 14px 12px; }
+  .points summary { cursor: pointer; padding: 11px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .points p { margin: 0; padding: 0 0 12px; }
   .name { font-weight: 600; }
   .status { margin-left: auto; font-size: 0.8rem; color: var(--muted); }
   .status[data-status='due'] { color: var(--accent); }

@@ -10,16 +10,15 @@ import type { QuizMode } from './types'
 export const MODES: QuizMode[] = [
   {
     id: 'single',
-    name: 'One at a time',
-    description: 'Type how each one is read. Fast drilling.',
+    name: 'Type how it is read',
+    names: { kana: 'One at a time' },
     component: SingleMode,
     skill: 'reading',
     options: [{ key: 'repeatMissed', label: 'Repeat missed until correct', default: true }],
   },
   {
     id: 'meaning',
-    name: 'Recall meanings',
-    description: 'See a word, type what it means in English.',
+    name: 'Type what it means',
     component: MeaningMode,
     skill: 'meaning',
     options: [{ key: 'repeatMissed', label: 'Repeat missed until correct', default: true }],
@@ -28,8 +27,7 @@ export const MODES: QuizMode[] = [
   },
   {
     id: 'produce',
-    name: 'Recall the Japanese',
-    description: 'See the English, type the word in rōmaji, kana or kanji.',
+    name: 'Type the Japanese',
     component: ProduceMode,
     skill: 'production',
     options: [{ key: 'repeatMissed', label: 'Repeat missed until correct', default: true }],
@@ -39,7 +37,6 @@ export const MODES: QuizMode[] = [
   {
     id: 'grid',
     name: 'All at once',
-    description: 'Everything on one page, so you can compare look-alikes.',
     component: GridMode,
     skill: 'reading',
     options: [
@@ -52,7 +49,6 @@ export const MODES: QuizMode[] = [
   {
     id: 'match',
     name: 'Match meanings',
-    description: 'Pair each word with its English meaning. Learn what words mean.',
     component: MatchMode,
     skill: 'meaning',
     options: [
@@ -65,16 +61,17 @@ export const MODES: QuizMode[] = [
   {
     id: 'type',
     name: 'Speed typing',
-    description: 'A stream of words to type as romaji against the clock. WPM and accuracy.',
     component: TypeMode,
     skill: 'reading',
     options: [
-      { key: 'timed', label: '60-second test (words repeat)', default: false },
+      { key: 'timed', label: '60-second test', default: false },
       { key: 'showMeaning', label: 'Show what each word meant', default: false },
     ],
     keepMountedOnFinish: true,
   },
 ]
+
+export const nameOf = (mode: QuizMode, sourceId: string): string => mode.names?.[sourceId] ?? mode.name
 
 export function modesFor(sourceId: string): QuizMode[] {
   return MODES.filter((m) => !m.sources || m.sources.includes(sourceId))
