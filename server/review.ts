@@ -62,9 +62,19 @@ export class Reviews {
 
   /** Replaces any session on another device. */
   start(deck: string): Promise<ReviewState> {
+    return this.#open('queue', { deck })
+  }
+
+  /** The same, with this many more new cards today than the deck's limit. Asked again after a lost reply, it adds none. */
+  more(deck: string, count: number): Promise<ReviewState> {
+    return this.#open('moreNew', { deck, count })
+  }
+
+  #open(action: string, params: { deck: string; count?: number }): Promise<ReviewState> {
+    const { deck } = params
     return this.#alone(async () => {
       this.#session = null
-      const shown = await this.#cards<Shown>('queue', { deck })
+      const shown = await this.#cards<Shown>(action, params)
       const s: Session = { ...shown, id: randomBytes(16).toString('hex'), deck, turn: 1, shownAt: Date.now(), undo: [], previous: null }
       this.#session = s
       return view(s)
@@ -95,11 +105,11 @@ export class Reviews {
     })
   }
 
-  finish(id: string): Promise<{ counts: ReviewCounts }> {
+  finish(id: string): Promise<{ counts: ReviewCounts; newLeft: number }> {
     return this.#alone(async () => {
       const { deck } = this.#require(id)
       this.#session = null
-      return { counts: (await this.#cards<Shown>('queue', { deck })).counts }
+      return { counts: (await this.#cards<Shown>('queue', { deck })).counts, newLeft: await this.#cards<number>('newLeft', { deck }) }
     })
   }
 

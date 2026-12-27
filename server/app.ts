@@ -27,7 +27,7 @@ import type { Store } from './store.ts'
 import { MAX_REPLY, replyTo } from './story.ts'
 import { addDone } from './today.ts'
 import { cleanQuestion, type Tutor } from './tutor.ts'
-import type { AiModels, AiTask, CardImport, CheckRequest, DuelSentencesRequest, GenerateRequest, ServerConfig, ReviewStatus, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import type { AiModels, AiTask, CardImport, CheckRequest, DuelSentencesRequest, GenerateRequest, ServerConfig, ReviewEnd, ReviewStatus, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, episodeRequests, voiceOf } from './voice-cast.ts'
 import { Abandoned } from './voice-queue.ts'
 import { VoiceBusy, VoiceError, type Voice } from './voice.ts'
@@ -358,6 +358,14 @@ export function createApp(opts: AppOptions): Server {
         // First what was reviewed elsewhere. Without the sync server it goes on with what is here.
         await learner.sync.run()
         return reviews.start(requireDeck(learner))
+      case 'POST /api/review/more': {
+        const { count } = await readJson<{ count?: unknown }>(req)
+        if (!Number.isInteger(count) || (count as number) < 1) throw new HttpError(400, 'Expected a number of cards')
+        requireDeck(learner)
+        await learner.sync.run()
+        learner.sync.later()
+        return reviews.more(requireDeck(learner), count as number)
+      }
       case 'POST /api/review/answer': {
         const { session, turn, grade } = await readJson<{ session: string; turn: number; grade: number }>(req)
         if (![1, 2, 3, 4].includes(grade)) throw new HttpError(400, 'grade must be 1 to 4')
@@ -370,9 +378,9 @@ export function createApp(opts: AppOptions): Server {
         return reviews.undo(session, turn)
       }
       case 'POST /api/review/finish': {
-        const { counts } = await reviews.finish((await readJson<{ session: string }>(req)).session)
+        const { counts, newLeft } = await reviews.finish((await readJson<{ session: string }>(req)).session)
         await learner.sync.run()
-        return { deck: learner.reviewDeck, counts, syncError: learner.sync.problem() } satisfies ReviewStatus
+        return { deck: learner.reviewDeck, counts, newLeft, syncError: learner.sync.problem() } satisfies ReviewEnd
       }
       case 'POST /api/cards/sync/connect': {
         const { server, username, password } = await readJson<{ server?: unknown; username?: unknown; password?: unknown }>(req)

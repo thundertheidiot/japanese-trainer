@@ -161,6 +161,11 @@ export interface ReviewStatus {
   syncError: string | null
 }
 
+export interface ReviewEnd extends ReviewStatus {
+  /** New cards the deck still has, on any day. */
+  newLeft: number
+}
+
 export interface CardDeck {
   /** Stays the same when it's renamed. */
   id: number

@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { skillId, type Skill } from '../../server/schedule'
-import type { CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, Plant, ProgressState, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
+import type { CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
 import type { AnkiNote } from '../lib/anki'
 
 /** Everything outside the app, for tests that open the whole of it (see app.ts): the server with its Anki and AI, and what happy-dom has no real version of. */
@@ -53,6 +53,8 @@ export class Fake {
   recordings = true
   /** What is left to review, more than any session takes. */
   due: Card[] = Array.from({ length: 100 }, (_, i) => CARDS[i % CARDS.length])
+  /** New cards beyond today's. */
+  fresh: Card[] = []
   /** Failed in Anki since yesterday. A card graded Again gets in here. */
   failed = cards('犬', '猫')
   /** Earlier sentence translations still to redo. */
@@ -106,7 +108,11 @@ export class Fake {
       this.due.unshift(this.#given.pop()!)
       return this.#review()
     },
-    '/api/review/finish': (): ReviewStatus => this.#status(),
+    '/api/review/more': ({ count }: { count: number }) => {
+      this.due.push(...this.fresh.splice(0, count))
+      return this.#review()
+    },
+    '/api/review/finish': (): ReviewEnd => ({ ...this.#status(), newLeft: this.fresh.length }),
     '/api/review/media': () => ({}),
     '/api/ai/conversation': () => ({ conversation: null }),
     '/api/ai/failed-sentences': () => ({ sentences: this.failedSentences }),

@@ -3252,6 +3252,7 @@ name = "trainer-cards"
 version = "0.1.0"
 dependencies = [
  "anki",
+ "anki_proto",
  "reqwest",
  "serde",
  "serde_json",

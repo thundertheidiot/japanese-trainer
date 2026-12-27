@@ -363,6 +363,30 @@ describe('reviews', () => {
     expect(asked).not.toContain('花')
   })
 
+  it('go on with more new cards when asked to, past the limit of the session', async () => {
+    fake.fresh = cards('雪', '花', '川')
+    await openApp(fake)
+    await press('Start today')
+    await allButOne()
+    fake.due.splice(1)
+    expect(button('More new cards today')).toBeUndefined()
+    await grade('Good')
+    expect(bar()!.way).toBe('Continue')
+    const count = document.querySelector<HTMLInputElement>('.more input')!
+    expect(count.value).toBe('5')
+    count.value = '2'
+    count.dispatchEvent(new Event('input', { bubbles: true }))
+    await press('More new cards today')
+    expect(fake.requests.findLast((r) => r.path === '/api/review/more')?.body).toEqual({ count: 2 })
+    await grade('Good')
+    await grade('Good')
+    expect([fake.due.length, fake.count(FINISH), bar()!.way]).toEqual([0, 2, 'Continue'])
+    expect(document.querySelector<HTMLInputElement>('.more input')!.value).toBe('2')
+    await press('More new cards today')
+    await grade('Good')
+    expect(button('More new cards today')).toBeUndefined()
+  })
+
   it('have the settings, whose keys leave the card alone', async () => {
     // Without one there are no models to pick from in the menu.
     fake.ai = null

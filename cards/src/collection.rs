@@ -15,6 +15,7 @@ use anki::scheduler::answering::{CardAnswer, Rating};
 use anki::scheduler::states::SchedulingStates;
 use anki::search::SortMode;
 use anki::timestamp::{TimestampMillis, TimestampSecs};
+use anki_proto::scheduler::{custom_study_request, CustomStudyRequest};
 use serde_json::{json, Map, Value};
 
 use crate::sync;
@@ -107,6 +108,8 @@ impl Cards {
             "getDeckStats" => stats(col, params),
             "decks" => decks(col),
             "newPerDay" => new_per_day(col, text(params, "deck")?, number(params, "count")?),
+            "moreNew" => more_new(col, text(params, "deck")?, number(params, "count")?),
+            "newLeft" => new_left(col, text(params, "deck")?),
             "queue" => {
                 select(col, text(params, "deck")?)?;
                 queue(col)
@@ -305,6 +308,47 @@ fn new_per_day(col: &mut Collection, deck: &str, count: i64) -> Outcome {
     }
     col.update_deck(&mut deck)?;
     decks(col)
+}
+
+/// Has this many new cards left for today, whatever was studied already, as far as there are any. The limit of the coming days stays.
+/// Asking again before studying them adds none.
+fn more_new(col: &mut Collection, deck: &str, count: i64) -> Outcome {
+    let id = deck_id(col, deck)?;
+    let count = count.clamp(1, 9999) as i32;
+    let today = col.timing_today()?.days_elapsed;
+    let ignore_reviews = col.get_config_bool(BoolKey::NewCardsIgnoreReviewLimit);
+    // Decks below have limits of their own. The one on top keeps all of them together to the count.
+    for (id, _) in col.get_deck_and_child_names(id)? {
+        let deck = col.get_deck(id)?.ok_or_else(|| Failure::new("The deck is gone."))?;
+        let (DeckKind::Normal(d), Some(preset)) = (&deck.kind, deck.config_id()) else { continue };
+        let preset = col.get_deck_config(preset, true)?.ok_or_else(|| Failure::new("The deck has no options."))?.inner;
+        let of_today = |l: Option<anki::decks::NormalDeckDayLimit>| l.filter(|l| l.today == today).map(|l| l.limit);
+        let new_limit = of_today(d.new_limit_today).or(d.new_limit).unwrap_or(preset.new_per_day) as i32;
+        let review_limit = of_today(d.review_limit_today).or(d.review_limit).unwrap_or(preset.reviews_per_day) as i32;
+        let (new, reviews) = if deck.common.last_day_studied == today { (deck.common.new_studied, deck.common.review_studied) } else { (0, 0) };
+        // The way Anki works it out.
+        let mut left = new_limit - new;
+        if !ignore_reviews {
+            left = left.min(review_limit - reviews - new);
+        }
+        if left < count {
+            let value = Some(custom_study_request::Value::NewLimitDelta(count - left));
+            col.custom_study(CustomStudyRequest { deck_id: id.0, value })?;
+        }
+    }
+    select(col, deck)?;
+    queue(col)
+}
+
+/// New cards that are still to come, on any day.
+fn new_left(col: &mut Collection, deck: &str) -> Outcome {
+    let id = deck_id(col, deck)?;
+    let is_normal = col.get_deck(id)?.is_some_and(|d| matches!(d.kind, DeckKind::Normal(_)));
+    if !is_normal {
+        return Ok(json!(0));
+    }
+    let left = col.custom_study_defaults(id)?;
+    Ok(json!(left.available_new + left.available_new_in_children))
 }
 
 fn select(col: &mut Collection, deck: &str) -> Result<(), Failure> {

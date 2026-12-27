@@ -96,6 +96,32 @@ describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages m
     await expect(call('answer', { deck: DECK, cardId: 1, log: 0, grade: 3, took: 0 })).rejects.toThrow(CardConflict)
   })
 
+  it('has more new cards for today when asked, and leaves the limit alone', async () => {
+    await send(fixture('plain.apkg'))
+    await post('/api/cards/new', { deck: DECK, count: 2 })
+    let s = await post<ReviewState>('/api/review/start')
+    const easy = async () => (s = await post<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade: 4 }))
+    await easy()
+    await easy()
+    expect(s.card).toBeNull()
+    expect(await post('/api/review/finish', { session: s.session })).toMatchObject({ counts: { new: 0 }, newLeft: 23 })
+    // Lower than what was studied today already.
+    await post('/api/cards/new', { deck: DECK, count: 1 })
+    s = await post<ReviewState>('/api/review/more', { count: 3 })
+    expect(s).toMatchObject({ counts: { new: 3 }, canUndo: false })
+    // As after a lost reply.
+    s = await post<ReviewState>('/api/review/more', { count: 3 })
+    expect(s.counts.new).toBe(3)
+    const card = s.card
+    await easy()
+    s = await post<ReviewState>('/api/review/undo', { session: s.session, turn: s.turn })
+    expect(s).toMatchObject({ card, counts: { new: 3 } })
+    expect((await cards()).decks[0].newPerDay).toBe(1)
+    // No more than there are.
+    expect((await post<ReviewState>('/api/review/more', { count: 500 })).counts.new).toBe(23)
+    expect((await fetch(`${base}/api/review/more`, { method: 'POST', body: '{"count":0}' })).status).toBe(400)
+  })
+
   it('leaves the last answer to be undone when the reviews of another deck are read', async () => {
     await send(fixture('scheduled.apkg'))
     const { call } = learners.of(who).cards

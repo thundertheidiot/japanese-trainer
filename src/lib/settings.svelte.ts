@@ -126,6 +126,8 @@ export interface Settings {
   speak: boolean
   /** Play a card's recordings when its answer is shown. */
   reviewAudio: boolean
+  /** How many more new cards were asked for last, after the day's reviews. */
+  moreNew: number
   /** Per-mode option values, keyed by mode id then option key. */
   modeOptions: Record<string, Record<string, boolean>>
 }
@@ -194,6 +196,7 @@ export const DEFAULTS: Settings = {
   trackProgress: true,
   speak: true,
   reviewAudio: true,
+  moreNew: 5,
   modeOptions: {},
 }
 

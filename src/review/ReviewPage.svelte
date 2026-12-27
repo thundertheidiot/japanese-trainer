@@ -37,8 +37,12 @@
   let answered = $state(0)
   /** Why the answers aren't on the sync server. They are safe here all the same. */
   let unsynced = $state('')
+  /** New cards were asked for on top, which the limit isn't about. */
+  let extra = $state(false)
+  /** New cards the deck still has, once the session is saved. */
+  let newLeft = $state(0)
   /** Had as many as asked for, whatever is left. */
-  const enough = $derived(limit > 0 && answered >= limit)
+  const enough = $derived(limit > 0 && answered >= limit && !extra)
   /** The server was told to end the session, so nothing can be answered or undone in it any more. */
   let closed = $state(false)
   const canUndo = $derived(!!view?.canUndo && !busy && !ended && !closed)
@@ -118,14 +122,24 @@
     }
   }
 
-  function start() {
+  function open(session: () => Promise<ReviewState>) {
     view = null
     ended = false
     closed = false
     saved = 'no'
-    void run(review.start)
+    unsynced = ''
+    void run(session)
   }
+  const start = () => open(review.start)
   start()
+
+  function more(e: SubmitEvent) {
+    e.preventDefault()
+    const count = settings.moreNew
+    if (busy || saved !== 'yes' || !Number.isInteger(count) || count < 1) return
+    extra = true
+    open(() => review.more(count))
+  }
 
   async function grade(n: number) {
     const s = view
@@ -161,6 +175,7 @@
       const r = await review.finish(view)
       saved = 'yes'
       unsynced = r.syncError ?? ''
+      newLeft = r.newLeft
       if (answered) void refreshProgress(true)
     } catch (e) {
       saved = 'no'
@@ -282,6 +297,12 @@
       {saved === 'saving' ? 'Saving…' : 'Saved'}
     </p>
     {#if unsynced}<p class="muted">{unsynced}</p>{/if}
+    {#if !view.card && saved === 'yes' && newLeft}
+      <form class="more" onsubmit={more}>
+        <input class="text-input" type="number" min="1" max="999" required inputmode="numeric" aria-label="How many" bind:value={settings.moreNew} />
+        <button class="btn ghost">More new cards today</button>
+      </form>
+    {/if}
     {#if !onfinish}<button class="btn" disabled={saved === 'saving'} onclick={onclose}>Back to the garden</button>{/if}
   </div>
 {:else if !error}
@@ -341,4 +362,6 @@
   .grade span { color: var(--muted); font-size: 0.88rem; }
   .grade:disabled { opacity: 0.6; }
   .done { text-align: center; padding: 15vh 0; }
+  .more { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin: 20px 0; }
+  .more input { width: 5em; }
 </style>

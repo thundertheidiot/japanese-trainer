@@ -1,5 +1,5 @@
 import type {
-  AiModels, AiTask, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
+  AiModels, AiTask, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { NoRoom, switchAccount } from './account'
@@ -255,9 +255,11 @@ export const changePairs = (changes: PairChange[]) => call<{ pairs: OwnPair[] }>
 export const review = {
   status: () => call<ReviewStatus>('/api/review'),
   start: () => call<ReviewState>('/api/review/start', {}),
+  /** Goes on with this many more new cards today. */
+  more: (count: number) => call<ReviewState>('/api/review/more', { count }),
   answer: (s: ReviewState, grade: number) => call<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade }),
   undo: (s: ReviewState) => call<ReviewState>('/api/review/undo', { session: s.session, turn: s.turn }),
-  finish: (s: ReviewState) => call<ReviewStatus>('/api/review/finish', { session: s.session }),
+  finish: (s: ReviewState) => call<ReviewEnd>('/api/review/finish', { session: s.session }),
 }
 
 export const cardsApi = {

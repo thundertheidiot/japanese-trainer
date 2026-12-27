@@ -209,6 +209,7 @@ collection per account and closes those nobody has used for half an hour. `CARDS
 - The deck to review is remembered by its id, so it may be renamed in Anki. If there is none yet or it's gone, it's the one with the most reviews lately, or else the biggest.
 - **.colpkg** replaces the whole collection, with its history, settings and deck options. The one before stays as `before-import.anki2`, until the next time.
 - To also review in the Anki app, use a sync server, see below. Otherwise there would be two histories that don't know about each other.
+- When everything is reviewed, **More new cards today** goes on with as many as you say. That is Anki's own custom study: it's for today only, and the number of new cards a day stays the same.
 - An answer sent twice counts once, and the device that starts reviewing last takes over. When it isn't certain that an answer was saved, the
   session ends, and starting again shows where the cards really are (`server/review.ts`).
 - Uploads can be large (Kaishi 1.5k is 109 MB), so a proxy has to let them through: `client_max_body_size 2g;` for nginx.

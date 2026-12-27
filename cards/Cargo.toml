@@ -8,6 +8,8 @@ description = "Everyone's Anki collections, for the Japanese trainer's server"
 [dependencies]
 # Anki's own engine: imports, scheduling, search and undo are its work.
 anki = { git = "https://github.com/ankitects/anki", tag = "26.11", features = ["rustls"] }
+# The types of the requests it takes.
+anki_proto = { git = "https://github.com/ankitects/anki", tag = "26.11" }
 # The version Anki uses, whose client it takes.
 reqwest = { version = "0.12", default-features = false }
 # Anki's crate needs more of these than it asks for, which its own workspace makes up for.

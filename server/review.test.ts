@@ -19,6 +19,7 @@ const cards = (async (action: string, p: Record<string, unknown>) => {
   const run = () => {
     if (p.deck !== 'K') throw new AnkiCallError('There is no deck called that.')
     if (action === 'queue') return show()
+    if (action === 'newLeft') return 0
     if (action === 'answer') {
       if (queue[0] !== p.cardId || last(queue[0]) !== p.log) throw new CardConflict('Another card has come first since, so your answer was not counted.')
       log.push({ id: ++logged, card: queue.shift()!, grade: p.grade as number })
