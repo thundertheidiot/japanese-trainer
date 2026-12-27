@@ -118,14 +118,15 @@ impl Cards {
         }
     }
 
-    /// Syncs, or says that somebody has to choose which copy to keep. `replace` is that choice: "there" or "here".
+    /// Syncs, or says that somebody has to choose which copy to keep. `replace` is that choice: "there" or "here". `replaced`: whether
+    /// the cards here are other ones now.
     fn sync(&mut self, params: &Value) -> Outcome {
         let col = match &mut self.col {
             Some(col) => col,
             None => self.col.insert(open(&self.dir)?),
         };
         let (there, here) = match sync::exchange(col, params)? {
-            sync::Next::Done => return Ok(json!({ "choose": false })),
+            sync::Next::Done => return Ok(json!({ "choose": false, "replaced": false })),
             sync::Next::Replace { there, here } => (there, here),
         };
         // With no cards on one side there is nothing to lose there. If both would do without any here, neither has some.
@@ -141,10 +142,10 @@ impl Cards {
                 self.keep_copy("before-sync.anki2")?;
                 sync::download(self.col.take().unwrap(), params)
             }
-            _ => return Ok(json!({ "choose": true })),
+            _ => return Ok(json!({ "choose": true, "replaced": false })),
         };
         self.col = Some(open(&self.dir)?);
-        done.map(|()| json!({ "choose": false }))
+        done.map(|()| json!({ "choose": false, "replaced": choice == Some("here") }))
     }
 
     /// Of the collection as it is now, which is about to be replaced.
@@ -275,7 +276,7 @@ fn decks(col: &mut Collection) -> Outcome {
             Some(c) => col.get_deck_config(c, true)?.map(|c| c.inner.new_per_day),
             None => None,
         };
-        out.push(json!({ "name": name, "cards": cards, "newPerDay": own.or(preset) }));
+        out.push(json!({ "id": id.0, "name": name, "cards": cards, "newPerDay": own.or(preset) }));
     }
     Ok(json!(out))
 }

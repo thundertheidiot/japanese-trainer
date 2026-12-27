@@ -75,7 +75,7 @@ Without a login, the server only answers to IP addresses, names without a dot (`
 
 Once a day the server copies every database to `DATA_DIR/backups` and keeps the last 14 copies of each: the owner's profile as `trainer-<date>.db`, her
 cards in `cards/`, everyone else's in `learners/<account>/` in the same way, and who has which account in `accounts/`. Recordings and pictures
-aren't in there; adding the deck again brings them back. The copies are on the same disk,
+aren't in there; adding the deck again brings them back. If one database can't be read, the log says so and the others are still copied. The copies are on the same disk,
 so have your own backup take that directory along. Copying `trainer.db` itself while the server runs can miss the latest answers. With the
 NixOS module it's `/var/lib/japanese-trainer/backups`.
 
@@ -198,7 +198,8 @@ small Rust program around Anki's own library, which does the importing, scheduli
 searches such as `rated:7` are Anki's. The server starts it once for everybody (`server/cards.ts`) and exchanges lines of JSON with it. It holds one ordinary Anki
 collection per account and closes those nobody has used for half an hour. `CARDS_BIN` names the program, if it isn't where cargo puts it.
 
-- **.apkg** adds a deck. Adding a newer version of one updates its notes and keeps your progress. New collections use FSRS.
+- **.apkg** adds a deck. Adding a newer version of one updates its notes and keeps your progress. Reviews that come with it count for XP, however old they are. New collections use FSRS.
+- The deck to review is remembered by its id, so it may be renamed in Anki. If it's gone, the biggest one takes its place.
 - **.colpkg** replaces the whole collection, with its history, settings and deck options. The one before stays as `before-import.anki2`, until the next time.
 - To also review in the Anki app, use a sync server, see below. Otherwise there would be two histories that don't know about each other.
 - An answer sent twice counts once, and the device that starts reviewing last takes over. When it isn't certain that an answer was saved, the
@@ -233,6 +234,8 @@ In AnkiDroid it goes under **Settings › Sync › Custom sync server**.
 - When the two copies have nothing in common, somebody has to say which one to keep. That happens when both have cards the first time, after adding a .colpkg, and after changes to
   a note type. Nothing is replaced before that, unless one side has no cards at all. What was replaced here stays as `before-sync.anki2`, until the next time.
 - Without the sync server, reviews go on with what is here, and it catches up later.
+- While a file is being added under **Cards**, nothing syncs, so that recordings from both don't get mixed up. It catches up 5 minutes later, or with **Sync now**.
+- An address without `https://` is only tried over plain http when it can't be outside a network: a private address, a name without a dot, or one like `.lan`.
 - The password isn't stored, only the key that the sync server gives for it. That is in the account's database.
 - Not AnkiWeb, whose [terms](https://ankiweb.net/account/terms) allow only Anki's own apps.
 - The trainer connects from inside your network. So members can only name servers with a public address, or the one in `ankiSyncUrl` (`ANKI_SYNC_URL`). The owner can name any. With

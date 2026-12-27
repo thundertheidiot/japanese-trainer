@@ -103,6 +103,32 @@ it('counts Anki reviews from its log: a card once a day, when it is finally righ
   expect(progress(s, true, NOW).xp).toBe(7)
 })
 
+it('reads the whole log again when other cards came in, until that worked', async () => {
+  const s = new Store(':memory:')
+  let rows = [[NOW, 1, 0, 3]]
+  let away = false
+  const anki: AnkiCall = async (action, params) => {
+    if (away) throw new AnkiCallError('gone')
+    return (action === 'deckNames' ? ['A'] : rows.filter(([id]) => id > (params!.startID as number))) as never
+  }
+  const count = () => s.all('SELECT COUNT(*) AS n FROM anki_log')[0].n
+  await new AnkiLog(s, anki).update(NOW)
+  rows = [[NOW - 400 * DAY, 2, 0, 3], [NOW - 30 * DAY, 2, 0, 3], ...rows]
+  const log = new AnkiLog(s, anki)
+  log.stale(true)
+  away = true
+  await log.update(NOW)
+  expect(count()).toBe(1)
+  // Also after a restart.
+  away = false
+  await new AnkiLog(s, anki).update(NOW)
+  expect(count()).toBe(3)
+  // Then it's back to what is new.
+  rows.push([NOW - 300 * DAY, 3, 0, 3])
+  await new AnkiLog(s, anki).update(NOW)
+  expect(count()).toBe(3)
+})
+
 it('comes to the same whether it counts bit by bit or all at once, also when things arrive late', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'trainer-')), 'trainer.db')
   const s = new Store(path)

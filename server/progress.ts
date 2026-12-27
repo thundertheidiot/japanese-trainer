@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { AnkiCallError, type AnkiCall } from './anki.ts'
 import { GRAMMAR } from './grammar.ts'
 import { items } from './learner.ts'
@@ -327,6 +328,8 @@ export function progress(store: Store, ai: boolean, now = Date.now()): ProgressS
 /** Phones sync late, so look a few days back each time. */
 const OVERLAP = 7 * DAY
 const PAUSE = 60_000
+/** Set until the whole log was read. Stored, as a restart in between would lose what is older for good. */
+const READ_ALL = 'anki-log-all'
 
 /** Copies Anki's review log, so reviews count wherever they were done. */
 export class AnkiLog {
@@ -347,20 +350,24 @@ export class AnkiLog {
     return (this.#running = this.#fetch().finally(() => (this.#running = null)))
   }
 
-  /** Looks again next time, however soon that is. */
-  stale(): void {
+  /** Looks again next time, however soon that is. `all`: other cards came in, whose reviews may be of any age. */
+  stale(all = false): void {
+    if (all) this.#store.setSetting(READ_ALL, randomUUID())
     this.#at = 0
   }
 
   async #fetch(): Promise<void> {
     try {
       const last = (this.#store.all('SELECT MAX(id) AS id FROM anki_log')[0].id as number | null) ?? 0
-      const startID = Math.max(0, last - OVERLAP)
+      const all = this.#store.setting<string>(READ_ALL)
+      const startID = all ? 0 : Math.max(0, last - OVERLAP)
       for (const deck of await this.#anki<string[]>('deckNames')) {
         const rows = await this.#anki<number[][]>('cardReviews', { deck, startID })
         // Grade 0 is a manual reschedule.
         this.#store.addAnkiLog(rows.map(([id, card, , ease]) => ({ id, card, ease })).filter((r) => r.ease > 0))
       }
+      // More may have come in meanwhile.
+      if (all && this.#store.setting<string>(READ_ALL) === all) this.#store.setSetting(READ_ALL, null)
     } catch (e) {
       if (!(e instanceof AnkiCallError)) console.error(e)
     }

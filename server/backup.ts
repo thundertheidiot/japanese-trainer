@@ -31,14 +31,27 @@ export async function backUp(store: Copied, dir: string, now = Date.now(), keep 
   return isNew ? path : null
 }
 
-/** Backs up everything there is, each in a directory of its own, now and then every day. A failure is logged and tried again an hour later; the trainer goes on. */
-export function keepBackups(all: () => { what: Copied; dir: string }[]): void {
+/**
+ * Backs up everything there is, each in a directory of its own, now and then every day. A failure, also to `open` one, is logged and
+ * tried again an hour later; the others and the trainer go on.
+ */
+export function keepBackups(all: () => { open: () => Copied; dir: string }[]): void {
   let running = false
   const run = async () => {
     if (running) return
     running = true
-    for (const { what, dir } of all()) await backUp(what, dir).catch((e) => console.error(`backup in ${dir} failed:`, e))
-    running = false
+    try {
+      for (const { open, dir } of all())
+        try {
+          await backUp(open(), dir)
+        } catch (e) {
+          console.error(`backup in ${dir} failed:`, e)
+        }
+    } catch (e) {
+      console.error('backup failed:', e)
+    } finally {
+      running = false
+    }
   }
   void run()
   setInterval(run, EVERY).unref()

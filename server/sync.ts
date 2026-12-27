@@ -1,3 +1,4 @@
+import { BlockList, isIP } from 'node:net'
 import { AnkiCallError } from './anki.ts'
 import type { Cards } from './cards.ts'
 import type { Store } from './store.ts'
@@ -18,8 +19,16 @@ interface Kept {
   last: number
 }
 
-/** Only from inside a network, where there may be no https. */
-const LOCAL = /^(\d+(\.\d+){3}|\[.*\]|[^.]+|.*\.(localhost|local|lan|internal|home\.arpa))$/i
+const PRIVATE = new BlockList()
+for (const [net, bits] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['127.0.0.0', 8], ['169.254.0.0', 16], ['100.64.0.0', 10]] as const) PRIVATE.addSubnet(net, bits, 'ipv4')
+for (const [net, bits] of [['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const) PRIVATE.addSubnet(net, bits, 'ipv6')
+
+/** Whether a host can only be inside a network, where there may be no https. */
+function isLocal(host: string): boolean {
+  const ip = host.replace(/^\[|\]$/g, '')
+  if (isIP(ip)) return PRIVATE.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4')
+  return /^([^.]+|.*\.(localhost|local|lan|internal|home\.arpa))$/i.test(host)
+}
 
 /** What somebody may have meant by an address, to be tried in this order. Without https:// in front, a password only goes over plain http inside a network. */
 export function syncServers(typed: string): string[] {
@@ -28,7 +37,7 @@ export function syncServers(typed: string): string[] {
   const wrong = new AnkiCallError("That isn't the address of a sync server. It looks like https://sync.example.com")
   if (!whole && (/^[a-z]+:\/*$/i.test(address) || !URL.canParse(`https://${address}`))) throw wrong
   if (whole && !URL.canParse(address)) throw wrong
-  const urls = whole ? [new URL(address)] : [new URL(`https://${address}`), ...(LOCAL.test(new URL(`https://${address}`).hostname) ? [new URL(`http://${address}`)] : [])]
+  const urls = whole ? [new URL(address)] : [new URL(`https://${address}`), ...(isLocal(new URL(`https://${address}`).hostname) ? [new URL(`http://${address}`)] : [])]
   if (urls.some((u) => !/^https?:$/.test(u.protocol) || !u.hostname || u.username || u.search || u.hash)) throw wrong
   if (/(^|\.)ankiweb\.net$/i.test(urls[0].hostname)) throw new AnkiCallError("AnkiWeb allows only Anki's own apps. This needs a sync server of your own, such as anki-sync-server.")
   return urls.map((u) => u.href)
@@ -42,17 +51,18 @@ export class CardSync {
   #trusted: boolean
   #cards: Cards
   #store: Store
-  #synced: () => void
+  #synced: (replaced: boolean) => Promise<void>
   #running: Promise<void> | null = null
   #media: Promise<void> | null = null
   #tried = 0
   #error = ''
   #mediaError = ''
   #choose = false
+  #held = false
   #timer: NodeJS.Timeout | undefined
 
-  /** `synced`: called when something may have come from elsewhere, and answers can't be undone any more. */
-  constructor({ standard, trusted }: { standard: string | null; trusted: boolean }, cards: Cards, store: Store, synced: () => void) {
+  /** `synced`: called when something may have come from elsewhere, and answers can't be undone any more. `replaced`: these are other cards now. */
+  constructor({ standard, trusted }: { standard: string | null; trusted: boolean }, cards: Cards, store: Store, synced: (replaced: boolean) => Promise<void>) {
     this.#standard = standard
     this.#trusted = trusted
     this.#cards = cards
@@ -79,6 +89,15 @@ export class CardSync {
   /** Whether recordings are on their way, which is no time to change what there is. */
   get busy(): boolean {
     return !!this.#running || !!this.#media
+  }
+
+  /** Leaves everything alone until the returned function is called, for an import. Only when not `busy`. */
+  hold(): () => void {
+    this.#held = true
+    return () => {
+      this.#held = false
+      this.later()
+    }
   }
 
   async connect(address: string, username: string, password: string): Promise<void> {
@@ -114,7 +133,7 @@ export class CardSync {
 
   /** Never fails: the cards here can be used without. `replace` is the copy that has to give way when they don't match. */
   run({ replace, fresh = 0 }: { replace?: 'here' | 'there'; fresh?: number } = {}): Promise<void> {
-    if (!this.#kept) return Promise.resolve()
+    if (!this.#kept || this.#held) return Promise.resolve()
     if (this.#running) return replace ? this.#running.then(() => this.run({ replace })) : this.#running
     if (Date.now() - this.#tried < fresh) return Promise.resolve()
     clearTimeout(this.#timer)
@@ -141,10 +160,10 @@ export class CardSync {
     const kept = this.#kept!
     const server = { url: kept.url, key: kept.key, private: this.#mayBePrivate(kept.url) }
     try {
-      const { choose } = await this.#cards.call<{ choose: boolean }>('sync', { ...server, replace })
+      const { choose, replaced } = await this.#cards.call<{ choose: boolean; replaced: boolean }>('sync', { ...server, replace })
       this.#choose = choose
       this.#error = ''
-      this.#synced()
+      await this.#synced(replaced)
       if (choose) return
     } catch (e) {
       if (!(e instanceof AnkiCallError)) throw e

@@ -185,7 +185,13 @@ export function createApp(opts: AppOptions): Server {
   /** Has a look at the sync server first, unless that would get in the way of an undo. */
   async function reviewStatus(learner: Learner): Promise<ReviewStatus> {
     if (!learner.reviews.active) await learner.sync.look()
-    return { ...(await learner.reviews.status(requireDeck(learner))), syncError: learner.sync.problem() }
+    const { counts } = await learner.reviews.status(requireDeck(learner))
+    return { deck: learner.reviewDeck, counts, syncError: learner.sync.problem() }
+  }
+
+  /** Syncing waits for an import, so somebody who asks for it should know. */
+  function requireNoImport(account: Account): void {
+    if (importing.has(account.id)) throw new HttpError(409, 'Cards are being added. Try again when that is done.')
   }
 
   /** What the owner pays for, and in the tutor's case what could run commands on the owner's machine. */
@@ -366,19 +372,19 @@ export function createApp(opts: AppOptions): Server {
       case 'POST /api/review/finish': {
         const { counts } = await reviews.finish((await readJson<{ session: string }>(req)).session)
         await learner.sync.run()
-        return { counts, syncError: learner.sync.problem() } satisfies ReviewStatus
+        return { deck: learner.reviewDeck, counts, syncError: learner.sync.problem() } satisfies ReviewStatus
       }
       case 'POST /api/cards/sync/connect': {
         const { server, username, password } = await readJson<{ server?: unknown; username?: unknown; password?: unknown }>(req)
         if (![server, username, password].every((v) => typeof v === 'string' && v.trim())) throw new HttpError(400, 'Expected a server, a username and a password')
+        requireNoImport(account)
         await learner.sync.connect(server as string, (username as string).trim(), password as string)
-        await learner.settleDeck()
         return learner.cardsState()
       }
       case 'POST /api/cards/sync': {
         const { replace } = await readJson<{ replace?: unknown }>(req)
+        requireNoImport(account)
         await learner.sync.run(replace === 'here' || replace === 'there' ? { replace } : {})
-        await learner.settleDeck()
         return learner.cardsState()
       }
       case 'POST /api/cards/sync/disconnect':
@@ -533,8 +539,11 @@ export function createApp(opts: AppOptions): Server {
   async function importCards(account: Account, req: IncomingMessage, url: URL): Promise<CardImport> {
     if (!opts.cards) throw new HttpError(404, 'Not found')
     if (importing.has(account.id)) throw new HttpError(409, 'Another import is still under way')
-    if (learners.of(account).sync.busy) throw new HttpError(409, 'Your cards are being synced. Try again in a moment.')
+    const { sync } = learners.of(account)
+    if (sync.busy) throw new HttpError(409, 'Your cards are being synced. Try again in a moment.')
     importing.add(account.id)
+    // For as long as the upload takes, too: recordings that start arriving meanwhile would get mixed up with the new ones.
+    const release = sync.hold()
     const dir = opts.cards.folder(account.id)
     const path = join(dir, `upload-${randomUUID()}`)
     try {
@@ -560,11 +569,11 @@ export function createApp(opts: AppOptions): Server {
         throw e
       }
       await learner.settleDeck()
-      learner.log.stale()
-      learner.sync.later()
+      learner.log.stale(true)
       return done
     } finally {
       importing.delete(account.id)
+      release()
       await rm(path, { force: true })
     }
   }

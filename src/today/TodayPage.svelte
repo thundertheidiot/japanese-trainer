@@ -72,7 +72,10 @@
     let url: string | null = await ankiUrl()
     try {
       await requestPermission(url)
-      if (server.reviewDeck) deck = await review.status()
+      if (server.reviewDeck) {
+        deck = await review.status()
+        server.reviewDeck = deck.deck
+      }
       ;[due, reviewed] = await Promise.all([
         countCards(url, 'is:due -is:suspended -is:buried'),
         countCards(url, 'rated:1'),

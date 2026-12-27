@@ -10,6 +10,9 @@ import type { CardDeck, CardsState } from './types.ts'
 
 const REVIEW_DECK = 'review-deck'
 
+/** The id finds it again after it was renamed in one of Anki's apps. */
+type ReviewDeck = Pick<CardDeck, 'id' | 'name'>
+
 /** Everything that belongs to one account: what they learned, their cards and their story. */
 export class Learner {
   readonly store: Store
@@ -25,15 +28,16 @@ export class Learner {
     this.stories = new Stories(store)
     this.reviews = new Reviews(cards.call)
     this.log = new AnkiLog(store, cards.call)
-    this.sync = new CardSync(sync, cards, store, () => {
+    this.sync = new CardSync(sync, cards, store, async (replaced) => {
       this.reviews.settle()
-      this.log.stale()
+      this.log.stale(replaced)
+      await this.settleDeck()
     })
   }
 
   /** The deck reviews are from, once there are any cards. */
   get reviewDeck(): string | null {
-    return this.store.setting<string>(REVIEW_DECK)
+    return this.store.setting<ReviewDeck>(REVIEW_DECK)?.name ?? null
   }
 
   async cardsState(): Promise<CardsState> {
@@ -42,17 +46,22 @@ export class Learner {
 
   /** False when there is no such deck. */
   async reviewFrom(deck: string): Promise<boolean> {
-    if (!(await this.cards.call<string[]>('deckNames')).includes(deck)) return false
-    this.store.setSetting(REVIEW_DECK, deck)
-    return true
+    const found = (await this.cards.call<CardDeck[]>('decks')).find((d) => d.name === deck)
+    if (found) this.#reviewFrom(found)
+    return !!found
   }
 
-  /** After cards came in: with no deck to review, or one that is gone, takes the biggest. */
+  /** After cards came in: follows a deck that was renamed. With none to review, or one that is gone, takes the biggest. */
   async settleDeck(): Promise<void> {
-    const { decks, reviewDeck } = await this.cardsState()
-    if (!decks.length || decks.some((d) => d.name === reviewDeck)) return
-    // The first of equals is the one the others are in.
-    this.store.setSetting(REVIEW_DECK, decks.reduce((a, b) => (b.cards > a.cards ? b : a)).name)
+    const decks = await this.cards.call<CardDeck[]>('decks')
+    const now = this.store.setting<ReviewDeck>(REVIEW_DECK)
+    // By name as well, as a deck from another collection has another id. The first of equals is the one the others are in.
+    const next = decks.find((d) => d.id === now?.id) ?? decks.find((d) => d.name === now?.name) ?? decks.reduce<CardDeck | null>((a, b) => (a && a.cards >= b.cards ? a : b), null)
+    if (next?.id !== now?.id || next?.name !== now?.name) this.#reviewFrom(next)
+  }
+
+  #reviewFrom(deck: ReviewDeck | null): void {
+    this.store.setSetting(REVIEW_DECK, deck && { id: deck.id, name: deck.name })
   }
 }
 

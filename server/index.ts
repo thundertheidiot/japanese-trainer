@@ -68,12 +68,12 @@ if (oidc && !env.OWNER && !accounts.ownerKnown()) throw new Error('Login also ne
 keepBackups(() => {
   const dir = join(dataDir, 'backups')
   return [
-    { what: accounts, dir: join(dir, 'accounts') },
+    { open: () => accounts, dir: join(dir, 'accounts') },
     ...accounts.all().flatMap((account) => {
-      const { store, cards: { call } } = learners.of(account)
       const mine = account.tier === 'owner' ? dir : join(dir, 'learners', account.id)
       const collection = existsSync(join(cards.folder(account.id), 'collection.anki2'))
-      return [{ what: store, dir: mine }, ...(collection ? [{ what: { copyTo: (path: string) => call('copyTo', { path }) }, dir: join(mine, 'cards') }] : [])]
+      const copyTo = (path: string) => cards.of(account.id).call('copyTo', { path })
+      return [{ open: () => learners.of(account).store, dir: mine }, ...(collection ? [{ open: () => ({ copyTo }), dir: join(mine, 'cards') }] : [])]
     }),
   ]
 })

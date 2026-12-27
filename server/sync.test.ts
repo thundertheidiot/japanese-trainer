@@ -23,6 +23,9 @@ describe('the address of a sync server', () => {
     ['homeserver:27701', ['https://homeserver:27701/', 'http://homeserver:27701/']],
     ['10.0.0.2:27701//', ['https://10.0.0.2:27701/', 'http://10.0.0.2:27701/']],
     ['pi.lan', ['https://pi.lan/', 'http://pi.lan/']],
+    ['[fd00::2]:27701', ['https://[fd00::2]:27701/', 'http://[fd00::2]:27701/']],
+    ['8.8.8.8:27701', ['https://8.8.8.8:27701/']],
+    ['[2606:4700::1111]:27701', ['https://[2606:4700::1111]:27701/']],
   ])('can be %s', (typed, tried) => expect(syncServers(typed)).toEqual(tried))
 
   it.each(['', '   ', 'ftp://x.org', 'https://', 'https://me:pw@x.org', 'x.org/?a=b', 'not an address', 'file:///etc/passwd'])("can't be %j", (typed) =>
@@ -44,7 +47,7 @@ describe('keeping in sync', () => {
         if (fails) throw new AnkiCallError(fails)
         return action === 'syncLogin' ? { key: 'k' } : { choose: choose && !params.replace }
       }) as AnkiCall,
-    }, new Store(':memory:'), () => void settled++)
+    }, new Store(':memory:'), async () => void settled++)
   const actions = () => asked.splice(0).map((a) => a.action)
 
   beforeEach(() => {
@@ -130,6 +133,44 @@ describe('keeping in sync', () => {
     expect(s.state()).toMatchObject({ choose: false })
     expect(s.problem()).toBeNull()
   })
+})
+
+it('does not sync while cards are being added, from the start of the upload', async () => {
+  const asked: string[] = []
+  const call = (async (action: string) => {
+    asked.push(action)
+    return action === 'syncLogin' ? { key: 'k' } : action === 'sync' ? { choose: false, replaced: false } : action === 'decks' ? [] : { found: 0, added: 0, updated: 0 }
+  }) as AnkiCall
+  const service = { folder: () => mkdtempSync(join(tmpdir(), 'trainer-')), of: () => ({ call, file: async () => null }) }
+  const accounts = new Accounts(':memory:')
+  const learners = new Learners(mkdtempSync(join(tmpdir(), 'trainer-')), service as never)
+  const app = createApp({ accounts, learners, cards: service, staticDir: '', ai: null })
+  await new Promise<void>((r) => app.listen(0, '127.0.0.1', r))
+  const base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`
+  const { sync } = learners.of(accounts.owner())
+  try {
+    await sync.connect('sync.example.com', 'me', 'x')
+    await vi.waitFor(() => expect(sync.busy).toBe(false))
+    asked.length = 0
+    let body!: ReadableStreamDefaultController<Uint8Array>
+    const stream = new ReadableStream<Uint8Array>({ start: (c) => void (body = c) })
+    const upload = fetch(`${base}/api/cards/import?whole`, { method: 'POST', body: stream, duplex: 'half' } as RequestInit)
+    body.enqueue(new Uint8Array(10))
+    const ask = () => fetch(`${base}/api/cards/sync`, { method: 'POST', body: '{}' })
+    await vi.waitFor(async () => expect((await ask()).status).toBe(409))
+    asked.length = 0
+    // Reviews go on without.
+    await sync.run()
+    expect(asked).toEqual([])
+    body.close()
+    expect((await upload).status).toBe(200)
+    expect(asked[0]).toBe('importCollection')
+    expect((await ask()).status).toBe(200)
+    expect(asked).toContain('sync')
+  } finally {
+    app.close()
+    app.closeAllConnections()
+  }
 })
 
 const PROGRAM = process.env.CARDS_BIN || join(import.meta.dirname, '../cards/target/release/trainer-cards')

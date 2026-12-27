@@ -136,12 +136,16 @@ export interface ReviewState {
 }
 
 export interface ReviewStatus {
+  /** The deck they are from. It may have been renamed in one of Anki's apps. */
+  deck: string | null
   counts: ReviewCounts
   /** Why the cards aren't the same as on the sync server, if there is one and they should be. */
   syncError: string | null
 }
 
 export interface CardDeck {
+  /** Stays the same when it's renamed. */
+  id: number
   name: string
   /** With those in the decks below it. */
   cards: number

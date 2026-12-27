@@ -105,6 +105,19 @@ describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages m
     expect(await learners.of(who).cards.call('findCards', { query: '' })).toHaveLength(25)
   })
 
+  it('counts the whole history of a collection that is added after reviewing here', async () => {
+    await send(fixture('plain.apkg'))
+    const s = await post<ReviewState>('/api/review/start')
+    await post('/api/review/answer', { session: s.session, turn: s.turn, grade: 3 })
+    const { log, store } = learners.of(who)
+    const count = () => store.all('SELECT COUNT(*) AS n FROM anki_log')[0].n
+    await log.update()
+    expect(count()).toBe(1)
+    await send(fixture('whole.colpkg'), '?whole')
+    await log.update()
+    expect(count()).toBe(13)
+  })
+
   it('keeps accounts apart', async () => {
     await send(fixture('scheduled.apkg'))
     who = friend

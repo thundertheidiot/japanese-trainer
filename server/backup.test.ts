@@ -1,8 +1,8 @@
-import { mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
-import { backUp } from './backup.ts'
+import { expect, it, vi } from 'vitest'
+import { backUp, keepBackups } from './backup.ts'
 import { Store } from './store.ts'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -32,4 +32,28 @@ it('keeps the newest copies, leaves other files alone, and gets over one that br
   writeFileSync(join(dir, 'trainer-2026-06-02.db'), '')
   expect(await backUp(store, dir, NOW + 2 * DAY, 2)).toBeNull()
   expect(readdirSync(dir).sort()).toEqual(kept)
+})
+
+it('backs up the others when one cannot be opened, and tries again an hour later', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const dir = mkdtempSync(join(tmpdir(), 'trainer-'))
+    const broken = join(dir, 'broken.db')
+    writeFileSync(broken, 'not a database '.repeat(100))
+    const good = new Store(':memory:')
+    const copies = () => (existsSync(join(dir, 'good')) ? readdirSync(join(dir, 'good')).filter((f) => f.endsWith('.db')) : [])
+    keepBackups(() => [{ open: () => new Store(broken), dir: join(dir, 'bad') }, { open: () => good, dir: join(dir, 'good') }])
+    await vi.waitFor(() => expect(copies()).toHaveLength(1))
+    expect(log).toHaveBeenCalledOnce()
+    rmSync(join(dir, 'good'), { recursive: true })
+    // The first round may still be ending.
+    await new Promise((r) => setTimeout(r, 20))
+    vi.advanceTimersByTime(60 * 60_000)
+    await vi.waitFor(() => expect(copies()).toHaveLength(1))
+  } finally {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+    log.mockRestore()
+  }
 })
