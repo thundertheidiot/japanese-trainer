@@ -140,7 +140,7 @@
           {#each JLPT as j (j.value)}<option value={j.value}>{j.label}</option>{/each}
         </select>
       </label>
-      <label title="Dictionary words ranked by frequency (newspapers, then example sentences). Phrases and sentences are not limited.">
+      <label title="By how many example sentences use a word. Phrases and sentences are not limited.">
         <span class="label">Most common</span>
         <select bind:value={v.topN}>
           {#each TOP_N as n (n)}<option value={n}>{n ? `${n.toLocaleString()} words` : 'All'}</option>{/each}
