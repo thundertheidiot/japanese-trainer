@@ -157,7 +157,6 @@
           </details></li>
         {/each}
       </ul>
-      {#if s.focus === 'next'}<p class="muted small">More join in as you go.</p>{/if}
     </Fold>
   </div>
   <StartBar size="{s.count} questions" what={FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
@@ -214,12 +213,11 @@
   {/each}
   <div class="actions left">
     <button class="btn" onclick={start}>Another round</button>
-    <button class="btn ghost" onclick={() => (phase = 'setup')}>Change options</button>
+    <button class="btn ghost" onclick={() => (phase = 'setup')}>Back</button>
   </div>
 {/if}
 
 <style>
-  .small { font-size: 0.85rem; }
   h2 { font-size: 1.05rem; margin: 28px 0 8px; outline: none; }
   .points { list-style: none; margin: 0; padding: 0; }
   .points li + li { border-top: 1px solid var(--line); }

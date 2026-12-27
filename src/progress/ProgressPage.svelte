@@ -68,22 +68,21 @@
   <h1>Level {p.level} <span class="muted"><span class="jp" lang="ja">{p.rank.ja}</span> {p.rank.en}</span></h1>
   <p class="muted">
     {p.xp.toLocaleString()} XP, {(p.size - p.into).toLocaleString()} to level {p.level + 1}. {p.streak.days} {p.streak.days === 1 ? 'day' : 'days'} in a row.
-    {#if p.streak.charms}<span class="jp" lang="ja">お守り</span>: {p.streak.charms}, {p.streak.charms === 1 ? 'it saves' : 'each saves'} a missed day.{/if}
+    {#if p.streak.charms}<span class="jp" lang="ja">お守り</span>: {p.streak.charms}{/if}
   </p>
 
   <section>
     <h2>All words</h2>
-    <p class="muted">Seed, sprout, leaves, bud, flower: how well you can read a word, know what it means, recognize it by ear and come up with it. A drooping one is due. Tap a word to see more about it.</p>
     {#if thirsty.length}
       <div class="water">
-        <span>Practice what is due:</span>
+        <span>Due:</span>
         {#each NEEDS as n (n.skill)}
           {@const due = thirsty.filter((g) => g.thirsty.includes(n.skill))}
           {#if due.length}<button class="btn small" disabled={busy} onclick={() => attempt(() => onwater(due, n.skill))}>{n.label} <span class="count">{due.length}</span></button>{/if}
         {/each}
       </div>
     {:else if !p.garden.length}
-      <p>Nothing here yet. Words you practice show up by themselves.</p>
+      <p>No words yet.</p>
     {/if}
     <Field items={planted} onpick={show} />
     {#if sorted.length > limit}<button class="link" onclick={() => (limit += PAGE)}>Show more ({sorted.length - limit})</button>{/if}
@@ -98,7 +97,7 @@
         </button>
       {/each}
     </div>
-    <p class="muted" role="status">{#each p.days.filter((d) => d.day === day) as d (d.day)}{dateOf(d.day)}: {d.xp} XP{:else}Tap a day to see its XP. Green ones reached the goal.{/each}</p>
+    <p class="muted" role="status">{#each p.days.filter((d) => d.day === day) as d (d.day)}{dateOf(d.day)}: {d.xp} XP{:else}&nbsp;{/each}</p>
     <div class="goals" role="group" aria-label="Daily goal">
       <span class="muted">Daily goal</span>
       {#each GOALS as g (g.xp)}
@@ -123,7 +122,9 @@
 
   <details>
     <summary>How XP works</summary>
-    <p class="muted">Each word pays once a day, more for the harder drills: 1 for speed typing, 3 for recalling a meaning, 4 for listening, recalling the Japanese and grammar. The big rewards are for remembering something after a longer wait than before, up to 28 when it becomes known. An Anki card you get right is 3, a finished story 20, a quest 25, and all three quests 50 more. A day counts for the streak from 20 XP; every seventh day in a row earns an <span class="jp" lang="ja">お守り</span>, a charm that saves one missed day.</p>
+    <p class="muted">Words, once a day each: 1 for speed typing, 3 for a meaning, 4 for listening, Japanese from English and grammar. More after a long wait, up to 28 when a word becomes known.</p>
+    <p class="muted">Anki cards you get right: 3. A finished story: 20. A quest: 25, and 50 more for all three.</p>
+    <p class="muted">Streak: 20 XP a day. Every seventh day in a row earns an <span class="jp" lang="ja">お守り</span>, which saves one missed day.</p>
   </details>
 {:else}
   <p class="muted" role="status">Counting…</p>

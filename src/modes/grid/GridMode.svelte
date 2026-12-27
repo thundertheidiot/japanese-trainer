@@ -153,7 +153,7 @@
     </label>
   {/each}
 </div>
-{#if !finished}<p class="hint keys">Enter, Space or Tab moves on. Backspace in an empty box goes back.{run.repeatMissed ? ' Missed ones come back around until you get them.' : ''}</p>{/if}
+{#if !finished}<p class="hint keys">Enter, Space or Tab: next. Backspace in an empty box: back.</p>{/if}
 
 <style>
   .bar {

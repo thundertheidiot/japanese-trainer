@@ -71,7 +71,7 @@
       <button class="link" disabled={sent !== null} onclick={() => dialog.close()}>Close</button>
     </header>
     {#if error}<p class="bad" role="alert">{error}</p>{/if}
-    {#if done}<p role="status">{done.added} {done.added === 1 ? 'note' : 'notes'} added{done.updated ? `, ${done.updated} updated` : ''}.{#if cards?.reviewDeck}{' '}Reviews are from {cards.reviewDeck.replaceAll('::', ' › ')}; you can choose another deck below.{/if}</p>{/if}
+    {#if done}<p role="status">{done.added} {done.added === 1 ? 'note' : 'notes'} added{done.updated ? `, ${done.updated} updated` : ''}.{#if cards?.reviewDeck}{' '}Reviews are from {cards.reviewDeck.replaceAll('::', ' › ')}.{/if}</p>{/if}
 
     {#if cards?.decks.length}
       <label>Deck to review
@@ -86,18 +86,18 @@
         </label>
       {/if}
     {:else if cards}
-      <p>You have no cards yet. <a href="https://github.com/donkuri/Kaishi/releases" target="_blank" rel="noreferrer">Kaishi 1.5k</a> is a good first deck: download its .apkg file and add it here.</p>
+      <p>No cards yet. <a href="https://github.com/donkuri/Kaishi/releases" target="_blank" rel="noreferrer">Kaishi 1.5k</a> is a good first deck. Download the .apkg file and add it here.</p>
     {:else if !error}
       <p class="muted" role="status">Looking up your decks…</p>
     {/if}
 
     <h3>Add cards from Anki</h3>
-    <p class="muted">A deck exported from Anki (.apkg), or everything you have there (.colpkg). Tick the scheduling and media boxes when exporting.</p>
+    <p class="muted">A deck (.apkg) or your whole collection (.colpkg), exported with scheduling and media.</p>
     <input type="file" accept=".apkg,.colpkg" aria-label="File from Anki" bind:files bind:this={input} disabled={sent !== null} />
     {#if file && whole}
-      <p>This takes over your whole collection from Anki, with its history and settings.{#if total}{' '}<strong>It replaces the {total} cards you have here, and their history.</strong>{/if}</p>
+      {#if total}<p><strong>This replaces the {total} cards you have here, and their history.</strong></p>{/if}
     {:else if file}
-      <label class="check"><input type="checkbox" bind:checked={schedule} disabled={sent !== null} /><span>Keep the review history from Anki<small>Without it all cards start as new</small></span></label>
+      <label class="check"><input type="checkbox" bind:checked={schedule} disabled={sent !== null} /><span>Keep the review history from Anki<small>Otherwise all cards start as new</small></span></label>
     {/if}
     {#if file}
       <button class="btn" disabled={sent !== null} onclick={add}>{sent === null ? (whole && total ? 'Replace my cards' : 'Add') : sent < 1 ? `Sending, ${Math.round(sent * 100)}%` : 'Adding the cards…'}</button>

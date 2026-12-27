@@ -231,10 +231,8 @@
 />
 
 {#if !finished}<p class="hint">
-  Type the romaji, Space to move on. {run.timed ? 'The clock starts on your first key.' : ''}
-  <span class="keys">(In sentences, Space moves on once the sentence is complete; Enter
-  gives up on it.) Backspace on an empty word goes back to fix a mistake, which then counts as right. A word you
-  break off by accident is a slip: it costs speed but doesn't count as missed. Esc quits.</span>
+  Space: next word.
+  <span class="keys">Backspace on an empty word: back. Enter: give up on a sentence. Esc: quit.</span>
 </p>{/if}
 
 <style>

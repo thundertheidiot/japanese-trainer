@@ -180,7 +180,7 @@
 
 {#if ready && !server.ai}
   <p class="muted">
-    {server.member ? "This needs the AI, which isn't part of your account." : server.online ? 'The server has no AI model set up.' : 'This needs the trainer\'s server, which isn\'t running here.'}
+    {server.member ? 'Your account has no AI.' : server.online ? 'No AI set up.' : "Can't reach the trainer's server."}
   </p>
 {:else if phase === 'setup'}
   <div class="lines">
@@ -255,7 +255,7 @@
   <div class="actions left">
     <button class="btn" onclick={() => start()}>More sentences</button>
     <button class="btn ghost" onclick={() => start(true)}>Redo failed sentences</button>
-    <button class="btn ghost" onclick={() => (phase = 'setup')}>Change options</button>
+    <button class="btn ghost" onclick={() => (phase = 'setup')}>Back</button>
   </div>
 {/if}
 {#if ready && server.ai && phase !== 'loading'}<Conversation after={result} />{/if}

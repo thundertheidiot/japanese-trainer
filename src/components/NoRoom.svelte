@@ -7,7 +7,7 @@
 
 <div class="full" role="alert">
   <h1>This browser's storage is full</h1>
-  <p>Somebody else used the trainer here before, and there is no room to keep their progress apart from yours. Nothing was changed.</p>
+  <p>It holds somebody else's progress, and there is no room for yours. Nothing was changed.</p>
   <p>Use another browser, or log out so that they can log in again.</p>
   <button class="btn" onclick={leave}>Log out</button>
   {#if error}<p class="error">{error}</p>{/if}

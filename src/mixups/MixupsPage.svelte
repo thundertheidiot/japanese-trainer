@@ -97,13 +97,13 @@
     adding = false
     const pair = mine.find((p) => p.key === pairKey(a, b))
     if (playNow && pair) play(pair)
-    else void tell(`${names({ a, b })} is on the map.`)
+    else void tell(`${names({ a, b })} added.`)
   }
 
   function remove(p: Pair, saved: OwnPair[]) {
     for (const pair of saved) changeOwn({ remove: $state.snapshot(pair) as OwnPair })
     void sendOwn()
-    void tell(`${names(p)} is no longer one of your pairs.`)
+    void tell(`${names(p)} removed.`)
   }
 
   async function close() {
@@ -113,7 +113,7 @@
     let what = ''
     if (strength) what = `${names(duel!)}: ${toClear(strength)}.`
     else if (kept) what = `${names(kept)}: ${detail(kept).toLowerCase()}.`
-    else if (!pairs.some((p) => p.key === key)) what = `${names(duel!)} is settled and off the map.`
+    else if (!pairs.some((p) => p.key === key)) what = `${names(duel!)} settled.`
     duel = null
     window.scrollTo({ top: 0 })
     await tell(what)
@@ -140,10 +140,10 @@
     <p class="error" role="alert">Your Anki words are missing here. {ankiError} <button class="link" onclick={load}>Retry</button></p>
   {/if}
   {#if ownError}
-    <p class="error" role="alert">The pairs you added are only on this device for now. {ownError} <button class="link" onclick={sendOwn}>Retry</button></p>
+    <p class="error" role="alert">The pairs you added aren't on the server yet. {ownError} <button class="link" onclick={sendOwn}>Retry</button></p>
   {/if}
   {#if !loading && !server.online}
-    <p class="muted">The trainer's server isn't running here, so this only knows the answers given in this browser.</p>
+    <p class="muted">No server: only answers from this browser.</p>
   {/if}
   {#if news}<p class="news" role="status" tabindex="-1" bind:this={newsEl}>{news}</p>{/if}
 
@@ -159,7 +159,7 @@
       </div>
     {/if}
     {#if !pairs.length}
-      <p class="muted">None yet. When you answer one word or kana for another, the two show up here.</p>
+      <p class="muted">None yet.</p>
     {:else}
       {#if drawn.length}
         <MixupMap pairs={drawn} onplay={play} />

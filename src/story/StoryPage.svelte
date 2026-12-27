@@ -145,8 +145,7 @@
 
   {#if ready && !server.ai}
     <p class="muted">
-      {server.member ? "This needs the AI, which isn't part of your account." : server.online ? 'The server has no AI model set up.' : 'This needs the trainer\'s server, which isn\'t running here.'}
-      {#if !server.member}See “Server” in docs/guide.md.{/if}
+      {server.member ? 'Your account has no AI.' : server.online ? 'No AI set up.' : "Can't reach the trainer's server."}
     </p>
   {/if}
 
@@ -157,9 +156,8 @@
       </Episode>
     {/key}
   {:else if info?.writing || (busy && ready && !hasToday)}
-    <p class="muted" role="status">{info?.writing ? 'Writing today\'s episode and checking its words. This can take a few minutes; you can leave and come back.' : 'Loading…'}</p>
+    <p class="muted" role="status">{info?.writing ? 'Writing today\'s episode. This takes a few minutes.' : 'Loading…'}</p>
   {:else if info && server.ai && !hasToday && !error}
-    <p class="muted">A story that goes on day by day, written with the words on your cards. Each episode has at most one new piece of grammar.</p>
     <button class="btn" disabled={busy} onclick={() => load(true)}>Write today's episode</button>
   {/if}
   {#if info && !info.writing && !shown}{@render rest()}{/if}

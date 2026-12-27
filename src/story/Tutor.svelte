@@ -93,7 +93,7 @@
 
   <div class="list" bind:this={list} onscroll={() => (atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40)}>
     {#if chat && !chat.messages.length && !busy}
-      <p class="muted">Select a part of the story to ask about it, or just type a question.</p>
+      <p class="muted">Select text in the story to ask about it.</p>
     {/if}
     <ol role="log">
       {#each chat?.messages ?? [] as m (m.id)}

@@ -137,13 +137,13 @@
         {/if}
       </div>
     </div>
-    {#if !missed}<LastWord item={last} {note} empty="The reading and full meaning show up after your answer." />{/if}
+    {#if !missed}<LastWord item={last} {note} />{/if}
       {#snippet ground()}
         <div class="score">
           <span class="ok">✓ {tracker.firstTryCorrect}</span>
           <span class="bad">✗ {tracker.misses}</span>
         </div>
-        <p class="hint keys">One meaning is enough. Enter to check, and again to continue after a miss. If a miss was fair, choose “I was right”. Esc to quit.</p>
+        <p class="hint keys">Enter: check. Esc: quit.</p>
       {/snippet}
     </Scene>
   {/if}

@@ -21,7 +21,7 @@
   <span class="steps" aria-hidden="true">{#each plan as p, i (p.step)}<i class:on={i < at || (i === at && done)} class:now={i === at && !done}></i>{/each}</span>
   <button class="link" onclick={onend}>End session</button>
   {#if waiting}
-    <span class="muted" role="status">Just a moment…</span>
+    <span class="muted" role="status">Loading…</span>
   {:else if done}
     <!-- Still holding Enter from the last answer shouldn't press it. -->
     <button class="btn small" onclick={onnext} onkeydown={(e) => e.repeat && e.preventDefault()} {@attach focus}>{onward}</button>

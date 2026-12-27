@@ -30,13 +30,9 @@
 
 <h2>Grammar</h2>
 <p class="muted">
-  Everything the story teaches, in order, one new point per episode.
-  {#if settings.trackProgress}Tick what you already know and the story skips it. You'll be asked about it again after a week or more.{/if}
-</p>
-<p class="muted">
   {#if next}Next: <span class="jp" lang="ja">{next.name}</span>, {next.short}
-  {:else if allMet}You've met all of it.
-  {:else}No new point until the ones you're learning are steadier.{/if}
+  {:else if allMet}All met.
+  {:else}No new grammar yet. Some points are still shaky.{/if}
 </p>
 
 {#each SECTIONS as { title, points } (title)}

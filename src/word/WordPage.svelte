@@ -148,7 +148,7 @@
     {/key}
 
     <section>
-      <h2>How well you know it</h2>
+      <h2>Progress</h2>
       <dl>
         {#each skills as s (s)}<div><dt>{NAMES[s]}</dt><dd>{status(s)}</dd><dd class="muted">{score(s)}</dd></div>{/each}
       </dl>
@@ -171,7 +171,7 @@
 
     {#if wrong.length}
       <section>
-        <h2>What you answered instead</h2>
+        <h2>Wrong answers</h2>
         <ul>
           {#each wrong as w (`${w.skill} ${w.typed}`)}
             <li><span>“{w.typed}”</span> <span class="muted small">{NAMES[w.skill]}, {times(w.times)}{w.slips.length ? `. ${nameSlip(w.slips)}` : ''}</span></li>
@@ -192,7 +192,7 @@
                 {#each k.others.slice(0, SHOWN) as w (w.id)}<li>{@render other(w)}</li>{/each}
                 {#if k.others.length > SHOWN}<li class="muted small">and {k.others.length - SHOWN} more</li>{/if}
               </ul>
-            {:else if !loading && !error}<p class="muted">In none of your other words yet.</p>{/if}
+            {:else if !loading && !error}<p class="muted">No other words with it.</p>{/if}
           </div>
         {/each}
       </section>
@@ -217,7 +217,7 @@
           </div>
         {/each}
         {#if !sentences}<p class="muted" role="status">Looking for sentences…</p>
-        {:else if !examples.length && !word.sentence && !loading}<p class="muted">No sentences with this word here.</p>{/if}
+        {:else if !examples.length && !word.sentence && !loading}<p class="muted">None.</p>{/if}
       </section>
     {/if}
   {:else if loading}<p class="muted" role="status">Looking it up…</p>

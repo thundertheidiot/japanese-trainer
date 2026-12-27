@@ -37,7 +37,7 @@
   </div>
   <label class="check">
     <input type="checkbox" bind:checked={settings.vertical} />
-    <span>Vertical text<small>Stories, review cards and practice sentences, right to left</small></span>
+    <span>Vertical text<small>Stories, cards and sentences</small></span>
   </label>
   {#if canSpeak()}
     <label class="check"><input type="checkbox" bind:checked={settings.speak} /><span>Read words aloud<small>{server.voice || speech.hasJapaneseVoice ? 'After answering' : 'No Japanese voice found'}</small></span></label>

@@ -52,7 +52,7 @@
 </script>
 
 <form class="panel" aria-label="Add a pair" onsubmit={(e) => { e.preventDefault(); add(true) }}>
-  <p class="muted">Look up two words or two kana: in Japanese, in romaji or by meaning.</p>
+  <p class="muted">Japanese, romaji or English</p>
   {#if error}<p class="bad" role="alert">{error} <button type="button" class="link" onclick={load}>Retry</button></p>{/if}
   <div class="sides">
     {#each ['First', 'Second'] as name, i (name)}
@@ -67,7 +67,7 @@
           {#if !index}
             {#if !error}<p class="muted" role="status">Loading the dictionary…</p>{/if}
           {:else if !found[i].length}
-            <p class="muted" role="status">Not on your cards or in the dictionary. Verbs and adjectives are listed in their plain form.</p>
+            <p class="muted" role="status">Not found. Use the plain form of verbs and adjectives.</p>
           {:else}
             <div role="radiogroup" aria-label="{name}: which one">
               {#each found[i] as w (w.id)}

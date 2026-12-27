@@ -99,7 +99,7 @@ it.each(['page', 'lines'] as const)('notes the words whose meaning was shown, on
   expect(finished).toBe(1)
   expect(text()).toContain('Words you looked up')
   expect(text()).toContain('犬 いぬ · dog')
-  expect(text()).toMatch(/Not added, as they can't be drilled: ぬぬぬ/)
+  expect(text()).toMatch(/Not added: ぬぬぬ/)
   expect(waitingIds(history)).toEqual(['anki:1', 'vocab:一致|いっち'])
   // No answers were given.
   expect([Object.keys(history), outbox.events, outbox.rounds]).toEqual([[], [], []])

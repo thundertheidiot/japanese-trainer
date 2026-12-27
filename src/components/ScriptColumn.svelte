@@ -49,7 +49,7 @@
   </h2>
   {#if quick.length}
     <p class="quick">
-      <span class="muted">Pick rows with kana that are</span>
+      <span class="muted">Pick rows:</span>
       {#each quick as q (q.label)}<button class="link" onclick={() => onpick!(q.keys)}>{q.label} ({q.keys.length})</button>{/each}
     </p>
   {/if}

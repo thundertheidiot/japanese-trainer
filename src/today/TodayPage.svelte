@@ -56,7 +56,7 @@
   const questsFor = (...to: Quest['go'][]) => p?.quests.filter((q) => to.includes(q.go)) ?? []
 
   const noCards = $derived(server.online && !server.reviewDeck)
-  const noAi = $derived(server.member ? 'Needs the AI, which isn\'t part of your account' : 'Needs an AI model set up on the server')
+  const noAi = $derived(server.member ? 'Your account has no AI' : 'No AI set up')
   /** When a deck can be done here the bed is about that one: its new cards count too, which `is:due` leaves out, and other decks don't. */
   const allReviewed = $derived(due !== null && (deck ? deck.counts.new + deck.counts.learning + deck.counts.review : due) === 0)
   const isDone = (s: Step) => doneToday(s, day)
@@ -118,9 +118,9 @@
   }
 
   const reviewText = $derived.by(() => {
-    if (noCards) return 'No cards yet. Add a deck from Anki to start'
+    if (noCards) return 'No cards yet'
     if (due === null) return loading ? 'Checking…' : 'Your cards are unavailable'
-    if (allReviewed) return `All caught up, ${reviewed} reviewed today`
+    if (allReviewed) return `${reviewed} reviewed today`
     const what = deck ? `${server.reviewDeck}: ${deck.counts.new} new, ${deck.counts.learning} learning, ${deck.counts.review} due` : `${due} due. Review them in Anki`
     return `${what}. ${reviewed} reviewed today`
   })
@@ -128,11 +128,11 @@
   const drillFrom = $derived.by(() => {
     if (!drill) return ''
     const parts = []
-    if (drill.stuck) parts.push(`${drill.stuck} that keep failing in Anki`)
+    if (drill.stuck) parts.push(`${drill.stuck} keep failing in Anki`)
     if (drill.failed) parts.push(`${drill.failed} failed in Anki since yesterday`)
     if (drill.looked) parts.push(`${drill.looked} looked up in the story`)
     if (drill.trouble) parts.push(`${drill.trouble} missed here before`)
-    return parts.join(', ') || "Some of this week's words, as nothing failed lately"
+    return parts.join(', ') || "From this week's words"
   })
   const plan = $derived(planSession({
     review: deck ? deck.counts.new + deck.counts.learning + deck.counts.review : 0,
@@ -155,7 +155,7 @@
     <button onclick={onprogress} aria-label="Level {p.level}, {p.today.xp} of {p.today.goal} XP today, {p.streak.days} days in a row. Show all words and badges.">
       <span>Level {p.level} <span class="jp" lang="ja">{p.rank.ja}</span></span>
       <span class="xp">Today <span class="bar" class:full={p.today.xp >= p.today.goal}><i style:width="{Math.min(100, (p.today.xp / p.today.goal) * 100)}%"></i></span>{p.today.xp} / {p.today.goal} XP</span>
-      <span>{p.streak.days} {p.streak.days === 1 ? 'day' : 'days'} in a row{p.streak.days && !p.streak.safe ? ', not counted yet today' : ''}</span>
+      <span>{p.streak.days} {p.streak.days === 1 ? 'day' : 'days'} in a row{p.streak.days && !p.streak.safe ? ', none yet today' : ''}</span>
       <span class="open">Words and badges</span>
     </button>
   {/if}
@@ -174,7 +174,7 @@
       <p class="muted" role="status">
         {#if loading}Planning…
         {:else if plan.length}About {minutesFor(plan)} {minutesFor(plan) === 1 ? 'minute' : 'minutes'}: {plan.map(stepName).join(', ')}
-        {:else}Done for today. Everything below is there if you want more.{/if}
+        {:else}Done for today.{/if}
       </p>
     </div>
     {#if loading || plan.length}<button class="btn" disabled={loading || !drill} onclick={() => onsession(plan, drill!, pair)}>{begun ? 'Continue today' : 'Start today'}</button>{/if}
@@ -189,7 +189,7 @@
   />
   <Bed
     title="Trouble words" done={isDone('drill')} items={planted(drill?.meaning ?? [], isDone('drill'))} quests={questsFor('drill')}
-    text={!drill ? (loading ? 'Collecting…' : 'Unavailable') : drill.meaning.length ? drillFrom : 'None right now. Pick some words to practice instead'}
+    text={!drill ? (loading ? 'Collecting…' : 'Unavailable') : drill.meaning.length ? drillFrom : 'None right now'}
     action={drill && !drill.meaning.length ? 'Pick words' : isDone('drill') ? 'Again' : 'Recall meanings'} disabled={!drill}
     onclick={() => (drill!.meaning.length ? ondrill(drill!.meaning, 'drill') : ontab('anki'))}
   />
@@ -201,7 +201,7 @@
   {/if}
   {#if drill?.production.length}
     <Bed
-      title="From English" text={drill.again ? `${drill.again} due` : 'New ones, whose meaning you know'} done={isDone('production')} items={planted(drill.production, isDone('production'))}
+      title="From English" text={drill.again ? `${drill.again} due` : `${drill.production.length} new`} done={isDone('production')} items={planted(drill.production, isDone('production'))}
       action={isDone('production') ? 'Again' : 'Recall the Japanese'} onclick={() => ondrill(drill!.production, 'production')}
     />
   {/if}
@@ -217,14 +217,13 @@
     <button class="btn small ghost" disabled={!server.ai} onclick={() => onopen('story')}>Read</button>
   </li>
   <li>
-    <div><h2>Sentences {#if isDone('sentences')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? 'Translate a few made from your recent words' : noAi}<QuestNote quests={questsFor('sentences')} /></p></div>
+    <div><h2>Sentences {#if isDone('sentences')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? 'From your recent words' : noAi}<QuestNote quests={questsFor('sentences')} /></p></div>
     <button class="btn small ghost" disabled={!server.ai} onclick={() => onsentences()}>Translate</button>
   </li>
   {#if grammar.length}
     <li>
       <div>
         <h2>Grammar due</h2>
-        <p>{server.ai ? 'The story works these in and asks about them.' : 'Met in the story.'}</p>
         {#each grammar as g (g.id)}
           <details>
             <summary><span class="jp" lang="ja">{g.name}</span> {g.short}</summary>

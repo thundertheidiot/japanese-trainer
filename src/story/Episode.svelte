@@ -166,14 +166,13 @@
     <div class="actions">
       <button class="btn" onclick={() => go('read')}>Read the story</button>
       {#if canSpeak()}<button class="btn ghost" onclick={() => go('listen')}>Listen first</button>{/if}
-      {#if settings.trackProgress}<button class="btn ghost" onclick={known}>I know this already</button>{/if}
+      {#if settings.trackProgress}<button class="btn ghost" onclick={known}>I know this</button>{/if}
     </div>
   </div>
 {:else if phase === 'listen'}
   <div class="card">
-    <p>Listen to the episode without its text, and see how much you can follow.</p>
     <p class="muted" role="status">
-      {#if heardTo >= episode.lines.length}You've heard all of it.
+      {#if heardTo >= episode.lines.length}Finished
       {:else}Line {atLine + 1} of {episode.lines.length}{#if episode.lines[atLine].speaker}, <span class="jp">{episode.lines[atLine].speaker}</span>{/if}{/if}
     </p>
     <progress max={episode.lines.length} value={heardTo} aria-label="How much you've heard"></progress>
@@ -191,11 +190,11 @@
     <label class="muted"><input type="checkbox" bind:checked={() => settings.story.view === 'lines', (on) => (settings.story.view = on ? 'lines' : 'page')} /> Line by line</label>
     {#if settings.story.view === 'page'}<label class="muted"><input type="checkbox" bind:checked={settings.vertical} /> Vertical</label>{/if}
     {#if server.tutor && !asking}<button class="link" onclick={openTutor}>Ask the tutor</button>{/if}
-    {#if canSpeak()}<button class="link" onclick={() => playAll()}>{playing >= 0 ? 'Stop' : 'Listen to it all'}</button>{/if}
+    {#if canSpeak()}<button class="link" onclick={() => playAll()}>{playing >= 0 ? 'Stop' : 'Listen'}</button>{/if}
     {#if canSpeak() && playing < 0}<button class="link" onclick={() => go('listen')}>Listen without the text</button>{/if}
-    <span class="muted">Try to work out the meaning first. Tap a word to check after a short pause.{#if hasNew}{' '}<span class="dotted">Dotted</span> words are new.{/if}</span>
+    {#if hasNew}<span class="muted"><span class="dotted">Dotted</span> words are new</span>{/if}
   </div>
-  {#if missing}<p class="muted">Today's new grammar was to be <span class="jp">{missing.name}</span>, but the story ended up without it. It gets another chance next time.</p>{/if}
+  {#if missing}<p class="muted">The new grammar, <span class="jp">{missing.name}</span>, didn't make it into this episode.</p>{/if}
   {#if over}<p class="muted">{over === 1 ? 'One line has' : `${over} lines have`} more than one new word.</p>{/if}
   <div bind:this={text}>
     {#if settings.story.view === 'page'}
@@ -227,7 +226,7 @@
 {:else if phase === 'quiz'}
   <Quiz {questions} ondone={() => go('done')} />
 {:else if phase === 'done'}
-  <p role="status">{fresh ? 'Done for today. The story goes on tomorrow.' : 'Done.'}</p>
+  <p role="status">{fresh ? 'Done for today.' : 'Done.'}</p>
   <LookedUp day={episode.day} />
   {#if episode.ask && server.ai}<Reply day={episode.day} ask={episode.ask} bind:replies />{/if}
   <button class="btn ghost" onclick={() => go('read')}>Read it again</button>

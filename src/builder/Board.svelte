@@ -171,7 +171,7 @@
     >{@render face(t)}</button>
   {/each}
   {#if cursor === tiles.length}{@render cursorHere()}{/if}
-  {#if !tiles.length && !drag?.moving}<span class="empty">Drag or tap the pieces to build it here</span>{/if}
+  {#if !tiles.length && !drag?.moving}<span class="empty">Drag or tap the pieces</span>{/if}
 </div>
 
 {#if !locked}

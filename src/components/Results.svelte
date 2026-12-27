@@ -68,7 +68,7 @@
       <div class="pct">{pct}%</div>
       <div class="muted">{firstTry} of {total} right on the first try</div>
     {:else}
-      <div class="muted">Nothing to count this time.</div>
+      <div class="muted">Nothing answered.</div>
     {/if}
   </div>
 
@@ -93,8 +93,8 @@
     {#if missed.length}<button class="btn" class:ghost={!!onnext} onclick={onretry}>Retry missed ({missed.length})</button>{/if}
     {#if onlength && held.length}<button class="btn ghost" disabled={busy} onclick={practiceLength}>Practice long vowels and っ</button>{/if}
     {#if !onnext}
-      <button class="btn ghost" onclick={onagain}>Same set again <kbd class="keys">Enter</kbd></button>
-      <button class="btn ghost" onclick={onback}>Change set</button>
+      <button class="btn ghost" onclick={onagain}>Again <kbd class="keys">Enter</kbd></button>
+      <button class="btn ghost" onclick={onback}>Back</button>
     {/if}
   </div>
 </section>

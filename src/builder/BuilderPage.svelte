@@ -201,7 +201,6 @@
           </details></li>
         {/each}
       </ul>
-      {#if s.focus === 'next'}<p class="muted small">More join in once you use these well.</p>{/if}
     </Fold>
   </div>
   <StartBar size="{s.count} sentences" what={FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
@@ -267,11 +266,11 @@
       <button class="btn" disabled={!complete} onclick={submit}>Check</button>
     {/if}
   </div>
-  {#if !solved}<p class="muted small keys">Keys 1 to 0 and - are the particles, arrows move the cursor, Backspace takes out, Enter checks.</p>{/if}
+  {#if !solved}<p class="muted small keys">1 to 0 and -: particles. Arrows: move. Backspace: remove. Enter: check.</p>{/if}
 {:else if phase === 'done'}
   <h2 tabindex="-1" use:focus>{firstTry} of {s.count} right the first time</h2>
   {#if lessons.length}
-    <p class="muted">These will come up more often:</p>
+    <p class="muted">Missed</p>
     {#each lessons as l (l.point.id)}
       <div class="card">
         <p><span class="jp name">{l.point.name}</span> <span class="muted">{l.point.short}{l.times > 1 ? `, missed ${l.times} times` : ''}</span></p>
@@ -283,7 +282,7 @@
   {/if}
   <div class="actions left">
     <button class="btn" onclick={start}>More sentences</button>
-    <button class="btn ghost" onclick={() => (phase = 'setup')}>Change options</button>
+    <button class="btn ghost" onclick={() => (phase = 'setup')}>Back</button>
   </div>
 {/if}
 

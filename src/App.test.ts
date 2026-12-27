@@ -682,8 +682,8 @@ describe('practice of long vowels and っ', () => {
   })
 
   it.each([
-    ['the same set', slip, /^Same set again/, () => size() === 2],
-    ['the Garden', slip, 'Change set', inGarden],
+    ['the same set', slip, /^Again/, () => size() === 2],
+    ['the Garden', slip, 'Back', inGarden],
     ['all words', openWord, '← Back', () => text().includes('All words')],
     ['another word', openWord, /^学生/, () => document.querySelector('h1')!.textContent!.includes('学生')],
   ])("doesn't take the place of %s, opened meanwhile", async (_, open, meanwhile, there) => {

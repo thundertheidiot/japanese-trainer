@@ -49,7 +49,7 @@
 <h3>Sync with the Anki app</h3>
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 {#if !sync.username}
-  <p class="muted">With an Anki sync server you can review the same cards here and in Anki. Not AnkiWeb, which only allows Anki itself.</p>
+  <p class="muted">Needs your own Anki sync server. AnkiWeb doesn't work.</p>
   <form onsubmit={connect}>
     <label>Sync server <input class="text-input" bind:value={address} placeholder="sync.example.com" autocapitalize="off" autocorrect="off" spellcheck="false" required /></label>
     <label>Username <input class="text-input" bind:value={username} autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" required /></label>
@@ -59,7 +59,7 @@
 {:else}
   <p>{sync.username} on {sync.server.replace(/^https?:\/\/|\/$/g, '')}</p>
   {#if sync.choose}
-    <p><strong>The cards here and on the sync server don't match.</strong> That happens the first time, and after big changes to a deck. Which ones do you want to keep? The others are replaced, with their history.</p>
+    <p><strong>The cards here and on the sync server don't match.</strong> Which ones do you want to keep? The others are replaced, with their history.</p>
     <div class="row">
       <button class="btn small" disabled={busy} onclick={() => run(() => cardsApi.sync('there'))}>Keep the {total} here</button>
       <button class="btn small" disabled={busy} onclick={() => run(() => cardsApi.sync('here'))}>Keep the sync server's</button>
@@ -68,7 +68,7 @@
     <p class="muted" role="status">
       {#if busy}Syncing…
       {:else if sync.error}<span class="bad">{sync.error}</span>
-      {:else if sync.last}Synced {when(sync.last)}{sync.media ? '. Recordings and pictures are still on their way.' : ''}
+      {:else if sync.last}Synced {when(sync.last)}{sync.media ? '. Media is still loading.' : ''}
       {/if}
     </p>
   {/if}

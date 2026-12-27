@@ -4,8 +4,8 @@
   import { canSpeak, speakItem } from '../lib/speech.svelte'
   import type { QuizItem } from '../lib/quiz/types'
 
-  /** The word just answered, with reading and meaning. `empty` shows until there is one. */
-  let { item, empty = '', note = '' }: { item: QuizItem | null; empty?: string; note?: string } = $props()
+  /** The word just answered, with reading and meaning. */
+  let { item, note = '' }: { item: QuizItem | null; note?: string } = $props()
 </script>
 
 <div class="last" aria-live="polite">
@@ -18,12 +18,10 @@
         <span class="muted">{item.meaning}</span>
         {#if note}<span class="note">{note}</span>{/if}
         {#if canSpeak()}
-          <button class="link say" onclick={() => speakItem(item, true)} aria-label="Say it again" title="Say it again">🔊</button>
+          <button class="link" onclick={() => speakItem(item, true)}>Listen</button>
         {/if}
       </div>
     {/key}
-  {:else}
-    <span class="muted">{empty}</span>
   {/if}
 </div>
 
@@ -35,6 +33,5 @@
   .reveal { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; align-items: baseline; }
   .big { font-size: 1.4rem; font-weight: 700; color: var(--script-color); }
   .romaji { font-weight: 600; }
-  .say { font-size: 1rem; }
   .note { color: var(--warn); }
 </style>

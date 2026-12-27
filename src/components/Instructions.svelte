@@ -45,7 +45,7 @@
 
 <details>
   <summary>Instructions{#if text.trim()}{' '}<span class="muted">(set)</span>{/if}</summary>
-  <textarea bind:value={text} {oninput} onblur={save} rows="5" maxlength={MAX} aria-label="Instructions for {label}" placeholder="What you'd otherwise tell it every time"></textarea>
+  <textarea bind:value={text} {oninput} onblur={save} rows="5" maxlength={MAX} aria-label="Instructions for {label}"></textarea>
   <p class="muted">{hint}</p>
   {#if note}<p class:bad={failed} role={failed ? 'alert' : 'status'}>{note}</p>{/if}
 </details>

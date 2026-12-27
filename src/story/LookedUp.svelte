@@ -14,14 +14,14 @@
   <section class="card" aria-labelledby="looked-up">
     <h3 id="looked-up">Words you looked up</h3>
     {#if drilled.length}
-      {#if drilled.some((l) => isWaiting(l, history))}<p class="muted">Added to your trouble words in the Garden.</p>{/if}
+      {#if drilled.some((l) => isWaiting(l, history))}<p class="muted">Added to trouble words.</p>{/if}
       <ul>
         {#each drilled as l (l.id)}
           <li><span class="jp word">{l.text}</span> {#if l.reading !== l.text}<span class="jp">{l.reading}</span>{/if} · {l.meaning}</li>
         {/each}
       </ul>
     {/if}
-    {#if others.length}<p class="muted">Not added, as they can't be drilled: <span class="jp">{others.map((l) => l.text).join('、')}</span></p>{/if}
+    {#if others.length}<p class="muted">Not added: <span class="jp">{others.map((l) => l.text).join('、')}</span></p>{/if}
   </section>
 {/if}
 

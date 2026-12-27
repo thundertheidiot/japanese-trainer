@@ -120,13 +120,13 @@
       <!-- Pressing it leaves the focus where it is, so a phone keeps its keyboard open. -->
       <button class="btn small act" class:ghost={!missed && !input.trim()} onmousedown={(e) => e.preventDefault()} onclick={submit}>{missed ? 'Next' : input.trim() ? 'Check' : "I don't know"}</button>
     </div>
-    {#if hasMeanings && !missed}<LastWord item={last} empty="The meaning shows up after your answer." />{/if}
+    {#if hasMeanings && !missed}<LastWord item={last} />{/if}
       {#snippet ground()}
         <div class="score">
           <span class="ok">✓ {tracker.firstTryCorrect}</span>
           <span class="bad">✗ {tracker.misses}</span>
         </div>
-        <p class="hint keys">Enter or Space to submit (in sentences Space types a space until the sentence is complete). After a miss, press it again to continue.</p>
+        <p class="hint keys">Enter or Space: check. Esc: quit.</p>
       {/snippet}
     </Scene>
   {/if}

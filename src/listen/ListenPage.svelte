@@ -283,7 +283,7 @@
     {#if !count}<Choice label="How many" bind:value={s.count} options={[5, 10, 20].map((n) => ({ id: n, label: String(n) }))} />{/if}
   </div>
   {#if ready && !server.ai && s.what === 'sentence' && s.answer === 'meaning'}
-    <p class="muted small">There's no AI to check translations here. You compare them yourself.</p>
+    <p class="muted small">No AI set up: you mark your own answers.</p>
   {/if}
   <StartBar size="{count || s.count} recordings" what="{s.what === 'word' ? 'Words' : 'Sentences'}, {s.answer === 'heard' ? 'what you heard' : 'what it means'}" disabled={!ready} onstart={start} />
 {:else if phase === 'loading'}
@@ -305,7 +305,7 @@
     </div>
     {#if player.problem}
       <p class="warn" role="alert">
-        {player.problem === 'blocked' ? "Your browser didn't let the recording start by itself. Press Play to hear it." : "Your browser can't play this recording."}
+        {player.problem === 'blocked' ? 'Press Play to start.' : "Your browser can't play this recording."}
         {#if player.problem === 'broken' && !shown}<button class="link" onclick={skip}>Skip it</button>{/if}
       </p>
     {/if}
@@ -345,7 +345,7 @@
   <p class="muted small keys">Shift+Enter plays it again, Alt+Enter slower.</p>
 {:else if phase === 'done'}
   <h2>{log.filter((o) => o.right).length} of {log.length} right</h2>
-  {#if missing}<p class="muted">{missing === 1 ? '1 recording was' : `${missing} recordings were`} left out because the file is missing.</p>{/if}
+  {#if missing}<p class="muted">{missing === 1 ? '1 recording' : `${missing} recordings`} left out: no file.</p>{/if}
   {#each log.filter((o) => o.verdict !== 'correct') as o (o.clip.noteId)}
     <div class="card review">
       <div>
@@ -359,7 +359,7 @@
   {/each}
   <div class="actions left">
     <button class="btn" onclick={start}>Again</button>
-    <button class="btn ghost" onclick={quit}>Change options</button>
+    <button class="btn ghost" onclick={quit}>Back</button>
   </div>
 {/if}
 

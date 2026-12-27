@@ -71,7 +71,7 @@
       <h2 id="voice-title">Voices</h2>
       <button class="link" onclick={() => dialog.close()}>Close</button>
     </header>
-    {#if voice.error}<p class="bad" role="alert">{voice.error} The browser's own voice is used meanwhile. <button class="link" onclick={() => loadVoice(true)}>Try again</button></p>{/if}
+    {#if voice.error}<p class="bad" role="alert">{voice.error} Using the browser's voice. <button class="link" onclick={() => loadVoice(true)}>Try again</button></p>{/if}
     {#if voice.unsaved}<p class="bad" role="alert">{voice.unsaved}</p>{/if}
     {#if voice.info && s}
       {#each rows as row (row.id)}
@@ -102,7 +102,7 @@
       {#if s.main !== DEFAULT_VOICES.main || s.narrator !== DEFAULT_VOICES.narrator || Object.keys(s.cast).length}
         · <button class="link" onclick={() => changeVoice({ main: DEFAULT_VOICES.main, narrator: DEFAULT_VOICES.narrator, cast: null })}>Original voices</button>
       {/if}
-      <p class="muted small">The same on all your devices. A voice you haven't used yet takes a moment to start. {credits().join(', ')}</p>
+      <p class="muted small">{credits().join(', ')}</p>
     {:else if !voice.error}
       <p class="muted" role="status">Asking VOICEVOX…</p>
     {/if}

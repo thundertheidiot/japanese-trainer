@@ -177,8 +177,7 @@
     {#if models.length}
       <details class="models">
         <summary>Card fields</summary>
-        <p class="muted">Guessed from the names of the fields.</p>
-        {#each models as m (m.name)}
+          {#each models as m (m.name)}
           {@const map = fieldMap(m.name, m.fields)}
           <div class="model">
             <strong>{m.name}</strong> <span class="muted">{m.count} notes</span>
@@ -198,8 +197,8 @@
       </details>
     {/if}
     {#if notes}<p class="muted small">{notes.length.toLocaleString()} notes: <code>{query}</code></p>{/if}
-    {#if built.skipped}<p class="muted small">{built.skipped} skipped: no reading found (add a Reading or furigana field) or characters that can't be typed as romaji.</p>{/if}
-    {#if matching.length < chosen.length}<p class="muted small">{chosen.length - matching.length} left out: no English meaning. If there is one, pick its field under Card fields.</p>{/if}
+    {#if built.skipped}<p class="muted small">{built.skipped} skipped: no reading, or characters that can't be typed as romaji.</p>{/if}
+    {#if matching.length < chosen.length}<p class="muted small">{chosen.length - matching.length} left out: no English meaning. Check Card fields.</p>{/if}
     <p class="resets"><button class="link" disabled={!changed} onclick={reset}>Reset filters</button></p>
   </Fold>
 </div>
@@ -240,7 +239,6 @@
   .resets { margin: 10px 0 4px; }
   .models { margin-top: 8px; }
   .models summary { cursor: pointer; color: var(--accent); font-weight: 700; padding: 8px 0; }
-  .models p { margin: 0; }
   .model { margin-top: 12px; }
   .roles { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 6px; }
   .roles label { display: flex; flex-direction: column; gap: 5px; }

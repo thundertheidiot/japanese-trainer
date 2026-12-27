@@ -76,9 +76,9 @@
   <aside bind:this={panel} {@attach followHelp} aria-label="About this word">
     <div class="inner">
       <div class="scroll">
-        {#key open}<Recall prompt="What might this mean here?" answer="meaning" onreveal={() => open && onreveal?.(open)}><About {line} chunk={open} {words} /></Recall>{/key}
-        {#if english}<div class="extra"><Recall prompt="How would you put this line in English?" answer="translation"><p>{line.en}</p></Recall></div>{/if}
-        {#if pieces}<div class="extra"><Recall prompt="Can you work out how this line fits together?" answer="breakdown"><About {line} {words} /></Recall></div>{/if}
+        {#key open}<Recall answer="meaning" onreveal={() => open && onreveal?.(open)}><About {line} chunk={open} {words} /></Recall>{/key}
+        {#if english}<div class="extra"><Recall answer="translation"><p>{line.en}</p></Recall></div>{/if}
+        {#if pieces}<div class="extra"><Recall answer="breakdown"><About {line} {words} /></Recall></div>{/if}
       </div>
       <div class="foot">
         <Tools {line} bind:english bind:pieces />

@@ -34,7 +34,7 @@
   <form onsubmit={save}>
     <textarea rows="3" maxlength="500" aria-label="What you want from the story" placeholder="A trip to the sea, a mystery, less about food…"
       bind:value={() => now.text, (text) => (draft = { ...now, text })}></textarea>
-    <label class="muted"><input type="checkbox" bind:checked={() => now.keep, (keep) => (draft = { ...now, keep })} /> Use for every episode, not just the next</label>
+    <label class="muted"><input type="checkbox" bind:checked={() => now.keep, (keep) => (draft = { ...now, keep })} /> For every episode</label>
     <div class="actions">
       <button class="btn small" disabled={disabled || saving || !draft}>Save</button>
       <span class="muted" role="status">{#if !draft && saved.text}Saved for {saved.keep ? 'every episode' : 'the next episode'}.{/if}</span>

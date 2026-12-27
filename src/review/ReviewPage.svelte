@@ -277,12 +277,11 @@
   </Scene>
 {:else if view && !ended}
   <div class="done">
-    <h2>{answered ? 'Done for now' : 'Nothing to review right now'}</h2>
+    <h2>{answered ? 'Done for now' : 'Nothing to review'}</h2>
     <p class="muted" role="status">
-      {saved === 'saving' ? 'Saving…' : 'Your answers are saved.'}
+      {saved === 'saving' ? 'Saving…' : 'Saved'}
     </p>
     {#if unsynced}<p class="muted">{unsynced}</p>{/if}
-    {#if enough && view.card}<p class="muted">The rest stay due, in the Reviews bed.</p>{/if}
     {#if !onfinish}<button class="btn" disabled={saved === 'saving'} onclick={onclose}>Back to the garden</button>{/if}
   </div>
 {:else if !error}

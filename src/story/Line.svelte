@@ -22,11 +22,11 @@
   <p class="ja jp" class:furigana={settings.story.furigana}><Words {line} {open} onpick={(c) => (open = c)} /></p>
   {#if open}
     {#key open}
-      <div class="about"><Recall prompt="What might this mean here?" answer="meaning" onreveal={() => open && onreveal?.(open)}><About {line} chunk={open} {words} /></Recall></div>
+      <div class="about"><Recall answer="meaning" onreveal={() => open && onreveal?.(open)}><About {line} chunk={open} {words} /></Recall></div>
     {/key}
   {/if}
-  {#if english}<div class="about"><Recall prompt="How would you put this line in English?" answer="translation"><p>{line.en}</p></Recall></div>{/if}
-  {#if pieces}<div class="about"><Recall prompt="Can you work out how this line fits together?" answer="breakdown"><About {line} {words} /></Recall></div>{/if}
+  {#if english}<div class="about"><Recall answer="translation"><p>{line.en}</p></Recall></div>{/if}
+  {#if pieces}<div class="about"><Recall answer="breakdown"><About {line} {words} /></Recall></div>{/if}
   <Tools {line} bind:english bind:pieces />
 </li>
 

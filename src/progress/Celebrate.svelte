@@ -28,10 +28,10 @@
 {#if up && progress.now}
   <dialog bind:this={dialog} onclose={() => (progress.levelUp = null)} onkeydown={(e) => e.stopPropagation()} aria-labelledby="level-up">
     {#if !calm}<div class="confetti" aria-hidden="true">{#each PIECES as p, i (i)}<i style="left:{p.x}%; animation-delay:{p.wait}s; --turn:{p.turn}deg; background:var({p.color})"></i>{/each}</div>{/if}
-    <p class="muted">{up.first ? 'Everything you did so far counts. You start at' : 'Level up'}</p>
+    <p class="muted">{up.first ? 'You start at' : 'Level up'}</p>
     <h2 id="level-up">Level {up.level}</h2>
     <p class="rank"><span class="jp" lang="ja">{progress.now.rank.ja}</span> {progress.now.rank.en}</p>
-    <button class="btn" onclick={() => dialog?.close()}>{up.first ? "Let's go" : 'Keep going'}</button>
+    <button class="btn" onclick={() => dialog?.close()}>Close</button>
   </dialog>
 {/if}
 

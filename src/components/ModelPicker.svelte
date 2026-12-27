@@ -7,7 +7,7 @@
   /** Which AI model does what, and what it's told. The same on all devices. */
   const TASKS: { id: AiTask; label: string; hint: string }[] = [
     { id: 'story', label: 'Story', hint: 'From the next episode on.' },
-    { id: 'sentences', label: 'Sentences and answers', hint: 'From the next conversation on: tomorrow, or after Start fresh on the Sentences page.' },
+    { id: 'sentences', label: 'Sentences and answers', hint: 'From tomorrow, or after Start fresh under Translate sentences.' },
     ...(server.tutor ? [{ id: 'tutor' as const, label: 'Story tutor', hint: 'For episodes you haven\'t asked about yet.' }] : []),
   ]
 
