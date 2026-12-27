@@ -1,12 +1,15 @@
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { isNegative, readClause, tenseOf } from './grammar-english.ts'
 import { adjForms, verbForms } from './grammar-forms.ts'
 import { wrongLabels } from './grammar-labels.ts'
 import { chooseGrammar, findGrammar, GRAMMAR, grammarItemId, grammarQuestions, type GrammarQuestion, type Token } from './grammar.ts'
 import { afterAnswer } from './schedule.ts'
 import type { ItemStat } from './types.ts'
+
+// Many questions over many seeds, which takes a slow CI machine about five seconds.
+vi.setConfig({ testTimeout: 60_000 })
 
 // The real tokenizer and dictionary: the rules are only as good as what IPADIC says.
 const require = createRequire(import.meta.url)
