@@ -5,6 +5,7 @@
   import MixupsPage from './mixups/MixupsPage.svelte'
   import StoryPage from './story/StoryPage.svelte'
   import Login from './components/Login.svelte'
+  import NoRoom from './components/NoRoom.svelte'
   import Results from './components/Results.svelte'
   import SettingsMenu from './components/SettingsMenu.svelte'
   import { hush } from './lib/speech.svelte'
@@ -258,8 +259,10 @@
 <svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && void loadVoice(true)} />
 
 <main>
-  {#if session}<SessionBar plan={session.plan} at={session.at} done={stepDone} waiting={phase === 'wait' || (phase === 'review' && settling)} onnext={nextStep} onend={endSession} />{/if}
-  {#if !ready}
+  {#if session && !server.noRoom}<SessionBar plan={session.plan} at={session.at} done={stepDone} waiting={phase === 'wait' || (phase === 'review' && settling)} onnext={nextStep} onend={endSession} />{/if}
+  {#if server.noRoom}
+    <NoRoom />
+  {:else if !ready}
     <!-- Asking the server who you are takes a moment; don't flash a page you may not see. -->
   {:else if server.loginNeeded && phase === 'setup'}
     <Login />
@@ -334,8 +337,8 @@
   {/if}
 </main>
 <Celebrate />
-{#if cardsDialog.open}<CardsDialog onclose={() => (cardsDialog.open = false)} />{/if}
-{#if pickingVoice}<VoicePicker onclose={() => (pickingVoice = false)} />{/if}
+{#if cardsDialog.open && !server.noRoom}<CardsDialog onclose={() => (cardsDialog.open = false)} />{/if}
+{#if pickingVoice && !server.noRoom}<VoicePicker onclose={() => (pickingVoice = false)} />{/if}
 
 <style>
   main { min-height: 100dvh; display: flex; flex-direction: column; padding-top: 8px; }

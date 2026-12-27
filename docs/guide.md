@@ -189,6 +189,7 @@ Each account has files of its own, so one can't see into another by a forgotten 
 else, and `cards/<account>/`. `server/learners.ts` opens them. A route gets the `Learner` of whoever is asking, and has no other way to a profile.
 
 A browser that two people use keeps their things apart, too: `src/lib/account.ts` puts one account's local storage aside when another one logs in.
+When the storage is too full for that, everything stays as it was and the page only says so: it neither shows nor sends anything of the other account's.
 `/mcp` and the API token are the owner's.
 
 ### Cards

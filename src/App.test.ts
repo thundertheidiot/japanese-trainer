@@ -24,6 +24,17 @@ async function allButOne() {
   for (let i = 1; i < MOST.review; i++) await grade('Good')
 }
 
+it("shows only a message when the things of another account can't be put aside", async () => {
+  await openApp(fake)
+  await press('Start today')
+  // As when the app was opened offline, and the server says later who is logged in.
+  const { server } = await import('./lib/server.svelte')
+  server.noRoom = true
+  await until(() => text().includes("This browser's storage is full"), 'the message')
+  expect([bar(), button('Garden'), !!button('Log out')]).toEqual([null, undefined, true])
+  server.noRoom = false
+})
+
 describe('from step to step', () => {
   it('goes through the whole plan, and ends in the Garden', async () => {
     await openApp(fake)
