@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anki::collection::{Collection, CollectionBuilder};
 use anki::config::BoolKey;
+use anki::decks::tree::get_deck_in_tree;
 use anki::decks::{DeckId, DeckKind};
 use anki::error::AnkiError;
 use anki::import_export::package::{import_colpkg, ImportAnkiPackageOptions, UpdateCondition};
@@ -13,7 +14,7 @@ use anki::ops::Op;
 use anki::scheduler::answering::{CardAnswer, Rating};
 use anki::scheduler::states::SchedulingStates;
 use anki::search::SortMode;
-use anki::timestamp::TimestampMillis;
+use anki::timestamp::{TimestampMillis, TimestampSecs};
 use serde_json::{json, Map, Value};
 
 use crate::sync;
@@ -242,13 +243,15 @@ fn reviews(col: &mut Collection, deck: &str, after: i64) -> Outcome {
     Ok(json!(rows.collect::<Result<Vec<_>, _>>().map_err(sql)?))
 }
 
+/// What is left today, as in Anki's list of decks. It selects none of them: that would end undoing the last answer.
 fn stats(col: &mut Collection, params: &Value) -> Outcome {
+    let tree = col.deck_tree(Some(TimestampSecs::now()))?;
     let mut out = Map::new();
     for name in params["decks"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         let id = deck_id(col, name)?;
-        select(col, name)?;
-        let q = col.get_queued_cards(0, false)?;
-        out.insert(id.to_string(), json!({ "deck_id": id.0, "name": name, "new_count": q.new_count, "learn_count": q.learning_count, "review_count": q.review_count }));
+        // Anki leaves out the default deck while it's empty.
+        let left = get_deck_in_tree(tree.clone(), id).unwrap_or_default();
+        out.insert(id.to_string(), json!({ "deck_id": id.0, "name": name, "new_count": left.new_count, "learn_count": left.learn_count, "review_count": left.review_count }));
     }
     Ok(Value::Object(out))
 }

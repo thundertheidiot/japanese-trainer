@@ -46,6 +46,31 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it("opens nothing and sends nothing when another account's things can't be put aside", async () => {
+  const mine = JSON.stringify({ x: stat(1) })
+  const stored = new Map([['trainer:account', 'a'], ['japanese:history:v1', mine]])
+  vi.stubGlobal('localStorage', {
+    get length() { return stored.size },
+    key: (i: number) => [...stored.keys()][i] ?? null,
+    getItem: (k: string) => stored.get(k) ?? null,
+    removeItem: (k: string) => void stored.delete(k),
+    setItem(k: string, v: string) {
+      if (k.startsWith('trainer:of:')) throw new DOMException('full', 'QuotaExceededError')
+      stored.set(k, v)
+    },
+  })
+  instead = (path) => (path === '/api/config' ? Response.json({ app: 'japanese-trainer', login: { account: 'b', user: 'B', tier: 'member' } }) : null)
+  vi.resetModules()
+  const tab = await import('./server.svelte')
+  let ready = false
+  void tab.serverReady.then(() => (ready = true))
+  void tab.syncHistory()
+  await vi.waitFor(() => expect(tab.server.noRoom).toBe(true))
+  await new Promise((r) => setTimeout(r, 20))
+  expect([ready, tab.server.online, asked]).toEqual([false, false, []])
+  expect([...stored]).toEqual(expect.arrayContaining([['trainer:account', 'a'], ['japanese:history:v1', mine]]))
+})
+
 it('gets everything once, then only what is new', async () => {
   put('a', { last: 1, stat: stat(1) })
   const tab = await openTab()

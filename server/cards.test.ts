@@ -96,6 +96,20 @@ describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages m
     await expect(call('answer', { deck: DECK, cardId: 1, log: 0, grade: 3, took: 0 })).rejects.toThrow(CardConflict)
   })
 
+  it('leaves the last answer to be undone when the reviews of another deck are read', async () => {
+    await send(fixture('scheduled.apkg'))
+    const { call } = learners.of(who).cards
+    let s = await post<ReviewState>('/api/review/start')
+    const first = s.card!
+    const before = s.counts
+    s = await post<ReviewState>('/api/review/answer', { session: s.session, turn: s.turn, grade: 3 })
+    expect(await ankiReviews(call, 'Default', 30)).toMatchObject({ deck: 'Default', leftToday: { new: 0, learning: 0, review: 0 } })
+    // The same as while reviewing.
+    expect((await ankiReviews(call, DECK, 30)).leftToday).toEqual(s.counts)
+    s = await post<ReviewState>('/api/review/undo', { session: s.session, turn: s.turn })
+    expect(s).toMatchObject({ card: first, counts: before, canUndo: false })
+  })
+
   it('moves a whole collection here', async () => {
     await send(fixture('plain.apkg'))
     expect(await (await send(fixture('whole.colpkg'), '?whole')).json()).toMatchObject({ added: 25 })

@@ -2,7 +2,7 @@ import type {
   AiModels, AiTask, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
-import { switchAccount } from './account'
+import { NoRoom, switchAccount } from './account'
 import { history, refreshHistory, updateHistory } from './history.svelte'
 import { outbox, refreshOutbox, updateOutbox } from './outbox.svelte'
 import { settings } from './settings.svelte'
@@ -24,6 +24,8 @@ export const server = $state({
   /** Logged in, but not as the owner: the AI isn't part of the account. */
   member: false,
   loginNeeded: false,
+  /** The things of whoever used this browser before can't be put aside, so nothing may be shown or sent. */
+  noRoom: false,
 })
 
 /** An error reply from the server. */
@@ -65,14 +67,22 @@ const RETRY = 30_000
 let unreachable = false
 let retry: ReturnType<typeof setTimeout> | undefined
 
+/** Nothing of the page may start with somebody else's things. */
+const never = () => new Promise<void>(() => {})
+
 const connect = (): Promise<void> => call<ServerConfig>('/api/config', undefined, AbortSignal.timeout(PATIENCE)).then(
   (c) => {
     unreachable = false
     if (c.app !== 'japanese-trainer') return
-    if (c.login?.account && switchAccount(c.login.account)) {
-      location.reload()
-      // Nothing of the page may start with somebody else's things.
-      return new Promise<void>(() => {})
+    try {
+      if (c.login?.account && switchAccount(c.login.account)) {
+        location.reload()
+        return never()
+      }
+    } catch (e) {
+      if (!(e instanceof NoRoom)) throw e
+      server.noRoom = true
+      return never()
     }
     server.online = true
     server.ai = c.ai
