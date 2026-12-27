@@ -33,6 +33,8 @@ rustPlatform.buildRustPackage {
   preBuild = ''
     # Anki brings the SQLite it was tested with.
     unset LIBSQLITE3_SYS_USE_PKG_CONFIG
+    # See .cargo/config.toml.
+    export DESCRIPTORS_BIN="$NIX_BUILD_TOP/anki_descriptors.bin"
     ln -s ${anki}/proto ${anki}/ftl "$NIX_BUILD_TOP/"
     ln -s ${anki}/.version "$NIX_BUILD_TOP/cargo-vendor-dir/"
   '';

@@ -1,0 +1,3 @@
+# Anki's build scripts pass each other a file. Where they look for it otherwise depends on how cargo lays out its build directory, which newer versions changed.
+[env]
+DESCRIPTORS_BIN = { value = "cards/target/anki_descriptors.bin", relative = true }
