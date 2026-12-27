@@ -178,6 +178,22 @@ describe('from step to step', () => {
   })
 })
 
+describe('words looked up in the story', () => {
+  it('are asked in the trouble words, and are gone once answered', async () => {
+    fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    const [{ id, word, reading, meaning }] = cards('雪')
+    localStorage.setItem('japanese:lookups:v1', JSON.stringify({ list: [{ day: '2026-01-01', id: `anki:${id}`, at: 1, joined: 2, text: word, reading, meaning }] }))
+    await openApp(fake)
+    expect(text()).toContain('1 looked up in the story')
+    await press('Start today')
+    expect(bar()!.step).toBe('drill')
+    expect(await play()).toEqual(['雪'])
+    await press('End session')
+    await until(() => !text().includes('Planning…'), 'the plan')
+    expect(text()).not.toContain('looked up in the story')
+  })
+})
+
 describe('the duel', () => {
   it('is about what was just mixed up in the trouble words', async () => {
     fake.due = fake.answers = []

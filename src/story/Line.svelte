@@ -8,8 +8,8 @@
   import Tools from './Tools.svelte'
   import Words from './Words.svelte'
 
-  /** `reading`: it's being read aloud as part of the whole story. */
-  let { line, index, words, reading = false }: { line: StoryLine; index: number; words: StudyWord[]; reading?: boolean } = $props()
+  /** `reading`: it's being read aloud as part of the whole story. `onreveal`: the meaning of a word was shown. */
+  let { line, index, words, reading = false, onreveal }: { line: StoryLine; index: number; words: StudyWord[]; reading?: boolean; onreveal?: (c: Chunk) => void } = $props()
 
   // Raw: a proxy would never equal the chunk it stands for, so a second tap wouldn't close it.
   let open = $state.raw<Chunk | null>(null)
@@ -22,7 +22,7 @@
   <p class="ja jp" class:furigana={settings.story.furigana}><Words {line} {open} onpick={(c) => (open = c)} /></p>
   {#if open}
     {#key open}
-      <div class="about"><Recall prompt="What might this mean here?" answer="meaning"><About {line} chunk={open} {words} /></Recall></div>
+      <div class="about"><Recall prompt="What might this mean here?" answer="meaning" onreveal={() => open && onreveal?.(open)}><About {line} chunk={open} {words} /></Recall></div>
     {/key}
   {/if}
   {#if english}<div class="about"><Recall prompt="How would you put this line in English?" answer="translation"><p>{line.en}</p></Recall></div>{/if}

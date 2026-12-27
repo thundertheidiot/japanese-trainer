@@ -48,6 +48,20 @@ export interface HistoryRow {
   stat: ItemStat | null
 }
 
+/** A word whose meaning was looked up while reading an episode. Once for each word of an episode, and never an answer. */
+export interface StoryLookup {
+  /** The episode's. */
+  day: string
+  /** Item id without the skill, or `word:…` for a word that is on no card and not in the dictionary. */
+  id: string
+  at: number
+  text: string
+  reading: string
+  meaning: string
+  /** When the episode was finished, which makes it a trouble word. */
+  joined?: number
+}
+
 export interface SyncRequest {
   /** Items whose progress was reset, with when. */
   resets: Record<string, number>
@@ -57,6 +71,8 @@ export interface SyncRequest {
   known?: Record<string, number>
   events: StudyEvent[]
   rounds?: StudyRound[]
+  /** New ones, and ones whose episode was finished. */
+  lookups?: StoryLookup[]
   /** `cursor` of the last reply, to get only what changed since. Without it, or when the server no longer knows it, everything comes. */
   since?: string
   /** Whose they are, as somebody else may have logged in since in another tab. */
@@ -65,6 +81,8 @@ export interface SyncRequest {
 export interface SyncResponse {
   /** Changed since `since`, and every item the request was about. */
   rows: Record<string, HistoryRow>
+  /** All that still matter, or nothing when they are the same as at `since`. */
+  lookups?: StoryLookup[]
   cursor: string
 }
 

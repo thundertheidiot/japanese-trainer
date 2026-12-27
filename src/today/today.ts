@@ -1,6 +1,7 @@
 import { skillId, splitSkill, type Skill } from '../../server/schedule'
 import type { VocabEntry } from '../data/vocab/types'
 import { history } from '../lib/history.svelte'
+import { waitingIds } from '../lib/lookups.svelte'
 import { hasMeaning } from '../lib/quiz/meaning'
 import type { QuizItem } from '../lib/quiz/types'
 import { hasLength, isLength, slipsIn } from '../lib/quiz/slip'
@@ -91,11 +92,14 @@ export interface Drill {
   /** Where the words in `meaning` come from, for the page to say so. */
   stuck: number
   failed: number
+  looked: number
   trouble: number
 }
 
 /** Most words in a drill that are there because they keep failing: they come every day, and should leave room for others. */
 const MAX_STUCK = 5
+/** Words looked up in the story that have a place however much was failed, right after the first few of that: the day's session takes only the top of the list. */
+const MIN_LOOKED = 5
 
 /** Words on cards that have kept failing in Anki for weeks, worst first. Only the server has Anki's log. */
 export async function stuckWords(url: string | null, max = Infinity): Promise<VocabEntry[]> {
@@ -108,7 +112,7 @@ export async function stuckWords(url: string | null, max = Infinity): Promise<Vo
 }
 
 /**
- * Meaning: words that keep failing in Anki, then ones failed there since yesterday, then meanings missed here, then (only if
+ * Meaning: words that keep failing in Anki, then ones failed there since yesterday, then meanings looked up in the story or missed here, then (only if
  * there are none of these) this week's words. Reading: what was misread here, and failed cards without English, such as kana.
  */
 export async function buildDrill(url: string | null): Promise<Drill> {
@@ -116,17 +120,22 @@ export async function buildDrill(url: string | null): Promise<Drill> {
   const [keep, lately] = await Promise.all([stuckWords(url, MAX_STUCK).catch(() => []), url ? findWords(url, 'rated:2:1') : []])
   const kept = new Set(keep.map((e) => e.id))
   const all = [...keep, ...lately.filter((e) => !kept.has(e.id))]
-  const failed = all.filter((e) => hasMeaning(e.meaning)).slice(0, DRILL_SIZE)
   const unread = all.filter((e) => !hasMeaning(e.meaning))
   const have = new Set(all.map((e) => e.id))
   const missed = (skill: Skill) => troubleIds(history, Date.now(), skill)
   const due = [...missed('production'), ...dueIds(history, 'production')]
   // The meaning of a failed card is asked for anyway. Its reading, or the word itself, may be another problem.
-  const ids = { meaning: missed('meaning').filter((id) => !have.has(id)), reading: missed('reading'), production: [...new Set(due)] }
-  const [forMeaning, forReading, forProduction] = await Promise.all([ids.meaning, ids.reading, ids.production].map((some) => entriesById(some, url)))
+  const waiting = waitingIds(history).filter((id) => !have.has(id))
+  const ids = { waiting, meaning: missed('meaning').filter((id) => !have.has(id) && !waiting.includes(id)), reading: missed('reading'), production: [...new Set(due)] }
+  const [forWaiting, forMeaning, forReading, forProduction] = await Promise.all([ids.waiting, ids.meaning, ids.reading, ids.production].map((some) => entriesById(some, url)))
 
-  const trouble = ids.meaning.map((id) => forMeaning.get(id)).filter((e) => !!e && hasMeaning(e.meaning)).slice(0, DRILL_SIZE - failed.length) as VocabEntry[]
-  let meaning = [...failed, ...trouble]
+  const askable = (some: string[], from: Map<string, VocabEntry>) => some.map((id) => from.get(id)).filter((e) => !!e && hasMeaning(e.meaning)) as VocabEntry[]
+  const looked = askable(ids.waiting, forWaiting)
+  const first = looked.slice(0, MIN_LOOKED)
+  const failed = all.filter((e) => hasMeaning(e.meaning)).slice(0, DRILL_SIZE - first.length)
+  const trouble = askable(ids.meaning, forMeaning).slice(0, DRILL_SIZE - failed.length - first.length)
+  const more = looked.slice(MIN_LOOKED).slice(0, DRILL_SIZE - failed.length - first.length - trouble.length)
+  let meaning = [...failed.slice(0, MAX_STUCK), ...first, ...failed.slice(MAX_STUCK), ...trouble, ...more]
   if (!meaning.length && url) meaning = shuffle((await findWords(url, 'rated:7')).filter((e) => hasMeaning(e.meaning))).slice(0, 10)
 
   const kana = new Map(buildKanaPool(ALL_KANA).map((k) => [k.id, k]))
@@ -141,7 +150,7 @@ export async function buildDrill(url: string | null): Promise<Drill> {
   const item = (e: VocabEntry | QuizItem) => ('text' in e ? toQuizItem(e, { showFurigana: false, shared }) : e)
   const items = (some: (VocabEntry | QuizItem)[]) => some.map(item).filter((i) => !!i)
   const stuck = failed.filter((e) => kept.has(e.id)).length
-  return { meaning: items(meaning), reading: items(reading), production: items(production), again: again.length, stuck, failed: failed.length - stuck, trouble: trouble.length }
+  return { meaning: items(meaning), reading: items(reading), production: items(production), again: again.length, stuck, failed: failed.length - stuck, looked: first.length + more.length, trouble: trouble.length }
 }
 
 const LENGTH_SIZE = 10

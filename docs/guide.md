@@ -117,6 +117,12 @@ In both reader views, tapping a word asks you to guess its meaning from context 
 **Show meaning** lets you check. A line's translation and breakdown work the same way, so you can still get
 help when you're stuck.
 
+A word whose meaning you've shown this way counts as looked up, once per episode (`src/lib/lookups.svelte.ts`). Names, particles and just opening the panel
+don't. When you finish the episode, after its questions, the end page lists these words and they join the trouble words. A lookup isn't an answer: it has a table of its own
+(`lookups`), syncs with the rest through `/api/sync`, and changes no schedule, accuracy or streak. The next answer about the word's meaning, right or
+wrong, settles it, and from then on it's treated like any other word. Words that are on none of your cards are drilled from the built-in dictionary, unless
+`DRILL_DICTIONARY` is off; those the dictionary lacks are only listed. With **Track progress** off nothing is noted.
+
 **Listen first** plays an episode without its text, with buttons to repeat a line, go back one, or slow it down.
 
 After reading come up to four questions about what happened, which the AI writes along with the episode (`plotQuestions`). One whose line had to be
@@ -473,9 +479,9 @@ with a suffix (`anki:1#meaning`, `anki:1#listening`, `anki:1#production`; `skill
 - **Speed typing** scores a word when the run ends, so one fixed with Backspace counts as right. A word ended by
   accident is a slip: it costs speed, but isn't stored and doesn't touch the schedule. The rule is in
   `src/modes/type/slips.ts`.
-- **Trouble words** on the Garden page asks for the meaning of words you failed in Anki, plus meanings you missed here. Up to five words
+- **Trouble words** on the Garden page asks for the meaning of words you failed in Anki, plus meanings you looked up in the story or missed here. Up to five words
   that keep failing come first, every day: cards failed on three days or five times in the last 30 days, until you've had three days with them without a
-  miss (`stuckCards` in `server/learner.ts`; it needs the server, which has Anki's log). What you misread here, and words to recall
+  miss (`stuckCards` in `server/learner.ts`; it needs the server, which has Anki's log). Up to five looked-up words always get a place (`MIN_LOOKED` in `src/today/today.ts`). What you misread here, and words to recall
   from English, get drills of their own below that.
 
 ### Mistakes

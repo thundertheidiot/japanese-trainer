@@ -1,11 +1,18 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
 
-  let { prompt, answer, children }: { prompt: string; answer: string; children: Snippet } = $props()
+  /** `onreveal`: the answer was asked for, not just the prompt opened. */
+  let { prompt, answer, onreveal, children }: { prompt: string; answer: string; onreveal?: () => void; children: Snippet } = $props()
 
   const PAUSE_MS = 3000
   let ready = $state(false)
   let revealed = $state(false)
+
+  function toggle() {
+    if (!ready) return
+    revealed = !revealed
+    if (revealed) onreveal?.()
+  }
 
   $effect(() => {
     const timer = setTimeout(() => (ready = true), PAUSE_MS)
@@ -14,7 +21,7 @@
 </script>
 
 {#if !revealed}<p class="muted">{prompt}</p>{/if}
-<button class="link" aria-expanded={revealed} aria-disabled={!ready} onclick={() => { if (ready) revealed = !revealed }}>
+<button class="link" aria-expanded={revealed} aria-disabled={!ready} onclick={toggle}>
   {revealed ? 'Hide' : 'Show'} {answer}{#if !ready}{' '}(wait a moment){/if}
 </button>
 <div role="status">{#if revealed}{@render children()}{/if}</div>

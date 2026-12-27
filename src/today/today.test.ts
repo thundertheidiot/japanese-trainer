@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { history, recordAnswer, resetHistory } from '../lib/history.svelte'
+import { addLookups, joinLookups } from '../lib/lookups.svelte'
 import { server } from '../lib/server.svelte'
 import { outbox } from '../lib/outbox.svelte'
 import { hasLength } from '../lib/quiz/slip'
@@ -91,6 +92,39 @@ it('asks again how a word is read that is failed in Anki too, and for the Japane
   expect(d.meaning.map((i) => i.id)).toEqual(['anki:6'])
   expect(d.reading.map((i) => i.id)).toEqual(['anki:6'])
   expect(d.production.map((i) => i.id)).toEqual(['anki:3'])
+})
+
+const lookUp = (...ids: string[]) => addLookups(ids.map((id, i) => ({ day: '2026-12-01', id, at: 100 + i, text: '', reading: '', meaning: 'x' })))
+
+it('asks for words looked up in the story once the episode is finished, until they are answered', async () => {
+  fakeAnki({ 'rated:2:1': [1], 'nid:': [1, 3, 4, 6], '聞く': [1, 2] })
+  lookUp('anki:1', 'anki:4', 'vocab:一致|いっち', 'word:ぬぬ|ぬぬ')
+  miss('anki:3#meaning')
+  expect(await buildDrill('x')).toMatchObject({ looked: 0, trouble: 1 })
+  joinLookups('2026-12-01')
+  const d = await buildDrill('x')
+  // The one failed in Anki is asked anyway.
+  expect(d.meaning.map((i) => i.id)).toEqual(['anki:1', 'anki:4', 'vocab:一致|いっち', 'anki:3'])
+  expect(d).toMatchObject({ failed: 1, looked: 2, trouble: 1 })
+  recordAnswer({ id: 'anki:4#meaning', prompt: '猫' }, true, { now: 200, mode: 'meaning' })
+  recordAnswer({ id: 'vocab:一致|いっち#meaning', prompt: '一致' }, false, { now: 200, mode: 'meaning' })
+  const next = await buildDrill('x')
+  // Right is done with; wrong is a miss like any other.
+  expect(next.meaning.map((i) => i.id).sort()).toEqual(['anki:1', 'anki:3', 'vocab:一致|いっち'])
+  expect(next).toMatchObject({ looked: 0, trouble: 2 })
+})
+
+it('has room for looked-up words however much was failed', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => 100 + i)
+  for (const id of many) NOTES[id] = [`語${id}`, 'ご', 'word', '']
+  fakeAnki({ 'rated:2:1': many, 'nid:': [3, 4] })
+  lookUp('anki:3', 'anki:4')
+  joinLookups('2026-12-01')
+  const d = await buildDrill('x')
+  expect(d.meaning).toHaveLength(15)
+  // The day's session takes the first ten.
+  expect(d.meaning.slice(0, 10).map((i) => i.id)).toEqual(expect.arrayContaining(['anki:3', 'anki:4']))
+  expect(d).toMatchObject({ failed: 13, looked: 2 })
 })
 
 const right = (id: string, at: number) => recordAnswer({ id, prompt: '' }, true, { now: at, mode: 'meaning' })
