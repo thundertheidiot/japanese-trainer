@@ -238,8 +238,9 @@ In AnkiDroid it goes under **Settings › Sync › Custom sync server**.
 - An address without `https://` is only tried over plain http when it can't be outside a network: a private address, a name without a dot, or one like `.lan`.
 - The password isn't stored, only the key that the sync server gives for it. That is in the account's database.
 - Not AnkiWeb, whose [terms](https://ankiweb.net/account/terms) allow only Anki's own apps.
-- The trainer connects from inside your network. So members can only name servers with a public address, or the one in `ankiSyncUrl` (`ANKI_SYNC_URL`). The owner can name any. With
-  `allowedNetworks` set, that has to cover it too.
+- The trainer connects from inside your network. So members can only name servers with a public IPv4 address, or the one in `ankiSyncUrl` (`ANKI_SYNC_URL`). IPv6 doesn't
+  count, as devices at home often have public addresses there. The owner can name any. With `allowedNetworks` set, that has to cover it too.
+- After connecting to another sync server, or as another user, all recordings are compared again. `collection.media-of` says whose the last ones were.
 
 The code is in `cards/src/sync.rs`, with Anki's own client, and `server/sync.ts`. `server/sync.test.ts` tries it against the real server when `ANKI_SYNC_SERVER` names that program,
 as does the VM test.

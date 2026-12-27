@@ -54,6 +54,9 @@ export class CardSync {
   #synced: (replaced: boolean) => Promise<void>
   #running: Promise<void> | null = null
   #media: Promise<void> | null = null
+  /** Whose recordings those are, and whose are next, after connecting to another server meanwhile. */
+  #mediaOf: Kept | null = null
+  #mediaNext: Kept | null = null
   #tried = 0
   #error = ''
   #mediaError = ''
@@ -170,20 +173,39 @@ export class CardSync {
       this.#error = readable(e)
       return
     }
-    // They may have disconnected meanwhile.
-    if (this.#kept?.key === kept.key) this.#store.setSetting(SETTING, { ...kept, last: Date.now() } satisfies Kept)
-    // Recordings can take long the first time, and nobody has to wait for them.
-    if (this.#media) return
+    // They may have disconnected meanwhile, or connected to another server, where the same login can have the same key.
+    if (samePlace(this.#kept, kept) && this.#kept?.key === kept.key) this.#store.setSetting(SETTING, { ...kept, last: Date.now() } satisfies Kept)
+    this.#syncMedia(kept)
+  }
+
+  /** Recordings can take long the first time, and nobody has to wait for them. */
+  #syncMedia(kept: Kept): void {
+    if (!samePlace(this.#kept, kept)) return
+    if (this.#media) {
+      if (!samePlace(this.#mediaOf, kept)) this.#mediaNext = kept
+      return
+    }
     this.#mediaError = ''
+    this.#mediaOf = kept
     this.#media = this.#cards
-      .call('syncMedia', server)
+      .call('syncMedia', { url: kept.url, username: kept.username, key: kept.key, private: this.#mayBePrivate(kept.url) })
       .then(
         () => {},
-        (e) => void (this.#mediaError = `The recordings and pictures couldn't be synced: ${e instanceof AnkiCallError ? readable(e) : 'something went wrong'}`),
+        (e) => {
+          // Nobody needs to hear of a server they left.
+          if (samePlace(this.#kept, kept)) this.#mediaError = `The recordings and pictures couldn't be synced: ${e instanceof AnkiCallError ? readable(e) : 'something went wrong'}`
+        },
       )
-      .finally(() => (this.#media = null))
+      .finally(() => {
+        this.#media = this.#mediaOf = null
+        const next = this.#mediaNext
+        this.#mediaNext = null
+        if (next) this.#syncMedia(next)
+      })
   }
 }
+
+const samePlace = (a: Kept | null, b: Kept | null) => a?.url === b?.url && a?.username === b?.username
 
 const UNREACHABLE = /network error|timed out|offline/i
 const WRONG_LOGIN = /password was incorrect/i

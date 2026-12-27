@@ -6,6 +6,8 @@ import { cleanTone } from './voice-cast.ts'
 import { VoiceQueue, type Urgency } from './voice-queue.ts'
 
 export class VoiceError extends Error {}
+/** Nothing can be said at the moment, whatever it is. */
+class VoiceGone extends VoiceError {}
 /** Somebody has too much waiting already. */
 export class VoiceBusy extends VoiceError {}
 
@@ -107,8 +109,8 @@ export class Voice {
       if (!said || this.#queue.waiting(who, urgency) >= MAX_AHEAD) continue
       if (await stat(this.#path(said)).catch(() => null)) continue
       if (!(await this.has(said.style))) continue
-      // One failure is enough: the engine is probably gone, and everything is made when it's needed anyway.
-      this.#queue.ask(said.key, who, urgency, () => this.#make(said)).done.catch((e) => e instanceof VoiceError && this.#queue.dropLater())
+      // Without the engine the rest would fail as well, and everything is made when it's needed anyway. A text it refuses says nothing about the others.
+      this.#queue.ask(said.key, who, urgency, () => this.#make(said)).done.catch((e) => e instanceof VoiceGone && this.#queue.dropLater())
     }
   }
 
@@ -177,7 +179,7 @@ export class Voice {
         throw new VoiceError(`VOICEVOX answered ${res.status}: ${data.toString().slice(0, 200)}`)
       } catch (e) {
         if (e instanceof VoiceError) throw e
-        if (attempt >= this.#retry.length || (e as Error).name === 'TimeoutError') throw new VoiceError("The trainer's server can't reach VOICEVOX. Is it running?")
+        if (attempt >= this.#retry.length || (e as Error).name === 'TimeoutError') throw new VoiceGone("The trainer's server can't reach VOICEVOX. Is it running?")
         await new Promise((r) => setTimeout(r, this.#retry[attempt]))
       }
     }

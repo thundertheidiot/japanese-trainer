@@ -36,6 +36,7 @@ const fakeEngine = () =>
     if (url.pathname === '/audio_query') {
       const text = url.searchParams.get('text')!
       asked.push(text)
+      if (text === 'だめ') return void res.writeHead(500).end('no')
       return void res.end(JSON.stringify({ kana: READS[text] ?? text }))
     }
     spoken.push(JSON.parse(body))
@@ -191,8 +192,28 @@ it('lets a tap go before what is made ahead', async () => {
   expect((await post('/api/voice/ahead', { requests: Array(101).fill(text('あ')) })).status).toBe(400)
 })
 
+it('makes the rest ahead when the engine refuses one text, but not when it is gone', async () => {
+  const text = (t: string) => ({ parts: [{ text: t }], style: 30 })
+  await post('/api/voice/ahead', { requests: [text('だめ'), text('に'), text('さん')] })
+  await vi.waitFor(() => expect(spoken.map((q) => q.kana)).toEqual(['に', 'さん']), { timeout: 3000 })
+  expect(asked).toContain('だめ')
+  expect((await say(text('だめ'))).status).toBe(502)
+
+  await vi.waitFor(() => expect(readdirSync(dir).filter((f) => f.endsWith('.wav'))).toHaveLength(2))
+  const { port } = engine.address() as AddressInfo
+  engine.closeAllConnections()
+  await new Promise((r) => engine.close(r))
+  await post('/api/voice/ahead', { requests: [text('よん'), text('ご')] })
+  await new Promise((r) => setTimeout(r, 400))
+  await listen(fakeEngine(), port)
+  await new Promise((r) => setTimeout(r, 400))
+  expect(spoken).toHaveLength(2)
+})
+
 it('has a limit for one person, that nobody else notices', async () => {
   const voice = new Voice(`http://127.0.0.1:${(engine.address() as AddressInfo).port}`, dir)
+  // Asked for once, so that the requests below only have to queue up.
+  await voice.voices()
   const stop = new AbortController()
   const speak = (t: string, who: string) => voice.speak({ parts: [{ text: t }], style: 30 }, who, stop.signal)
   const all = Array.from({ length: 41 }, (_, i) => speak(`あ${'い'.repeat(i)}`, 'greedy').catch(() => {}))

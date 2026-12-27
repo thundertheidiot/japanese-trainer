@@ -18,7 +18,7 @@ import { Voice } from './voice.ts'
  *   DATA_DIR            where everybody's progress and cards live (./data), with daily copies in backups/
  *   STATIC_DIR          the built web app (./dist)
  *   ANKI_SYNC_URL       anki-sync-server to suggest to people who also want their cards in Anki's apps. They can name
- *                       another one; those of members have to have a public address
+ *                       another one; those of members have to have a public IPv4 address
  *   CARDS_BIN           the built cards/ (./cards/target/release/trainer-cards)
  *   AI_BASE_URL, AI_MODEL, AI_API_KEY              albedo's proxy, or another API with /responses that keeps
  *                       conversations. AI_MODEL is the standard one; Settings can pick others per task

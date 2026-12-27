@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -121,6 +121,28 @@ describe('keeping in sync', () => {
     expect(s.problem()).toBeNull()
   })
 
+  it('finishes the recordings of one server before those of the next, and forgets how that went', async () => {
+    const media: { params: Record<string, unknown>; resolve: () => void; reject: (e: Error) => void }[] = []
+    const s = new CardSync({ trusted: true, standard: null }, {
+      file: async () => null,
+      call: (async (action: string, params: Record<string, unknown>) =>
+        action === 'syncLogin' ? { key: 'k' } : action === 'sync' ? { choose: false } : new Promise<void>((resolve, reject) => media.push({ params, resolve, reject }))) as AnkiCall,
+    }, new Store(':memory:'), async () => {})
+    await s.connect('one.example.com', 'me', 'x')
+    await s.connect('two.example.com', 'me', 'x')
+    expect(media.map((m) => m.params.url)).toEqual(['https://one.example.com/'])
+    media[0].reject(new AnkiCallError('A problem with the first'))
+    await vi.waitFor(() => expect(media).toHaveLength(2))
+    expect(media[1].params).toMatchObject({ url: 'https://two.example.com/', username: 'me' })
+    expect(s.state()).toMatchObject({ error: '', media: true })
+    // The same one again isn't another.
+    await s.run()
+    media[1].resolve()
+    await vi.waitFor(() => expect(s.busy).toBe(false))
+    expect(media).toHaveLength(2)
+    expect(s.state().error).toBe('')
+  })
+
   it('leaves the choice between two copies to you', async () => {
     const s = of(true)
     choose = true
@@ -221,7 +243,7 @@ describe.skipIf(!SERVER)("with Anki's own sync server", () => {
     // Somebody else's place at the same sync server, where nothing is yet.
     who = accounts.login({ issuer: 'i', subject: 's', name: 'Other' })
     // Members can't look around in the network the trainer is in.
-    for (const server of [`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`]) expect((await connect(server)).error, server).toMatch(/public address|can't be reached/)
+    for (const server of [`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`]) expect((await connect(server)).error, server).toMatch(/public IPv4 address|can't be reached/)
     who = { ...who, id: 'second', tier: 'owner' }
     const there = await connect()
     expect(there).toMatchObject({ decks: [{ cards: 25 }], reviewDeck: 'Kaishi 1.5k', sync: { choose: false } })
@@ -238,6 +260,25 @@ describe.skipIf(!SERVER)("with Anki's own sync server", () => {
     expect((await post<ReviewStatus>('/api/review/finish', { session: s.session })).syncError).toContain("can't be reached")
     await start()
     expect((await post<CardsState>('/api/cards/sync')).sync).toMatchObject({ error: '' })
+  })
+
+  it('sends the recordings to another sync server as well, without a complaint', async () => {
+    await add('plain.apkg', '')
+    const quiet = () => vi.waitFor(async () => expect(((await (await fetch(`${base}/api/cards`)).json()) as CardsState).sync).toMatchObject({ media: false, error: '' }), { timeout: 5000 })
+    await connect()
+    await quiet()
+    const dir = mkdtempSync(join(tmpdir(), 'trainer-'))
+    const other = spawn(SERVER!, { env: { SYNC_USER1: 'me:secret', SYNC_BASE: dir, SYNC_HOST: '127.0.0.1', SYNC_PORT: String(PORT + 1) }, stdio: 'ignore' })
+    try {
+      await vi.waitFor(() => fetch(`http://127.0.0.1:${PORT + 1}/health`), { timeout: 5000 })
+      const sent = (base: string) => readdirSync(join(base, 'me/media'), { recursive: true }).length
+      expect((await connect(`127.0.0.1:${PORT + 1}`)).sync).toMatchObject({ choose: false })
+      await quiet()
+      expect(sent(dir)).toBeGreaterThan(0)
+      expect(sent(dir)).toBe(sent(syncDir))
+    } finally {
+      other.kill()
+    }
   })
 
   it('asks which copy to keep when they have nothing in common', async () => {
