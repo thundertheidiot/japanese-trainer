@@ -91,6 +91,6 @@
   .option.wrong { border-color: var(--bad); }
   .result { padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--bad) 14%, var(--card)); margin-bottom: 14px; }
   .result strong { color: var(--bad); }
-  .result.ok { border-color: var(--ok); }
+  .result.ok { background: color-mix(in srgb, var(--ok) 14%, var(--card)); }
   .result.ok strong { color: var(--ok); }
 </style>
