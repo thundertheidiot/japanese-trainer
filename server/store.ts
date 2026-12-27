@@ -3,10 +3,12 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import { afterMarkedKnown } from './grammar.ts'
-import { afterAnswer } from './schedule.ts'
-import type { CheckRequest, CheckResult, FailedSentence, HistoryRow, ItemStat, StoryEpisode, StoryReply, StoryState, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
+import { afterAnswer, skillId, splitSkill } from './schedule.ts'
+import type { CheckRequest, CheckResult, FailedSentence, HistoryRow, ItemStat, StoryEpisode, StoryLookup, StoryReply, StoryState, StudyEvent, SyncRequest, SyncResponse } from './types.ts'
 
 const DAY = 24 * 60 * 60 * 1000
+/** Devices get lookups this long, for the end of the episode. Those that are still trouble words stay longer. */
+const LOOKUP_DAYS = 30
 
 /** Everything the trainer and the AI know about the learner, in one SQLite file. */
 export class Store {
@@ -17,6 +19,8 @@ export class Store {
    */
   #changed = new Map<string, number>()
   #changes = 0
+  /** The same for the lookups, all together. */
+  #lookupsChanged = 0
   #started = randomUUID()
 
   constructor(path: string) {
@@ -44,6 +48,10 @@ export class Store {
       CREATE TABLE IF NOT EXISTS awards (id TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (id, day)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS episodes (day TEXT PRIMARY KEY, at INTEGER NOT NULL, episode TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS lookups (
+        day TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL, reading TEXT NOT NULL, meaning TEXT NOT NULL,
+        joined INTEGER, PRIMARY KEY (day, id)
+      ) WITHOUT ROWID;
     `)
     this.#upgrade()
   }
@@ -108,6 +116,8 @@ export class Store {
     const resets = { ...req.resets }
     for (const [id, row] of Object.entries(req.rows)) if (!row.stat) resets[id] = Math.max(resets[id] ?? 0, row.last)
 
+    const lookups = validLookups(req.lookups)
+
     this.#db.exec('BEGIN')
     try {
       for (const [id, at] of Object.entries(resets)) {
@@ -117,6 +127,8 @@ export class Store {
         let stat: ItemStat | null = null
         for (const e of eventsAfter.all(id, at)) stat = afterAnswer(stat, !!e.correct, e.at as number)
         save(id, stat, at)
+        const { id: word, skill } = splitSkill(id)
+        if (skill === 'meaning' && this.#db.prepare('DELETE FROM lookups WHERE id = ? AND at <= ?').run(word, at).changes) this.#lookupsChanged = ++this.#changes
       }
       // Another device may have answered since: that says more than "I know this". Older answers don't.
       for (const [id, at] of Object.entries(req.known ?? {})) {
@@ -143,6 +155,7 @@ export class Store {
       }
       const putRound = this.#db.prepare('INSERT OR IGNORE INTO rounds VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       for (const r of req.rounds ?? []) putRound.run(r.uid, r.at, r.mode, r.source, r.items, r.correct, r.seconds, r.wpm ?? null, r.accuracy ?? null)
+      this.#addLookups(lookups, (id) => load(skillId(id, 'meaning'))?.resetAt ?? 0)
       this.#db.exec('COMMIT')
     } catch (e) {
       this.#db.exec('ROLLBACK')
@@ -158,11 +171,33 @@ export class Store {
         const mine = load(id)
         if (mine) rows[id] = { last: mine.last, stat: mine.stat }
       }
-      return { rows, cursor }
+      // A device takes the reply to what it sent as a sign that it arrived.
+      return { rows, cursor, ...((req.lookups?.length || this.#lookupsChanged > Number(seen)) && { lookups: this.#lookups(lookups) }) }
     }
     for (const r of this.#db.prepare('SELECT id, last, stat FROM history').all())
       rows[r.id as string] = { last: r.last as number, stat: r.stat ? (JSON.parse(r.stat as string) as ItemStat) : null }
-    return { rows, cursor }
+    return { rows, cursor, lookups: this.#lookups(lookups) }
+  }
+
+  /** The first lookup of a word in an episode counts, and the first time that was finished. */
+  #addLookups(lookups: StoryLookup[], resetAt: (id: string) => number): void {
+    const put = this.#db.prepare(`INSERT INTO lookups (day, id, at, text, reading, meaning, joined) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (day, id) DO UPDATE SET at = MIN(at, excluded.at), joined = MIN(COALESCE(joined, excluded.joined), COALESCE(excluded.joined, joined))
+      WHERE excluded.at < at OR (excluded.joined IS NOT NULL AND (joined IS NULL OR excluded.joined < joined))`)
+    for (const l of lookups) {
+      // From a device that hadn't heard of the reset.
+      if (l.at <= resetAt(l.id)) continue
+      if (put.run(l.day, l.id, l.at, l.text, l.reading, l.meaning, l.joined ?? null).changes) this.#lookupsChanged = ++this.#changes
+    }
+  }
+
+  /** Recent ones, those not asked about since, however old, and the ones just `sent`. */
+  #lookups(sent: StoryLookup[]): StoryLookup[] {
+    const rows = this.#db.prepare(`SELECT l.* FROM lookups l LEFT JOIN history h ON h.id = l.id || '#meaning'
+      WHERE l.at >= ? OR (l.id NOT LIKE 'word:%' AND (h.last IS NULL OR h.last <= l.at))
+        OR EXISTS (SELECT 1 FROM json_each(?) s WHERE s.value ->> 0 = l.day AND s.value ->> 1 = l.id)
+      ORDER BY l.at`).all(Date.now() - LOOKUP_DAYS * DAY, JSON.stringify(sent.map((l) => [l.day, l.id])))
+    return rows.map(({ joined, ...l }) => ({ ...l, ...(joined !== null && { joined }) }) as unknown as StoryLookup)
   }
 
   /** A complete copy in a new file, also while the database is in use. */
@@ -307,6 +342,18 @@ export class Store {
   all(sql: string, ...params: (string | number)[]): Record<string, unknown>[] {
     return this.#db.prepare(sql).all(...params)
   }
+}
+
+/** What can be kept of what a device sent. Refusing the rest would keep everything else on that device waiting too. */
+function validLookups(lookups: unknown, now = Date.now()): StoryLookup[] {
+  const time = (t: unknown): t is number => typeof t === 'number' && t > 0 && Number.isFinite(t)
+  return (Array.isArray(lookups) ? lookups : []).flatMap((l) => {
+    if (!l || !/^\d{4}-\d\d-\d\d$/.test(l.day) || typeof l.id !== 'string' || !l.id || l.id.length > 200 || !time(l.at)) return []
+    const [text, reading, meaning] = [l.text, l.reading, l.meaning].map((s) => (typeof s === 'string' ? s.slice(0, 500) : ''))
+    // A clock that is ahead would keep an answer from clearing it.
+    const past = (t: number) => Math.min(Math.floor(t), now)
+    return [{ day: l.day, id: l.id, at: past(l.at), text, reading, meaning, ...(time(l.joined) && { joined: past(l.joined) }) }]
+  })
 }
 
 export type Profile = ReturnType<Store['profile']>

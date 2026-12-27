@@ -4,6 +4,7 @@ import type {
 } from '../../server/types'
 import { switchAccount } from './account'
 import { history, refreshHistory, updateHistory } from './history.svelte'
+import { mergeLookups } from './lookups.svelte'
 import { outbox, refreshOutbox, updateOutbox } from './outbox.svelte'
 import { settings } from './settings.svelte'
 
@@ -178,6 +179,7 @@ async function exchangeOnce(): Promise<boolean> {
   const dirty = { ...$state.snapshot(outbox.dirty) }
   const resets = { ...$state.snapshot(outbox.resets) }
   const known = { ...$state.snapshot(outbox.known) }
+  const lookups = { ...$state.snapshot(outbox.lookups) }
   const events = $state.snapshot(outbox.events)
   const rounds = $state.snapshot(outbox.rounds)
   const rows: SyncRequest['rows'] = {}
@@ -185,7 +187,7 @@ async function exchangeOnce(): Promise<boolean> {
   // just queueing an answer that is in there already, and would count twice. The answers sent along are enough then.
   for (const [id, last] of Object.entries(dirty)) if (history[id]?.last === last) rows[id] = { last, stat: $state.snapshot(history[id]) }
   const since = whole && synced ? synced : undefined
-  const res = await call<SyncResponse>('/api/sync', { resets, rows, known, events, rounds, since, account: server.account ?? undefined } satisfies SyncRequest, AbortSignal.timeout(SYNC_PATIENCE))
+  const res = await call<SyncResponse>('/api/sync', { resets, rows, known, events, rounds, lookups: Object.values(lookups), since, account: server.account ?? undefined } satisfies SyncRequest, AbortSignal.timeout(SYNC_PATIENCE))
   refreshOutbox()
   // What was sent stays in the outbox then, and is sent again: it counts once, and its rows come along.
   if (outbox.synced !== synced) return false
@@ -195,6 +197,8 @@ async function exchangeOnce(): Promise<boolean> {
     for (const [id, at] of Object.entries(dirty)) if (outbox.dirty[id] === at) delete outbox.dirty[id]
     for (const [id, at] of Object.entries(resets)) if (outbox.resets[id] === at) delete outbox.resets[id]
     for (const [id, at] of Object.entries(known)) if (outbox.known[id] === at) delete outbox.known[id]
+    // A server from before there were any says nothing about them.
+    if (res.lookups) for (const [key, l] of Object.entries(lookups)) if (outbox.lookups[key]?.joined === l.joined) delete outbox.lookups[key]
     const sent = new Set([...events, ...rounds].map((e) => e.uid))
     outbox.events = outbox.events.filter((e) => !sent.has(e.uid))
     outbox.rounds = outbox.rounds.filter((r) => !sent.has(r.uid))
@@ -205,6 +209,7 @@ async function exchangeOnce(): Promise<boolean> {
     for (const id of Object.keys(known)) if (!(id in pending) && res.rows[id]) delete history[id]
     mergeRows(history, res.rows, pending)
   })
+  if (res.lookups) mergeLookups(res.lookups, $state.snapshot(outbox.lookups))
   whole = true
   if (events.length || rounds.length) for (const f of onSynced) f()
   return true

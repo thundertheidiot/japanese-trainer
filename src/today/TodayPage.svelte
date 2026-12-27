@@ -130,6 +130,7 @@
     const parts = []
     if (drill.stuck) parts.push(`${drill.stuck} that keep failing in Anki`)
     if (drill.failed) parts.push(`${drill.failed} failed in Anki since yesterday`)
+    if (drill.looked) parts.push(`${drill.looked} looked up in the story`)
     if (drill.trouble) parts.push(`${drill.trouble} missed here before`)
     return parts.join(', ') || "Some of this week's words, as nothing failed lately"
   })

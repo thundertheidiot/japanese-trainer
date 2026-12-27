@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { afterAnswer } from '../../server/schedule'
 import type { HistoryRow, SyncRequest, SyncResponse } from '../../server/types'
 
@@ -25,8 +25,9 @@ function sync(req: SyncRequest): SyncResponse {
 async function openTab() {
   vi.resetModules()
   const [server, history, outbox] = await Promise.all([import('./server.svelte'), import('./history.svelte'), import('./outbox.svelte')])
+  const lookups = await import('./lookups.svelte')
   await server.serverReady
-  return { ...server, ...history, ...outbox }
+  return { ...server, ...history, ...outbox, ...lookups }
 }
 
 beforeEach(async () => {
@@ -168,4 +169,75 @@ it.each([
   instead = null
   await vi.advanceTimersByTimeAsync(30_000)
   expect(tab.server.online).toBe(retries)
+})
+
+describe('words looked up in the story', () => {
+  const word = (id: string, at: number) => ({ day: '2026-12-01', id, at, text: '犬', reading: 'いぬ', meaning: 'dog' })
+  const at = Date.now() - 1000
+
+  it('survive a reload, reach other devices, and are cleared there by an answer here', async () => {
+    const a = await openTab()
+    a.addLookups([word('anki:1', at), word('anki:2', at + 1)])
+    a.addLookups([word('anki:1', at + 5)])
+    const reloaded = await openTab()
+    expect(reloaded.lookups.list).toHaveLength(2)
+    expect(reloaded.waitingIds(reloaded.history)).toEqual([])
+    reloaded.joinLookups('2026-12-01', at + 10)
+    await reloaded.syncHistory()
+    expect(reloaded.outbox.lookups).toEqual({})
+
+    // Another device, with a storage of its own.
+    const first = localStorage
+    const stored = new Map<string, string>()
+    const second = { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v) }
+    const sync = async (tab: typeof a) => {
+      vi.stubGlobal('localStorage', tab === reloaded ? first : second)
+      await tab.syncHistory()
+    }
+    vi.stubGlobal('localStorage', second)
+    const b = await openTab()
+    await b.syncHistory()
+    expect(b.waitingIds(b.history)).toEqual(['anki:1', 'anki:2'])
+    b.recordAnswer({ id: 'anki:1#meaning', prompt: '犬' }, true, { now: at + 20, mode: 'meaning' })
+    expect(b.waitingIds(b.history)).toEqual(['anki:2'])
+    await sync(b)
+    await sync(reloaded)
+    expect(reloaded.waitingIds(reloaded.history)).toEqual(['anki:2'])
+
+    // A reset takes them along, without bringing back what was answered.
+    vi.stubGlobal('localStorage', second)
+    b.resetHistory()
+    await sync(b)
+    await sync(reloaded)
+    expect([b.lookups.list, reloaded.lookups.list]).toEqual([[], []])
+  })
+
+  it('keep what happened during a sync', async () => {
+    const tab = await openTab()
+    tab.addLookups([word('anki:1', at)])
+    let arrive = () => {}
+    instead = () => {
+      instead = null
+      return new Promise((r) => (arrive = () => r(null as never)))
+    }
+    const slow = tab.syncHistory()
+    await vi.waitFor(() => expect(asked).toHaveLength(1))
+    tab.addLookups([word('anki:2', at + 1)])
+    tab.joinLookups('2026-12-01', at + 10)
+    arrive()
+    await slow
+    expect(tab.waitingIds(tab.history)).toEqual(['anki:1', 'anki:2'])
+    await tab.syncHistory()
+    expect(tab.outbox.lookups).toEqual({})
+    expect(tab.waitingIds(tab.history)).toEqual(['anki:1', 'anki:2'])
+  })
+
+  it('wait for a server that knows about them', async () => {
+    const tab = await openTab()
+    tab.addLookups([word('anki:1', at)])
+    instead = async (path) => (path === '/api/sync' ? Response.json({ rows: {}, cursor: 'x:1' }) : null as never)
+    await tab.syncHistory()
+    expect(Object.keys(tab.outbox.lookups)).toHaveLength(1)
+    expect(tab.lookups.list).toHaveLength(1)
+  })
 })

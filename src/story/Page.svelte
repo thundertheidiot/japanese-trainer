@@ -11,9 +11,9 @@
 
   /**
    * The episode as one solid block of Japanese. Help stays out of the text: a word tap opens a recall prompt below.
-   * `covered`: something else is in that place. `onlook`: a word was tapped, so that should go.
+   * `covered`: something else is in that place. `onlook`: a word was tapped, so that should go. `onreveal`: its meaning was shown.
    */
-  let { lines, words, playing, covered = false, onlook }: { lines: StoryLine[]; words: StudyWord[]; playing: number; covered?: boolean; onlook?: () => void } = $props()
+  let { lines, words, playing, covered = false, onlook, onreveal }: { lines: StoryLine[]; words: StudyWord[]; playing: number; covered?: boolean; onlook?: () => void; onreveal?: (c: Chunk) => void } = $props()
 
   let at = $state(-1)
   let open = $state.raw<Chunk | null>(null)
@@ -76,7 +76,7 @@
   <aside bind:this={panel} {@attach followHelp} aria-label="About this word">
     <div class="inner">
       <div class="scroll">
-        {#key open}<Recall prompt="What might this mean here?" answer="meaning"><About {line} chunk={open} {words} /></Recall>{/key}
+        {#key open}<Recall prompt="What might this mean here?" answer="meaning" onreveal={() => open && onreveal?.(open)}><About {line} chunk={open} {words} /></Recall>{/key}
         {#if english}<div class="extra"><Recall prompt="How would you put this line in English?" answer="translation"><p>{line.en}</p></Recall></div>{/if}
         {#if pieces}<div class="extra"><Recall prompt="Can you work out how this line fits together?" answer="breakdown"><About {line} {words} /></Recall></div>{/if}
       </div>

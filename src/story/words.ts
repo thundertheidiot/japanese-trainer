@@ -37,7 +37,7 @@ async function nextWords(url: string): Promise<VocabEntry[]> {
   return (await findWords(url, upTo(high))).slice(0, UPCOMING)
 }
 
-export type Lookup = (base: string, reading: string) => { text: string; reading: string; meaning: string } | undefined
+export type Lookup = (base: string, reading: string) => Pick<VocabEntry, 'id' | 'text' | 'reading' | 'meaning'> | undefined
 
 let lookup: Promise<Lookup> | null = null
 

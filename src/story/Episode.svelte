@@ -8,9 +8,12 @@
   import { server, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
-  import { pointOf } from './explain'
+  import { joinLookups } from '../lib/lookups.svelte'
+  import { pointOf, type Chunk } from './explain'
   import { markKnown } from './known'
   import Line from './Line.svelte'
+  import LookedUp from './LookedUp.svelte'
+  import { logLookup } from './lookups'
   import Page from './Page.svelte'
   import PlotQuiz from './PlotQuiz.svelte'
   import PointCard from './PointCard.svelte'
@@ -38,6 +41,12 @@
 
   // svelte-ignore state_referenced_locally
   let phase = $state<'intro' | 'listen' | 'read' | 'plot' | 'quiz' | 'done'>(fresh && introduced && !history[grammarItemId(introduced.id)] ? 'intro' : 'read')
+
+  async function onreveal(c: Chunk) {
+    if (!settings.trackProgress) return
+    await logLookup(episode.day, c, episode.words)
+    void syncHistory()
+  }
 
   function known() {
     markKnown(introduced!.id)
@@ -136,6 +145,10 @@
     window.scrollTo({ top: 0 })
     if (next !== 'done') return
     questions = ask()
+    if (settings.trackProgress) {
+      joinLookups(episode.day)
+      void syncHistory()
+    }
     onfinish()
   }
 </script>
@@ -186,10 +199,10 @@
   {#if over}<p class="muted">{over === 1 ? 'One line has' : `${over} lines have`} more than one new word.</p>{/if}
   <div bind:this={text}>
     {#if settings.story.view === 'page'}
-      <Page lines={episode.lines} words={episode.words} {playing} covered={!!picked || (asking && !wide.current)} onlook={() => wide.current || (asking = false)} />
+      <Page lines={episode.lines} words={episode.words} {playing} covered={!!picked || (asking && !wide.current)} onlook={() => wide.current || (asking = false)} {onreveal} />
     {:else}
       <ol class="card">
-        {#each episode.lines as line, i (i)}<Line {line} index={i} words={episode.words} reading={playing === i} />{/each}
+        {#each episode.lines as line, i (i)}<Line {line} index={i} words={episode.words} reading={playing === i} {onreveal} />{/each}
       </ol>
     {/if}
   </div>
@@ -215,6 +228,7 @@
   <Quiz {questions} ondone={() => go('done')} />
 {:else if phase === 'done'}
   <p role="status">{fresh ? 'Done for today. The story goes on tomorrow.' : 'Done.'}</p>
+  <LookedUp day={episode.day} />
   {#if episode.ask && server.ai}<Reply day={episode.day} ask={episode.ask} bind:replies />{/if}
   <button class="btn ghost" onclick={() => go('read')}>Read it again</button>
 {/if}
