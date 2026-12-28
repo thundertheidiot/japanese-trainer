@@ -7,8 +7,8 @@ export interface OidcOptions {
   issuer: string
   clientId: string
   clientSecret: string
-  /** Address people open the trainer at. */
-  publicUrl: string
+  /** Addresses people open the trainer at. A login ends at the one it started at. */
+  publicUrls: string[]
 }
 
 interface Discovery {
@@ -21,6 +21,8 @@ interface Pending {
   state: string
   nonce: string
   verifier: string
+  /** Where the login server sends them back to. */
+  callback: string
   expires: number
 }
 
@@ -52,9 +54,9 @@ export class Oidc {
   #discovery: Promise<Discovery> | null = null
 
   constructor(opts: OidcOptions, accounts: Accounts) {
-    const url = new URL(opts.publicUrl)
-    this.#secure = url.protocol === 'https:'
-    requireHttps(opts.publicUrl, 'PUBLIC_URL')
+    if (!opts.publicUrls.length) throw new Error('Login needs PUBLIC_URL')
+    this.#secure = opts.publicUrls.some((url) => new URL(url).protocol === 'https:')
+    for (const url of opts.publicUrls) requireHttps(url, 'PUBLIC_URL')
     requireHttps(opts.issuer, 'OIDC_ISSUER')
     this.#opts = { ...opts, issuer: opts.issuer.replace(/\/+$/, '') }
     this.#accounts = accounts
@@ -66,12 +68,12 @@ export class Oidc {
     return token ? this.#accounts.ofSession(sha256(token).toString('hex')) : null
   }
 
-  async login(res: ServerResponse): Promise<void> {
+  async login(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const d = await this.#discover()
-    const p: Pending = { state: random(), nonce: random(), verifier: random(), expires: Date.now() + LOGIN_MS }
+    const p: Pending = { state: random(), nonce: random(), verifier: random(), callback: this.#callback(req), expires: Date.now() + LOGIN_MS }
     const to = new URL(d.authorization_endpoint)
     for (const [k, v] of Object.entries({
-      response_type: 'code', client_id: this.#opts.clientId, redirect_uri: this.#callback, scope: 'openid profile',
+      response_type: 'code', client_id: this.#opts.clientId, redirect_uri: p.callback, scope: 'openid profile',
       state: p.state, nonce: p.nonce, code_challenge: sha256(p.verifier).toString('base64url'), code_challenge_method: 'S256',
     }))
       to.searchParams.set(k, v)
@@ -89,7 +91,7 @@ export class Oidc {
     const reply = await getJson<{ id_token?: string }>(d.token_endpoint, {
       method: 'POST',
       headers: { authorization: `Basic ${Buffer.from(basic).toString('base64')}` },
-      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: this.#callback, code_verifier: p.verifier }),
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: p.callback, code_verifier: p.verifier }),
     })
     const claims = await this.#verify(reply.id_token ?? '', d, p.nonce)
     const token = random()
@@ -128,8 +130,13 @@ export class Oidc {
     }
   }
 
-  get #callback() {
-    return new URL('/auth/callback', this.#opts.publicUrl).href
+  /** At the address they are using, as their cookies are only sent there. Only ever one of ours, whatever the request says. */
+  #callback(req: IncomingMessage): string {
+    const { publicUrls } = this.#opts
+    const at = `http://${req.headers.host}`
+    // By name: a proxy may leave out the port.
+    const name = URL.canParse(at) ? new URL(at).hostname : ''
+    return new URL('/auth/callback', publicUrls.find((url) => new URL(url).hostname === name) ?? publicUrls[0]).href
   }
 
   #discover(): Promise<Discovery> {

@@ -95,7 +95,7 @@ pkgs.testers.runNixOSTest {
     time.timeZone = "Asia/Tokyo";
     services.japanese-trainer = {
       enable = true;
-      publicUrl = "https://trainer.test";
+      publicUrl = [ "https://trainer.test" "https://trainer.home.test" ];
       apiTokenFile = "/etc/api-token";
       allowedNetworks = [ ];
       ai = {

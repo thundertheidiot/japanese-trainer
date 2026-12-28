@@ -138,10 +138,10 @@ in
       '';
     };
     publicUrl = mkOption {
-      type = types.nullOr types.str;
+      type = types.nullOr (types.either types.str (types.nonEmptyListOf types.str));
       default = null;
       example = "https://japanese.example.com";
-      description = "Address people open the trainer at through your reverse proxy. Needed for login.";
+      description = "Address people open the trainer at through your reverse proxy, or a list of several. Needed for login; the login server has to know /auth/callback at each.";
     };
 
     oidc = {
@@ -268,7 +268,8 @@ in
         assertion = cfg.oidc.issuer == null || (
           cfg.oidc.clientSecretFile != null
           && cfg.oidc.owner != null
-          && lib.hasPrefix "https://" (toString cfg.publicUrl)
+          && cfg.publicUrl != null
+          && lib.all (lib.hasPrefix "https://") (lib.toList cfg.publicUrl)
           && lib.hasPrefix "https://" cfg.oidc.issuer
         );
         message = "services.japanese-trainer.oidc needs clientSecretFile, owner, and https:// addresses in issuer and publicUrl.";
@@ -321,7 +322,7 @@ in
       // lib.optionalAttrs (cfg.ankiSyncUrl != null) { ANKI_SYNC_URL = escape cfg.ankiSyncUrl; }
       # The sandbox hides /etc/localtime, and study days depend on local time.
       // lib.optionalAttrs (config.time.timeZone != null) { TZ = config.time.timeZone; }
-      // lib.optionalAttrs (cfg.publicUrl != null) { PUBLIC_URL = escape cfg.publicUrl; }
+      // lib.optionalAttrs (cfg.publicUrl != null) { PUBLIC_URL = escape (toString cfg.publicUrl); }
       // lib.optionalAttrs (cfg.oidc.issuer != null) {
         OIDC_ISSUER = escape cfg.oidc.issuer;
         OIDC_CLIENT_ID = escape cfg.oidc.clientId;

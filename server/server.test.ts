@@ -168,10 +168,10 @@ describe('HTTP', () => {
       new Promise<number>((r) => httpGet(`${to}/api/profile`, { headers: { host, origin: `http://${host}` } }, (res) => r(res.resume().statusCode!)))
     for (const host of ['127.0.0.1:8787', '[::1]:8787', 'localhost:5173', 'homeserver', 'pi.local', 'pi.home.arpa:8787']) expect(await as(base, host), host).toBe(200)
     for (const host of ['evil.example', 'evil.example:8787', '127.0.0.1.evil.example', 'local.evil.example', 'evil.example.']) expect(await as(base, host), host).toBe(403)
-    const named = await listen(createApp({ ...ownerWith(store), staticDir: '/nonexistent', ai: null, publicUrl: 'http://trainer.example' }))
+    const named = await listen(createApp({ ...ownerWith(store), staticDir: '/nonexistent', ai: null, publicUrls: ['http://trainer.example'] }))
     expect(await as(named, 'trainer.example')).toBe(200)
     expect(await as(named, 'evil.example')).toBe(403)
-    const dotted = await listen(createApp({ ...ownerWith(store), staticDir: '/nonexistent', ai: null, publicUrl: 'http://trainer.example.' }))
+    const dotted = await listen(createApp({ ...ownerWith(store), staticDir: '/nonexistent', ai: null, publicUrls: ['http://trainer.example.'] }))
     expect(await as(dotted, 'trainer.example.')).toBe(200)
   })
 

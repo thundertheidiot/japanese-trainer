@@ -69,7 +69,7 @@ Another API works too if it has `/responses` with
 `previous_response_id`.
 
 Without a login, the server only answers to IP addresses, names without a dot (`localhost`, `homeserver`) and names ending in `.local`,
-`.lan`, `.internal`, `.home.arpa` or `.localhost`, as a website could otherwise point its own domain at it. To open it at any other name, set `PUBLIC_URL`.
+`.lan`, `.internal`, `.home.arpa` or `.localhost`, as a website could otherwise point its own domain at it. To open it at any other name, set `PUBLIC_URL`; several go in with spaces between them.
 
 ### Backups
 
@@ -183,6 +183,9 @@ kanidm system oauth2 add-redirect-url japanese-trainer https://japanese.example.
 kanidm system oauth2 update-scope-map japanese-trainer trainer_users openid profile
 kanidm system oauth2 show-basic-secret japanese-trainer    # goes in the client secret file
 ```
+
+With several addresses in `PUBLIC_URL`, say one at home and one on the internet, add the redirect URL of each. A login ends at the address it
+started at and only counts there, but it's the same account.
 
 The issuer is `https://<your kanidm>/oauth2/openid/japanese-trainer`. A login lasts 14 days, also if the
 account is removed from the group meanwhile. **Log out everywhere** in Settings ends all of your own.
@@ -343,7 +346,7 @@ In the server's configuration, with `inputs.japanese-trainer.nixosModules.defaul
 ```nix
 services.japanese-trainer = {
   enable = true;
-  publicUrl = "https://japanese.example.com";
+  publicUrl = "https://japanese.example.com";    # or a list of several
   oidc = {
     issuer = "https://idm.example.com/oauth2/openid/japanese-trainer";
     clientSecretFile = "/run/secrets/trainer-oidc";

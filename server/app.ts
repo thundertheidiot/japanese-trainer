@@ -51,8 +51,8 @@ export interface AppOptions {
   voice?: Voice | null
   /** The dictionary; tests have their own. */
   jisho?: Jisho
-  /** Address people open the trainer at, when it's behind a proxy. */
-  publicUrl?: string
+  /** Addresses people open the trainer at, when it's behind a proxy. */
+  publicUrls?: string[]
 }
 
 /** What the web app may ask about cards directly: nothing that changes them. */
@@ -123,24 +123,24 @@ async function readJson<T>(req: IncomingMessage): Promise<T> {
 }
 
 /** Browsers name the page a request comes from; other websites may not use this server. */
-function checkOrigin(req: IncomingMessage, publicUrl?: string): void {
+function checkOrigin(req: IncomingMessage, publicUrls: string[]): void {
   const origin = req.headers.origin
   if (!origin) return
   const host = URL.canParse(origin) ? new URL(origin).host : ''
-  if (publicUrl ? origin !== new URL(publicUrl).origin : host !== req.headers.host) throw new HttpError(403, 'Requests from other sites are not allowed')
+  if (publicUrls.length ? !publicUrls.some((url) => new URL(url).origin === origin) : host !== req.headers.host) throw new HttpError(403, 'Requests from other sites are not allowed')
 }
 
 /**
  * Without a login, a website could point its own domain at this server and pass for the trainer (DNS rebinding).
  * Only names nobody else can hand out are answered: addresses, names without a dot, and ones kept for home networks.
  */
-function checkHost(req: IncomingMessage, publicUrl?: string): void {
+function checkHost(req: IncomingMessage, publicUrls: string[]): void {
   const { host } = req.headers
   if (!host) return
   const nameIn = (url: string) => (URL.canParse(url) ? new URL(url).hostname.replace(/\.$/, '') : '')
   const name = nameIn(`http://${host}`)
   if (name && (isIP(name.replace(/^\[|\]$/g, '')) || !name.includes('.') || /\.(localhost|local|lan|internal|home\.arpa)$/.test(name))) return
-  if (name && publicUrl && name === nameIn(publicUrl)) return
+  if (name && publicUrls.some((url) => name === nameIn(url))) return
   throw new HttpError(403, 'The trainer is not known by this name. Set PUBLIC_URL to the address you open it at.')
 }
 
@@ -161,7 +161,7 @@ function pagePolicy(html: string): string {
 }
 
 export function createApp(opts: AppOptions): Server {
-  const { accounts, learners, ai, auth = null, voice = null, tutor = null, jisho = new Jisho() } = opts
+  const { accounts, learners, ai, auth = null, voice = null, tutor = null, jisho = new Jisho(), publicUrls = [] } = opts
   const owner = () => learners.of(accounts.owner())
   let mcp: McpHandler | null = null
   const zipped = new Map<string, Buffer>()
@@ -258,7 +258,7 @@ export function createApp(opts: AppOptions): Server {
   }
 
   async function serveMcp(req: IncomingMessage, res: ServerResponse) {
-    checkOrigin(req, opts.publicUrl)
+    checkOrigin(req, publicUrls)
     // A browser login doesn't count here: agents have the token.
     if ((auth || opts.apiToken) && !hasToken(req)) {
       res.setHeader('www-authenticate', 'Bearer')
@@ -678,14 +678,14 @@ export function createApp(opts: AppOptions): Server {
   async function login(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (!auth) throw new HttpError(404, 'Not found')
     try {
-      if (req.method === 'GET' && url.pathname === '/auth/login') return await auth.login(res)
+      if (req.method === 'GET' && url.pathname === '/auth/login') return await auth.login(req, res)
       if (req.method === 'GET' && url.pathname === '/auth/callback') return await auth.callback(req, res, url.searchParams)
     } catch (e) {
       if (!(e instanceof LoginError)) throw e
       return void res.writeHead(303, { location: `/?login-error=${encodeURIComponent(e.message)}`, 'cache-control': 'no-store' }).end()
     }
     if (req.method === 'POST' && url.pathname === '/auth/logout') {
-      checkOrigin(req, opts.publicUrl)
+      checkOrigin(req, publicUrls)
       auth.logout(req, res, url.searchParams.has('everywhere'))
       return void res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}')
     }
@@ -734,11 +734,11 @@ export function createApp(opts: AppOptions): Server {
       const url = new URL(req.url ?? '/', 'http://localhost')
       res.setHeader('x-content-type-options', 'nosniff')
       res.setHeader('referrer-policy', 'no-referrer')
-      if (!auth) checkHost(req, opts.publicUrl)
+      if (!auth) checkHost(req, publicUrls)
       if (url.pathname.startsWith('/auth/')) return await login(req, res, url)
       if (url.pathname === '/mcp') return await serveMcp(req, res)
       if (!url.pathname.startsWith('/api/')) return await serveFile(req, res, url.pathname)
-      checkOrigin(req, opts.publicUrl)
+      checkOrigin(req, publicUrls)
       if (req.method === 'GET' && url.pathname === '/api/review/media') return await serveMedia(req, res, url.searchParams.get('name') ?? '')
       if (req.method === 'GET' && url.pathname === '/api/anki/audio')
         return await serveAudio(req, res, url.searchParams.get('note') ?? '', url.searchParams.get('name') ?? '')

@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { createServer, type Server } from 'node:http'
+import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Accounts } from './accounts.ts'
@@ -18,10 +18,14 @@ const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url')
 let servers: Server[] = []
 let base = ''
 let issuer = ''
+/** The same server by its other name. */
+const elsewhere = () => base.replace('localhost', '127.0.0.1')
 /** What the login server puts in the token, and signs it with. */
 let claims: Record<string, unknown>
 let signer = privateKey
 let challenge = ''
+/** The address the last code was exchanged for. */
+let exchanged: string | null = null
 let accounts: Accounts
 
 const listen = async (s: Server) => {
@@ -42,6 +46,7 @@ beforeEach(async () => {
       let body = ''
       for await (const c of req) body += c
       const verifier = new URLSearchParams(body).get('code_verifier') ?? ''
+      exchanged = new URLSearchParams(body).get('redirect_uri')
       const ok = createHash('sha256').update(verifier).digest('base64url') === challenge && req.headers.authorization === `Basic ${btoa('trainer:s3cret')}`
       if (!ok) return res.writeHead(400).end()
       const data = `${b64({ alg: 'ES256', kid: 'k' })}.${b64(claims)}`
@@ -55,8 +60,8 @@ beforeEach(async () => {
   }
   const server = createServer()
   base = await listen(server)
-  const auth = new Oidc({ issuer, clientId: 'trainer', clientSecret: 's3cret', publicUrl: base }, accounts)
-  server.on('request', createApp({ accounts, learners, staticDir: '/nonexistent', ai: { baseUrl: 'http://127.0.0.1:9', model: 'm' }, tutor: {} as Tutor, auth, apiToken: 'tok', publicUrl: base }).listeners('request')[0] as never)
+  const auth = new Oidc({ issuer, clientId: 'trainer', clientSecret: 's3cret', publicUrls: [base, elsewhere()] }, accounts)
+  server.on('request', createApp({ accounts, learners, staticDir: '/nonexistent', ai: { baseUrl: 'http://127.0.0.1:9', model: 'm' }, tutor: {} as Tutor, auth, apiToken: 'tok', publicUrls: [base, elsewhere()] }).listeners('request')[0] as never)
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -110,6 +115,28 @@ it('finishes a login however many others were started since', async () => {
   expect((await get(`/auth/callback?code=c&state=${state}`, { cookie })).headers.get('location')).toBe('/')
 })
 
+it('can be used at each of its addresses', async () => {
+  for (const at of [base, elsewhere()]) {
+    const first = await fetch(`${at}/auth/login`, { redirect: 'manual' })
+    const to = new URL(first.headers.get('location')!)
+    expect(to.searchParams.get('redirect_uri')).toBe(`${at}/auth/callback`)
+    challenge = to.searchParams.get('code_challenge')!
+    claims = { iss: issuer, aud: 'trainer', sub: 'u1', name: 'Thunder', preferred_username: 'thunder@idm', nonce: to.searchParams.get('nonce'), exp: Date.now() / 1000 + 300 }
+    const back = await fetch(`${at}/auth/callback?code=c&state=${to.searchParams.get('state')}`, { redirect: 'manual', headers: { cookie: cookieOf(first, 'login') } })
+    expect(exchanged).toBe(`${at}/auth/callback`)
+    const cookie = cookieOf(back, 'session')
+    const note = (origin: string) => fetch(`${at}/api/notes`, { method: 'POST', headers: { cookie, origin }, body: JSON.stringify({ text: 'a' }) })
+    expect((await note(at)).status).toBe(200)
+    expect((await note('http://evil.example')).status).toBe(403)
+  }
+  expect(accounts.all()).toHaveLength(1)
+})
+
+it('never sends anybody to an address that is not its own', async () => {
+  const location = await new Promise<string>((done) => request(`${base}/auth/login`, { headers: { host: 'evil.example' } }, (res) => done(res.headers.location!)).end())
+  expect(new URL(location).searchParams.get('redirect_uri')).toBe(`${base}/auth/callback`)
+})
+
 it('takes only login cookies it made, and not for long', async () => {
   const { cookie, state } = await begin()
   const at = cookie.indexOf('=') + 1
@@ -145,8 +172,8 @@ it('lets the API token read the profile and nothing more', async () => {
 })
 
 it('insists on https for the public address', () => {
-  expect(() => new Oidc({ issuer, clientId: 'a', clientSecret: 'b', publicUrl: 'http://trainer.home' }, new Accounts(':memory:'))).toThrow('https')
-  expect(() => new Oidc({ issuer: 'http://idm.home/x', clientId: 'a', clientSecret: 'b', publicUrl: 'https://trainer.home' }, new Accounts(':memory:'))).toThrow('https')
+  expect(() => new Oidc({ issuer, clientId: 'a', clientSecret: 'b', publicUrls: ['https://trainer.example', 'http://trainer.home'] }, new Accounts(':memory:'))).toThrow('https')
+  expect(() => new Oidc({ issuer: 'http://idm.home/x', clientId: 'a', clientSecret: 'b', publicUrls: ['https://trainer.home'] }, new Accounts(':memory:'))).toThrow('https')
 })
 
 const FRIEND = { sub: 'u2', name: 'Friend', preferred_username: 'friend@idm' }

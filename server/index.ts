@@ -14,7 +14,8 @@ import { Voice } from './voice.ts'
 /**
  * Configuration (all optional). Secrets can also be given as NAME_FILE, a file holding them.
  *   HOST, PORT          where to listen (127.0.0.1:8787)
- *   PUBLIC_URL          address people open the trainer at, when it's behind a proxy or has a domain name
+ *   PUBLIC_URL          address people open the trainer at, when it's behind a proxy or has a domain name. Can be
+ *                       several, with spaces between them
  *   DATA_DIR            where everybody's progress and cards live (./data), with daily copies in backups/
  *   STATIC_DIR          the built web app (./dist)
  *   ANKI_SYNC_URL       anki-sync-server to suggest to people who also want their cards in Anki's apps. They can name
@@ -36,6 +37,7 @@ const env = process.env
 const root = join(import.meta.dirname, '..')
 const host = env.HOST || '127.0.0.1'
 const port = Number(env.PORT || 8787)
+const publicUrls = env.PUBLIC_URL?.split(/\s+/).filter(Boolean) ?? []
 
 function secret(name: string): string | undefined {
   const file = env[`${name}_FILE`]
@@ -52,8 +54,8 @@ function oidcOptions() {
     return null
   }
   const clientSecret = secret('OIDC_CLIENT_SECRET')
-  if (!env.OIDC_CLIENT_ID || !clientSecret || !env.PUBLIC_URL) throw new Error('OIDC_ISSUER also needs OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and PUBLIC_URL')
-  return { issuer: env.OIDC_ISSUER, clientId: env.OIDC_CLIENT_ID, clientSecret, publicUrl: env.PUBLIC_URL }
+  if (!env.OIDC_CLIENT_ID || !clientSecret || !publicUrls.length) throw new Error('OIDC_ISSUER also needs OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and PUBLIC_URL')
+  return { issuer: env.OIDC_ISSUER, clientId: env.OIDC_CLIENT_ID, clientSecret, publicUrls }
 }
 
 const dataDir = env.DATA_DIR || join(root, 'data')
@@ -62,7 +64,7 @@ const cards = new CardService(env.CARDS_BIN || join(root, 'cards/target/release/
 const learners = new Learners(dataDir, cards, env.ANKI_SYNC_URL ? syncServers(env.ANKI_SYNC_URL)[0] : null)
 const ai = env.AI_BASE_URL && env.AI_MODEL ? { baseUrl: env.AI_BASE_URL, model: env.AI_MODEL, apiKey: secret('AI_API_KEY') } : null
 const oidc = oidcOptions()
-const onlyHere = !env.PUBLIC_URL && ['127.0.0.1', '::1', 'localhost'].includes(host)
+const onlyHere = !publicUrls.length && ['127.0.0.1', '::1', 'localhost'].includes(host)
 if (oidc && !env.OWNER && !accounts.ownerKnown()) throw new Error('Login also needs OWNER, your username at the login server, to know whose the progress so far is')
 
 keepBackups(() => {
@@ -99,7 +101,7 @@ createApp({
   apiToken: secret('API_TOKEN'),
   tutor,
   voice: env.VOICE_URL ? new Voice(env.VOICE_URL, join(dataDir, 'voice')) : null,
-  publicUrl: env.PUBLIC_URL,
+  publicUrls,
 }).listen(port, host, () =>
   console.log(`Japanese trainer on http://${host}:${port} (AI: ${ai?.model ?? 'off'}, login: ${oidc ? 'on' : 'off'}, tutor: ${tutor ? 'on' : 'off'}, voice: ${env.VOICE_URL ? 'VOICEVOX' : 'browser'})`),
 )
