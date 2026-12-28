@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -18,6 +18,39 @@ const DECK = 'Kaishi 1.5k'
 
 it('says so when the program is missing', async () => {
   await expect(new CardService('/nonexistent', '/nonexistent').of('a').call('decks')).rejects.toThrow('missing')
+})
+
+/** Stands in for the program: answers with what comes in as `says`, as it is, in small pieces. */
+function echo(): CardService {
+  const dir = mkdtempSync(join(tmpdir(), 'trainer-'))
+  const program = join(dir, 'echo.mjs')
+  writeFileSync(program, `#!${process.execPath}
+let all = ''
+for await (const c of process.stdin.setEncoding('utf8')) {
+  all += c
+  for (let end; (end = all.indexOf('\\n')) >= 0; all = all.slice(end + 1)) {
+    const { id, params } = JSON.parse(all.slice(0, end))
+    const reply = Buffer.from((params.raw ?? JSON.stringify({ id, result: params.says })) + '\\n')
+    for (let i = 0; i < reply.length; i += 5) { process.stdout.write(reply.subarray(i, i + 5)); await new Promise((r) => setTimeout(r, 1)) }
+  }
+}`, { mode: 0o755 })
+  return new CardService(program, dir)
+}
+
+it('takes any character in a reply', async () => {
+  const service = echo()
+  const { call } = service.of('a')
+  const says = '犬\u2028猫\u2029\u0085\r\n'
+  expect(await Promise.all([call('x', { says }), call('x', { says: 'b' })])).toEqual([says, 'b'])
+  service.stop()
+})
+
+it('goes on after a reply that makes no sense', async () => {
+  const service = echo()
+  const { call } = service.of('a')
+  await expect(call('x', { raw: 'oops' })).rejects.toThrow('stopped')
+  expect(await call('x', { says: 'b' })).toBe('b')
+  service.stop()
 })
 
 // Building it takes Rust; CI sets CARDS_BIN, so there it can't be forgotten.

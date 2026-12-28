@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify, type JsonWebKey } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, createPublicKey, randomBytes, timingSafeEqual, verify, type JsonWebKey } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Account, Accounts } from './accounts.ts'
 
@@ -29,7 +29,6 @@ export class LoginError extends Error {}
 
 const SESSION_MS = 14 * 24 * 60 * 60_000
 const LOGIN_MS = 10 * 60_000
-const MAX_PENDING = 200
 /** Allowed difference between our clock and the login server's. */
 const SKEW_S = 60
 
@@ -48,7 +47,8 @@ export class Oidc {
   #opts: OidcOptions
   #accounts: Accounts
   #secure: boolean
-  #pending = new Map<string, Pending>()
+  /** Seals logins under way. Those are kept by the browsers, so nobody can push out somebody else's by starting many. */
+  #key = randomBytes(32)
   #discovery: Promise<Discovery> | null = null
 
   constructor(opts: OidcOptions, accounts: Accounts) {
@@ -68,24 +68,18 @@ export class Oidc {
 
   async login(res: ServerResponse): Promise<void> {
     const d = await this.#discover()
-    const now = Date.now()
-    for (const [k, p] of this.#pending) if (p.expires < now || this.#pending.size >= MAX_PENDING) this.#pending.delete(k)
-    const key = random()
-    const p: Pending = { state: random(), nonce: random(), verifier: random(), expires: now + LOGIN_MS }
-    this.#pending.set(key, p)
+    const p: Pending = { state: random(), nonce: random(), verifier: random(), expires: Date.now() + LOGIN_MS }
     const to = new URL(d.authorization_endpoint)
     for (const [k, v] of Object.entries({
       response_type: 'code', client_id: this.#opts.clientId, redirect_uri: this.#callback, scope: 'openid profile',
       state: p.state, nonce: p.nonce, code_challenge: sha256(p.verifier).toString('base64url'), code_challenge_method: 'S256',
     }))
       to.searchParams.set(k, v)
-    this.#redirect(res, to.href, [this.#setCookie('login', key, LOGIN_MS)])
+    this.#redirect(res, to.href, [this.#setCookie('login', this.#seal(p), LOGIN_MS)])
   }
 
   async callback(req: IncomingMessage, res: ServerResponse, params: URLSearchParams): Promise<void> {
-    const key = this.#cookie(req, 'login') ?? ''
-    const p = this.#pending.get(key)
-    this.#pending.delete(key)
+    const p = this.#unseal(this.#cookie(req, 'login') ?? '')
     if (!p || p.expires < Date.now() || !sameSecret(params.get('state') ?? '', p.state)) throw new LoginError('That login expired. Try again.')
     const code = params.get('code')
     if (!code) throw new LoginError(params.get('error') === 'access_denied' ? "Your account isn't allowed to use the trainer." : 'The login was not completed.')
@@ -107,10 +101,31 @@ export class Oidc {
     this.#redirect(res, '/', [this.#setCookie('session', token, SESSION_MS), this.#setCookie('login', '', 0)])
   }
 
-  logout(req: IncomingMessage, res: ServerResponse): void {
+  /** `everywhere`: also ends the account's logins on other devices. */
+  logout(req: IncomingMessage, res: ServerResponse, everywhere = false): void {
     const token = this.#cookie(req, 'session')
-    if (token) this.#accounts.dropSession(sha256(token).toString('hex'))
+    const account = everywhere && this.account(req)
+    if (account) this.#accounts.dropSessions(account.id)
+    else if (token) this.#accounts.dropSession(sha256(token).toString('hex'))
     res.setHeader('set-cookie', this.#setCookie('session', '', 0))
+  }
+
+  #seal(p: Pending): string {
+    const iv = randomBytes(12)
+    const cipher = createCipheriv('aes-256-gcm', this.#key, iv)
+    const data = Buffer.concat([cipher.update(JSON.stringify(p)), cipher.final()])
+    return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64url')
+  }
+
+  /** Null for anything this server didn't seal since it started. */
+  #unseal(sealed: string): Pending | null {
+    const all = Buffer.from(sealed, 'base64url')
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', this.#key, all.subarray(0, 12), { authTagLength: 16 }).setAuthTag(all.subarray(12, 28))
+      return JSON.parse(Buffer.concat([decipher.update(all.subarray(28)), decipher.final()]).toString())
+    } catch {
+      return null
+    }
   }
 
   get #callback() {

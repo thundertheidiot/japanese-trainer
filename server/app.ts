@@ -686,7 +686,7 @@ export function createApp(opts: AppOptions): Server {
     }
     if (req.method === 'POST' && url.pathname === '/auth/logout') {
       checkOrigin(req, opts.publicUrl)
-      auth.logout(req, res)
+      auth.logout(req, res, url.searchParams.has('everywhere'))
       return void res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}')
     }
     throw new HttpError(404, 'Not found')

@@ -47,7 +47,11 @@
   {#if open && server.ai}<ModelPicker />{/if}
   {#if server.online && !server.loginNeeded}<button class="btn small ghost" onclick={() => { menu.hidePopover(); cardsDialog.open = true }}>Cards</button>{/if}
   {#if server.voice}<button class="btn small ghost" onclick={() => { menu.hidePopover(); onvoices() }}>Voices</button>{/if}
-  {#if server.user}<p class="muted">{server.user} <button class="link" onclick={logout}>Log out</button></p>{/if}
+  {#if server.user}<div class="account muted">
+    <span>{server.user}</span>
+    <button class="link" onclick={() => logout()}>Log out</button>
+    <button class="link" onclick={() => logout({ everywhere: true })}>Log out everywhere</button>
+  </div>{/if}
 </div>
 
 <style>
@@ -68,5 +72,7 @@
   .check input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; }
   .sample { margin-top: 10px; font-size: 1.5rem; }
   small { display: block; color: var(--muted); font-size: 0.85rem; }
-  p { margin: 0; display: flex; justify-content: space-between; align-items: center; }
+  p { margin: 0; }
+  .account { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+  .account span { flex: 1 0 100%; overflow-wrap: anywhere; }
 </style>

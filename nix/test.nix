@@ -7,7 +7,7 @@ let
     mkdir $out && cd $out
     openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -subj "/CN=Test CA" -keyout ca.key -out ca.pem
     openssl req -newkey rsa:2048 -nodes -subj "/CN=ai.test" -keyout key.pem -out csr.pem
-    echo "subjectAltName=DNS:sync.test,DNS:ai.test,DNS:idm.test" > ext
+    echo "subjectAltName=DNS:sync.test,DNS:ai.test,DNS:idm.test,DNS:trainer.test" > ext
     openssl x509 -req -in csr.pem -CA ca.pem -CAkey ca.key -days 36500 -extfile ext -out cert.pem
   '';
   https = locations: {
@@ -71,6 +71,18 @@ pkgs.testers.runNixOSTest {
     services.nginx = {
       enable = true;
       virtualHosts."idm.test" = https { "/".root = idm; };
+      # As in docs/guide.md.
+      recommendedProxySettings = true;
+      virtualHosts."trainer.test" = https {
+        "/".proxyPass = "http://127.0.0.1:8787";
+        "= /api/cards/import" = {
+          proxyPass = "http://127.0.0.1:8787";
+          extraConfig = ''
+            client_max_body_size 2g;
+            proxy_request_buffering off;
+          '';
+        };
+      };
     };
     environment.etc."oidc-secret".text = "secret";
     environment.etc."api-token".text = "token";
@@ -164,6 +176,14 @@ pkgs.testers.runNixOSTest {
     for request in ["'localhost:8787/api/story/chat?day=2026-01-01'", "localhost:8787/api/story/chat -d '{}'"]:
         code = locked.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -H 'Authorization: Bearer token' {request}")
         assert code == "401", code
+
+    # Behind nginx, nobody can leave large files without a login.
+    locked.succeed("truncate -s 300M /root/large")
+    upload = "curl -s -o /dev/null -w '%{http_code}' --resolve trainer.test:443:127.0.0.1 --data-binary @/root/large https://trainer.test"
+    assert locked.succeed(f"{upload}/api/sync") == "413"
+    _, code = locked.execute(f"{upload}/api/cards/import")
+    assert code == "401", code
+    locked.fail("journalctl -b -u nginx | grep -q 'buffered to a temporary file'")
 
     # The name of the login server only becomes known now, as when DNS comes up after the trainer.
     login = "curl -si localhost:8787/auth/login | tr -d '\\r' | grep -i '^location: "

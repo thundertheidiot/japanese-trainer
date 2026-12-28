@@ -185,7 +185,7 @@ kanidm system oauth2 show-basic-secret japanese-trainer    # goes in the client 
 ```
 
 The issuer is `https://<your kanidm>/oauth2/openid/japanese-trainer`. A login lasts 14 days, also if the
-account is removed from the group meanwhile.
+account is removed from the group meanwhile. **Log out everywhere** in Settings ends all of your own.
 
 ### Accounts
 
@@ -220,8 +220,8 @@ collection per account and closes those nobody has used for half an hour. `CARDS
 - When everything is reviewed, **More new cards today** goes on with as many as you say. That is Anki's own custom study: it's for today only, and the number of new cards a day stays the same.
 - An answer sent twice counts once, and the device that starts reviewing last takes over. When it isn't certain that an answer was saved, the
   session ends, and starting again shows where the cards really are (`server/review.ts`).
-- Uploads can be large (Kaishi 1.5k is 109 MB), so a proxy has to let them through: `client_max_body_size 2g;` for nginx.
-  `services.nginx.clientMaxBodySize` on NixOS.
+- Uploads can be large (Kaishi 1.5k is 109 MB), so a proxy has to let them through, but only at `/api/cards/import` and without storing them
+  first: nginx would otherwise fill its disk with 2 GB from anybody, before the trainer can ask for a login. See [On a NixOS server](#on-a-nixos-server) for how; elsewhere up to 10 MB is enough.
 
 To move here from Anki: sync it one last time, **File › Export**, *Anki Collection Package* with media, and add the file under **Cards**. Words keep their ids, so progress in
 the trainer still belongs to the right ones. To go back, `cards/<account>/collection.anki2` opens in Anki.
@@ -366,10 +366,16 @@ services.japanese-trainer = {
 services.nginx = {
   enable = true;
   recommendedProxySettings = true;
-  clientMaxBodySize = "2g";                      # decks from Anki come with their recordings
   virtualHosts."japanese.example.com" = {
     forceSSL = true;    # plus your certificate
     locations."/".proxyPass = "http://127.0.0.1:8787";
+    locations."= /api/cards/import" = {          # decks from Anki come with their recordings
+      proxyPass = "http://127.0.0.1:8787";
+      extraConfig = ''
+        client_max_body_size 2g;
+        proxy_request_buffering off;             # or anybody could fill the disk without a login
+      '';
+    };
   };
 };
 ```

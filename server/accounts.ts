@@ -98,6 +98,10 @@ export class Accounts {
     this.#db.prepare('DELETE FROM sessions WHERE hash = ?').run(hash)
   }
 
+  dropSessions(account: string): void {
+    this.#db.prepare('DELETE FROM sessions WHERE account = ?').run(account)
+  }
+
   async copyTo(path: string): Promise<void> {
     await backup(this.#db, path)
   }

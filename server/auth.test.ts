@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Accounts } from './accounts.ts'
 import { createApp } from './app.ts'
 import { Oidc } from './auth.ts'
@@ -59,6 +59,7 @@ beforeEach(async () => {
   server.on('request', createApp({ accounts, learners, staticDir: '/nonexistent', ai: { baseUrl: 'http://127.0.0.1:9', model: 'm' }, tutor: {} as Tutor, auth, apiToken: 'tok', publicUrl: base }).listeners('request')[0] as never)
 })
 afterEach(() => {
+  vi.useRealTimers()
   for (const s of servers) s.close()
   servers = []
 })
@@ -66,14 +67,20 @@ afterEach(() => {
 const get = (path: string, headers = {}) => fetch(base + path, { redirect: 'manual', headers })
 const cookieOf = (res: Response, name: string) => res.headers.getSetCookie().find((c) => c.startsWith(`trainer-${name}=`))!.split(';')[0]
 
-/** Goes through a login; returns the callback's response. */
-async function logIn(change: Record<string, unknown> = {}, state?: string) {
+/** Starts a login that the login server will confirm. */
+async function begin(change: Record<string, unknown> = {}) {
   const first = await get('/auth/login')
   const to = new URL(first.headers.get('location')!)
   challenge = to.searchParams.get('code_challenge')!
   expect(to.searchParams.get('redirect_uri')).toBe(`${base}/auth/callback`)
   claims = { iss: issuer, aud: 'trainer', sub: 'u1', name: 'Thunder', preferred_username: 'thunder@idm', nonce: to.searchParams.get('nonce'), exp: Date.now() / 1000 + 300, ...change }
-  return get(`/auth/callback?code=c&state=${state ?? to.searchParams.get('state')}`, { cookie: cookieOf(first, 'login') })
+  return { cookie: cookieOf(first, 'login'), state: to.searchParams.get('state')! }
+}
+
+/** Goes through a login; returns the callback's response. */
+async function logIn(change: Record<string, unknown> = {}, forged?: string) {
+  const { cookie, state } = await begin(change)
+  return get(`/auth/callback?code=c&state=${forged ?? state}`, { cookie })
 }
 
 it('keeps everything but the config behind the login', async () => {
@@ -88,6 +95,29 @@ it('logs in, and out again', async () => {
   expect((await get('/api/profile', { cookie })).status).toBe(200)
   await fetch(`${base}/auth/logout`, { method: 'POST', headers: { cookie } })
   expect((await get('/api/profile', { cookie })).status).toBe(401)
+})
+
+it('logs out everywhere, but nobody else', async () => {
+  const [phone, desktop] = [cookieOf(await logIn(), 'session'), cookieOf(await logIn(), 'session')]
+  const theirs = cookieOf(await logIn(FRIEND), 'session')
+  await fetch(`${base}/auth/logout?everywhere`, { method: 'POST', headers: { cookie: phone } })
+  for (const [cookie, status] of [[phone, 401], [desktop, 401], [theirs, 200]] as const) expect((await get('/api/profile', { cookie })).status).toBe(status)
+})
+
+it('finishes a login however many others were started since', async () => {
+  const { cookie, state } = await begin()
+  for (let i = 0; i < 300; i++) await get('/auth/login')
+  expect((await get(`/auth/callback?code=c&state=${state}`, { cookie })).headers.get('location')).toBe('/')
+})
+
+it('takes only login cookies it made, and not for long', async () => {
+  const { cookie, state } = await begin()
+  const at = cookie.indexOf('=') + 1
+  const changed = cookie.slice(0, at) + (cookie[at] === 'A' ? 'B' : 'A') + cookie.slice(at + 1)
+  for (const c of [changed, cookie.slice(0, at + 20), 'trainer-login=', ''])
+    expect((await get(`/auth/callback?code=c&state=${state}`, { cookie: c })).headers.get('location'), c).toContain('login-error')
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60_000 })
+  expect((await get(`/auth/callback?code=c&state=${state}`, { cookie })).headers.get('location')).toContain('login-error')
 })
 
 it.each([

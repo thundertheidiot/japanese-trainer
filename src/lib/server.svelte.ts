@@ -356,7 +356,7 @@ export const voiceApi = {
   },
 }
 
-export async function logout(): Promise<void> {
-  await call('/auth/logout', {})
+export async function logout({ everywhere = false } = {}): Promise<void> {
+  await call(`/auth/logout${everywhere ? '?everywhere' : ''}`, {})
   location.reload()
 }

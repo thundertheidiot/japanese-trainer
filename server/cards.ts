@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
+import type { Readable } from 'node:stream'
 import { AnkiCallError, type AnkiCall } from './anki.ts'
 
 /** Something else happened to the cards since the caller last looked. */
@@ -21,6 +21,19 @@ interface Reply {
   result?: unknown
   error?: string
   conflict?: boolean
+}
+
+/** Only \n ends a line. For node:readline U+2028 does too, which may be in anybody's cards. */
+function onLines(stream: Readable, each: (line: string) => void): void {
+  let begun: string[] = []
+  stream.setEncoding('utf8').on('data', (text: string) => {
+    const [first, ...more] = text.split('\n')
+    begun.push(first)
+    for (const next of more) {
+      each(begun.join(''))
+      begun = [next]
+    }
+  })
 }
 
 /** Runs trainer-cards (cards/), which holds everybody's collections and lets Anki's own library work on them. */
@@ -69,8 +82,15 @@ export class CardService {
     if (!existsSync(this.#program)) return null
     const child = spawn(this.#program, [this.#dir], { stdio: ['pipe', 'pipe', 'pipe'] })
     child.stderr.pipe(process.stderr, { end: false })
-    createInterface({ input: child.stdout }).on('line', (line) => {
-      const reply = JSON.parse(line) as Reply
+    onLines(child.stdout, (line) => {
+      let reply: Reply
+      try {
+        reply = JSON.parse(line)
+      } catch (e) {
+        // Nobody would get their answer any more. Whoever waits hears that it stopped.
+        console.error('cards: not a reply:', e)
+        return void child.kill()
+      }
       const asker = this.#waiting.get(reply.id)
       this.#waiting.delete(reply.id)
       if (reply.error === undefined) asker?.resolve(reply.result as never)
