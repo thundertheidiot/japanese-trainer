@@ -76,6 +76,10 @@ pkgs.testers.runNixOSTest {
     environment.etc."api-token".text = "token";
     environment.etc."albedo-token".text = "daemon";
     environment.etc."empty".text = "\n";
+    virtualisation.fileSystems."/var/lib/private/japanese-trainer" = {
+      device = "tmpfs";
+      fsType = "tmpfs";
+    };
     time.timeZone = "Asia/Tokyo";
     services.japanese-trainer = {
       enable = true;
@@ -175,6 +179,9 @@ pkgs.testers.runNixOSTest {
         pid = node.succeed(f"systemctl show -P MainPID {unit}").strip()
         status = node.succeed(f"cat /proc/{pid}/status")
         assert "CapBnd:\t0000000000000000" in status and "NoNewPrivs:\t1" in status and "Seccomp:\t2" in status, status
+        # A throwaway user, from the range systemd takes them from.
+        uid = int(status.split("Uid:\t")[1].split()[0])
+        assert 61184 <= uid <= 65519, status
         # Its root holds nothing of the host's beyond what the module binds.
         etc = set(node.succeed(f"find /proc/{pid}/root/etc -mindepth 1 -maxdepth 1 -printf '%f\\n'").split())
         assert etc <= {"hosts", "nsswitch.conf", "resolv.conf", "ssl"}, etc
@@ -187,6 +194,10 @@ pkgs.testers.runNixOSTest {
     sandboxed(machine, "japanese-trainer")
     sandboxed(locked, "japanese-trainer")
     locked.succeed("systemctl show -P IPAddressDeny japanese-trainer | grep -q '0.0.0.0/0'")
+
+    # It never starts without its state, if that is a mount of its own.
+    locked.succeed("systemctl stop japanese-trainer && umount /var/lib/private/japanese-trainer")
+    locked.succeed("systemctl start japanese-trainer && mountpoint /var/lib/private/japanese-trainer")
 
     # With an unusable secret it doesn't start, rather than start without protection.
     locked.succeed("mkdir -p /run/systemd/system/japanese-trainer.service.d")

@@ -296,6 +296,9 @@ in
       description = "Japanese trainer";
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" ];
+      # Where the state really is with DynamicUser. If that is a mount of its own, systemd doesn't wait
+      # for it by itself, and the trainer would start without anyone's progress.
+      unitConfig.RequiresMountsFor = "/var/lib/private/japanese-trainer";
       environment = {
         HOST = escape cfg.address;
         PORT = toString cfg.port;

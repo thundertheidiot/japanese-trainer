@@ -77,7 +77,7 @@ Once a day the server copies every database to `DATA_DIR/backups` and keeps the 
 cards in `cards/`, everyone else's in `learners/<account>/` in the same way, and who has which account in `accounts/`. Recordings and pictures
 aren't in there; adding the deck again brings them back. If one database can't be read, the log says so and the others are still copied. The copies are on the same disk,
 so have your own backup take that directory along. Copying `trainer.db` itself while the server runs can miss the latest answers. With the
-NixOS module it's `/var/lib/japanese-trainer/backups`.
+NixOS module it's `/var/lib/private/japanese-trainer/backups`, which only root can read (`/var/lib/japanese-trainer` is a link to it).
 
 To go back to one, stop the server, delete `trainer.db-wal` and `trainer.db-shm`, put the copy in place of `trainer.db` and start it again.
 
@@ -388,6 +388,10 @@ The services run as throwaway users without privileges, in a root file system ho
 packages, state and what name lookups and HTTPS need. They can listen on their own port only. By default they
 may connect anywhere; `allowedNetworks` limits that. `nix flake check -L` runs two setups in VMs and fails if
 the sandbox breaks something or gets looser. It doesn't include a real Kanidm.
+
+Everything the trainer keeps is in `/var/lib/private/japanese-trainer`. If the server forgets its root file system on
+reboot, that is the directory to mount from somewhere lasting; the trainer waits for the mount. Who owns the files
+there doesn't matter, as systemd hands them to the throwaway user at start.
 
 ## Layout
 
