@@ -61,6 +61,10 @@ export function chunks(line: StoryLine): Chunk[] {
   return out
 }
 
+/** What to look up in a dictionary: 飲みました as 飲む, and お茶 as it is. */
+export const dictionaryForm = (line: StoryLine, c: Chunk): string =>
+  line.tokens[c.from].pos === '接頭詞' ? c.pieces.map(textOf).join('') : c.pieces[0].base || textOf(c.pieces[0])
+
 export interface Note {
   name: string
   short: string

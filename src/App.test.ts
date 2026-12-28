@@ -864,3 +864,45 @@ describe('the practice page', () => {
     expect(button(start)?.disabled).toBe(false)
   })
 })
+
+describe('the dictionary', () => {
+  const field = () => document.querySelector<HTMLInputElement>('input[type=search]')
+  const searched = () => fake.requests.filter((r) => r.path === '/api/jisho').map((r) => new URL(r.url, 'http://x').searchParams.get('keyword'))
+
+  it('searches from the header, and keeps what it found while closed', async () => {
+    await openApp(fake)
+    await press('Jisho')
+    field()!.value = 'dog'
+    field()!.dispatchEvent(new Event('input', { bubbles: true }))
+    await press('Search')
+    expect(text()).toContain('hound')
+    await press('猫')
+    expect(searched()).toEqual(['dog', '猫'])
+    await press('Close')
+    expect(field()).toBeNull()
+    await press('Jisho')
+    expect([field()!.value, text().includes('hound')]).toEqual(['猫', true])
+  })
+
+  it('looks up the word of a card once it is turned, and its keys stay out of the review', async () => {
+    await openApp(fake)
+    await press('Start today')
+    expect(button('Jisho')).toBeUndefined()
+    await press('Show answer')
+    await press('Jisho')
+    expect(searched()).toEqual([fake.due[0].word])
+    field()!.focus()
+    await key('3')
+    await key('Escape')
+    expect(field()).toBeNull()
+    expect(button(/^Good/)).toBeDefined()
+    expect(fake.requests.some((r) => r.path === '/api/review/answer')).toBe(false)
+  })
+
+  it('opens with Ctrl+K', async () => {
+    await openApp(fake)
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+    await quiet()
+    expect(document.activeElement).toBe(field())
+  })
+})

@@ -6,6 +6,7 @@
   import type { VocabEntry } from '../data/vocab/types'
   import Plant from '../garden/Plant.svelte'
   import { stageById } from '../garden/plants'
+  import { canLookUp, lookUp } from '../jisho/jisho.svelte'
   import { history, statusOf } from '../lib/history.svelte'
   import { isLength, nameSlip } from '../lib/quiz/slip'
   import { ankiUrl } from '../lib/server.svelte'
@@ -143,6 +144,7 @@
           <p class="meaning">{isKana(word) ? word.answers.join(', ') : word.meaning}</p>
           <p class="muted">{isKana(word) ? '' : word.answers[0]}{#if stuck.has(word.id)}{' '}<span class="stuck">Keeps failing in Anki</span>{/if}</p>
           {#if word.audio?.word || canSpeak()}<button class="btn small ghost" onclick={() => play(word.audio?.word, () => speakItem(word, true))}>Listen</button>{/if}
+          {#if canLookUp() && !isKana(word)}<button class="btn small ghost" onclick={() => lookUp(word.prompt)}>Jisho</button>{/if}
         </div>
       </div>
     {/key}

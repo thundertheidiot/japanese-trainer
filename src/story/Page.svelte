@@ -3,7 +3,8 @@
   import type { StoryLine, StudyWord } from '../../server/types'
   import { settings } from '../lib/settings.svelte'
   import About from './About.svelte'
-  import type { Chunk } from './explain'
+  import { canLookUp, lookUp } from '../jisho/jisho.svelte'
+  import { dictionaryForm, type Chunk } from './explain'
   import { follow } from './follow'
   import Recall from './Recall.svelte'
   import Tools from './Tools.svelte'
@@ -82,6 +83,7 @@
       </div>
       <div class="foot">
         <Tools {line} bind:english bind:pieces />
+        {#if canLookUp()}<button class="link look" onclick={() => open && lookUp(dictionaryForm(line, open))}>Jisho</button>{/if}
         <button class="link" onclick={() => (open = null)}>Close</button>
       </div>
     </div>
@@ -111,6 +113,7 @@
     .inner { max-width: none; padding: 14px 20px 10px; }
   }
   .scroll { max-height: 34vh; overflow-y: auto; }
+  .look { margin-left: auto; }
   .extra { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   .extra p { margin: 0; }
   .foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 4px; }

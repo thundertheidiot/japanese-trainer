@@ -390,7 +390,7 @@ server/                 HTTP server: app.ts (routes), auth.ts (login), accounts.
                         practice.ts (writing and checking sentences), custom.ts (your own instructions), backup.ts (daily copies),
                         story.ts + story-words.ts + tokenizer.ts (daily story and its check),
                         albedo.ts (client for albedo's daemon), tutor.ts (chats about episodes),
-                        mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers and your own pairs for the Mix-ups page), pairs.ts (changes to those, shared),
+                        jisho.ts (dictionary search), mcp.ts + learner.ts (MCP server and its queries), mixups.ts (answers and your own pairs for the Mix-ups page), pairs.ts (changes to those, shared),
                         today.ts (what was finished today), audio.ts (recordings for Listen), voice.ts + voice-queue.ts + voice-cast.ts (VOICEVOX), progress.ts (XP, garden),
                         types.ts (shared),
                         grammar.ts (grammar syllabus, finder and questions, from the grammar-*.ts files)
@@ -405,6 +405,7 @@ src/
   cards/                Adding decks and choosing the one to review
   sentences/            Translate sentences: translate AI-written sentences
   story/                Read: reading, word and grammar explanations, the tutor, questions, grammar so far
+  jisho/                The dictionary pane
   progress/             XP pop-ups, the page with all words and badges
   voice/                Voice picker, and clips from the server
   listen/               Listening: play a card's recording, type what it was
@@ -499,6 +500,15 @@ the results offer a drill of ten words with those sounds, starting with the ones
 Tap a plant under **Words and badges** to see how well you know the word in each skill, what you mixed it up with (with a duel to tell the two apart), what you
 answered instead, your other words with the same kanji, and sentences: the card's own, and up to three from Tatoeba with the fewest kanji you haven't had.
 **Listen** plays the card's recording if there is one.
+
+### Jisho
+
+**Jisho** at the top opens a search of [jisho.org](https://jisho.org) next to the page, or over its bottom half on smaller screens. It takes Japanese in any form, romaji, English,
+and tags such as `#jlpt-n5`. Ctrl+K opens it anywhere, a drill or a review too, with what is selected. A tapped word in the story, the page of a word and a card
+whose answer is shown have a **Jisho** button that looks up the word, in the story by its plain form.
+
+The browser asks `GET /api/jisho?keyword=…&page=…`, and `server/jisho.ts` asks Jisho's API, which refuses requests without a user agent of their own. The last 500 searches
+are kept in memory. It needs the trainer's server and the internet: with `allowedNetworks` set, Jisho's addresses would have to be in there.
 
 ### Today's session
 
@@ -680,3 +690,5 @@ package ships with both files.
 JLPT levels from [open-anki-jlpt-decks](https://github.com/jamsinclair/open-anki-jlpt-decks) (MIT),
 based on Jonathan Waller's [JLPT lists](http://www.tanos.co.uk/jlpt/) (CC BY). Only the levels are
 used; meanings come from JMdict.
+
+The dictionary pane shows results from [Jisho](https://jisho.org), which has most of them from JMdict.

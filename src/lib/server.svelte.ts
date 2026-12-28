@@ -1,5 +1,5 @@
 import type {
-  AiModels, AiTask, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, PracticeSentence, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
+  AiModels, AiTask, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoPage, PracticeSentence, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { NoRoom, switchAccount } from './account'
@@ -243,6 +243,8 @@ export const checkAnswer = (req: CheckRequest) => call<CheckResult>('/api/ai/che
 
 /** Adds what was finished today to what other devices did, and gets it all. */
 export const sendDone = (done: DayDone) => call<DayDone>('/api/today', done)
+
+export const searchJisho = (keyword: string, page = 1) => call<JishoPage>(`/api/jisho?${new URLSearchParams({ keyword, page: String(page) })}`)
 
 /** Ids of the Anki cards that keep being failed, worst first. */
 export const stuckCards = () => call<{ cards: number[] }>('/api/anki/stuck').then((r) => r.cards)

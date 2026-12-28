@@ -3,6 +3,7 @@
   import type { ReviewState } from '../../server/types'
   import SettingsMenu from '../components/SettingsMenu.svelte'
   import type { Segment } from '../lib/japanese/furigana'
+  import { lookUp } from '../jisho/jisho.svelte'
   import { review, ServerError } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { refreshProgress } from '../progress/progress.svelte'
@@ -266,6 +267,7 @@
             <div class="sound">
               {#if files[card.wordAudio]}<button class="link" onclick={() => play([card!.wordAudio])}>▶ Word</button>{/if}
               {#if files[card.sentenceAudio]}<button class="link" onclick={() => play([card!.sentenceAudio])}>▶ Sentence</button>{/if}
+              <button class="link" onclick={() => lookUp(card!.word)}>Jisho</button>
               <label class="muted"><input type="checkbox" bind:checked={settings.reviewAudio} /> Autoplay audio</label>
             </div>
             {#if files[card.picture]}<img src={files[card.picture]} alt="" />{/if}

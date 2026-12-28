@@ -96,6 +96,9 @@
 /* Going from a long page to a short one shouldn't move everything sideways. */
 html { scrollbar-gutter: stable; }
 
+/* Width of the dictionary, when it's next to the page. */
+:root { --jisho: clamp(340px, 28vw, 440px); }
+
 body {
   margin: 0;
   background: var(--bg);

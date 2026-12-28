@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { findGrammar } from '../../server/grammar'
 import type { StoryLine, StoryPiece } from '../../server/types'
-import { breakDown, chunks, notesFor, textOf } from './explain'
+import { breakDown, chunks, dictionaryForm, notesFor, textOf } from './explain'
 
 /** "text pos detail kind" per token, one piece each. */
 function line(tokens: string[], grammar: StoryLine['grammar'] = []): StoryLine {
@@ -27,6 +27,12 @@ describe('chunks', () => {
   it('does not take the で of a place for an ending', () => {
     expect(texts(line(['店 名詞 一般 known', 'で 助詞 格助詞 grammar', 'です 助動詞 * grammar']))).toEqual(['店', 'で', 'です'])
   })
+})
+
+it('looks up the plain form of a verb, and a polite word whole', () => {
+  const l = { ...EATING, pieces: EATING.pieces.map((p) => ({ ...p, base: EATING.tokens[p.from].base })) }
+  const [, , tea, , drinking] = chunks(l)
+  expect([tea, drinking].map((c) => dictionaryForm(l, c))).toEqual(['お茶', '飲む'])
 })
 
 describe('explanations', () => {

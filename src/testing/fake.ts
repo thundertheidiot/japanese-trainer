@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { skillId, type Skill } from '../../server/schedule'
-import type { CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
+import type { CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
 import type { AnkiNote } from '../lib/anki'
 
 /** Everything outside the app, for tests that open the whole of it (see app.ts): the server with its Anki and AI, and what happy-dom has no real version of. */
@@ -71,6 +71,8 @@ export class Fake {
   /** Steps of the day done on any device. */
   done: string[] = []
   garden: Plant[] = []
+  /** What Jisho finds, whatever is searched for. */
+  dictionary: JishoWord[] = [{ slug: '犬', common: true, jlpt: 5, forms: [{ text: '犬', reading: 'いぬ' }], senses: [{ meaning: 'hound', kind: 'Noun', notes: [], see: ['猫'] }] }]
   /** Paths that only answer with an error. */
   readonly broken = new Set<string>()
 
@@ -91,6 +93,7 @@ export class Fake {
     },
     '/api/today': ({ day, done }: DayDone): DayDone => ({ day, done: (this.done = [...new Set([...this.done, ...done])]) }),
     '/api/progress': (): ProgressState => this.#progress(),
+    '/api/jisho': () => ({ words: this.dictionary, more: false }),
     '/api/mixups': () => ({ answers: this.answers }),
     '/api/mixups/pairs': () => ({ pairs: [] }),
     '/api/anki': ({ action, params }) => ({ result: this.#anki(action, params), error: null }),

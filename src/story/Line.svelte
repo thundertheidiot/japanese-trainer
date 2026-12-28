@@ -2,7 +2,8 @@
   import type { StoryLine, StudyWord } from '../../server/types'
   import { settings } from '../lib/settings.svelte'
   import About from './About.svelte'
-  import type { Chunk } from './explain'
+  import { canLookUp, lookUp } from '../jisho/jisho.svelte'
+  import { dictionaryForm, type Chunk } from './explain'
   import { follow } from './follow'
   import Recall from './Recall.svelte'
   import Tools from './Tools.svelte'
@@ -22,7 +23,7 @@
   <p class="ja jp" class:furigana={settings.story.furigana}><Words {line} {open} onpick={(c) => (open = c)} /></p>
   {#if open}
     {#key open}
-      <div class="about"><Recall answer="meaning" onreveal={() => open && onreveal?.(open)}><About {line} chunk={open} {words} /></Recall></div>
+      <div class="about"><Recall answer="meaning" onreveal={() => open && onreveal?.(open)}><About {line} chunk={open} {words} /></Recall>{#if canLookUp()}<button class="link" onclick={() => open && lookUp(dictionaryForm(line, open))}>Jisho</button>{/if}</div>
     {/key}
   {/if}
   {#if english}<div class="about"><Recall answer="translation"><p>{line.en}</p></Recall></div>{/if}

@@ -16,6 +16,7 @@ import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
 import { customInstructions, setCustomInstructions } from './custom.ts'
 import type { CardService } from './cards.ts'
+import { Jisho, JishoError } from './jisho.ts'
 import { stuckCards } from './learner.ts'
 import type { Learner, Learners } from './learners.ts'
 import { createMcp, type McpHandler } from './mcp.ts'
@@ -48,6 +49,8 @@ export interface AppOptions {
   tutor?: Tutor | null
   /** Speaks with VOICEVOX; without it browsers use their own voices. */
   voice?: Voice | null
+  /** The dictionary; tests have their own. */
+  jisho?: Jisho
   /** Address people open the trainer at, when it's behind a proxy. */
   publicUrl?: string
 }
@@ -68,6 +71,8 @@ const MEDIA: Record<string, string> = {
 const AI_TASKS: AiTask[] = ['story', 'sentences', 'tutor']
 /** Proxies close a connection that stays silent. */
 const HEARTBEAT = 20_000
+/** Characters to search the dictionary for. */
+const MAX_KEYWORD = 100
 const MAX_BODY = 8 * 1024 * 1024
 const MAX_WORDS = 60
 const MAX_SENTENCES = 10
@@ -156,7 +161,7 @@ function pagePolicy(html: string): string {
 }
 
 export function createApp(opts: AppOptions): Server {
-  const { accounts, learners, ai, auth = null, voice = null, tutor = null } = opts
+  const { accounts, learners, ai, auth = null, voice = null, tutor = null, jisho = new Jisho() } = opts
   const owner = () => learners.of(accounts.owner())
   let mcp: McpHandler | null = null
   const zipped = new Map<string, Buffer>()
@@ -488,6 +493,13 @@ export function createApp(opts: AppOptions): Server {
         if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day) || !steps) throw new HttpError(400, 'Expected a day and what was done')
         return addDone(store, { day, done })
       }
+      case 'GET /api/jisho': {
+        const keyword = url.searchParams.get('keyword')?.trim() ?? ''
+        const page = Number(url.searchParams.get('page') ?? 1)
+        if (!keyword || keyword.length > MAX_KEYWORD) throw new HttpError(400, `Expected 1 to ${MAX_KEYWORD} characters to search for`)
+        if (!Number.isInteger(page) || page < 1) throw new HttpError(400, 'Expected the number of a page')
+        return jisho.search(keyword, page)
+      }
       case 'GET /api/voice':
         return voiceState(learner)
       case 'POST /api/voice/settings':
@@ -722,7 +734,7 @@ export function createApp(opts: AppOptions): Server {
       if (req.method === 'POST' && url.pathname === '/api/voice/speak') return await serveVoice(req, res)
       await sendJson(req, res, await api(req, url))
     } catch (e) {
-      const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof VoiceBusy ? 429 : e instanceof AiError || e instanceof AlbedoError || e instanceof AnkiCallError || e instanceof VoiceError ? 502 : 500
+      const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof VoiceBusy ? 429 : e instanceof AiError || e instanceof AlbedoError || e instanceof AnkiCallError || e instanceof VoiceError || e instanceof JishoError ? 502 : 500
       if (status === 500) console.error(e)
       const message = status === 500 ? 'Something went wrong on the server' : (e as Error).message
       if (res.headersSent) res.destroy()

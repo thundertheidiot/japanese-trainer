@@ -521,3 +521,25 @@ export interface OwnPair {
 }
 /** Made by a device; its uid tells it which ones have arrived. Making one twice changes nothing. */
 export type PairChange = { uid: string } & ({ add: OwnPair } | { remove: OwnPair })
+
+/** An entry of Jisho's dictionary. */
+export interface JishoWord {
+  slug: string
+  common: boolean
+  /** 5 to 1, or 0 when it's on no list. */
+  jlpt: number
+  /** Ways to write it, the usual one first. `reading` only where the text doesn't say it. */
+  forms: { text: string; reading?: string }[]
+  senses: {
+    meaning: string
+    kind: string
+    notes: string[]
+    /** Other words, to search for. */
+    see: string[]
+  }[]
+}
+export interface JishoPage {
+  words: JishoWord[]
+  /** There may be another page. */
+  more: boolean
+}

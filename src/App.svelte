@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import BuilderPage from './builder/BuilderPage.svelte'
   import FormsPage from './forms/FormsPage.svelte'
+  import JishoPane from './jisho/JishoPane.svelte'
+  import { canLookUp, jisho, lookUp, selectedText } from './jisho/jisho.svelte'
   import ListenPage from './listen/ListenPage.svelte'
   import MixupsPage from './mixups/MixupsPage.svelte'
   import StoryPage from './story/StoryPage.svelte'
@@ -259,6 +262,17 @@
 
   let pickingVoice = $state(false)
 
+  /** Ctrl+K looks up what is selected, or else goes to the search field. */
+  async function onkeydown(e: KeyboardEvent) {
+    if (e.key !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !canLookUp() || document.querySelector('dialog[open]')) return
+    e.preventDefault()
+    const text = selectedText()
+    lookUp(text)
+    if (text) return
+    await tick()
+    document.querySelector<HTMLInputElement>('input[aria-label="Search Jisho"]')?.select()
+  }
+
   let ready = $state(false)
   void serverReady.then(() => {
     ready = true
@@ -268,9 +282,10 @@
 </script>
 
 <!-- Voices may have been changed on another device meanwhile. -->
+<svelte:window {onkeydown} />
 <svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && void loadVoice(true)} />
 
-<main class:roomy={phase === 'setup' && !session}>
+<main class:roomy={phase === 'setup' && !session} class:with-jisho={jisho.open && canLookUp()}>
   {#if session && !server.noRoom}<SessionBar plan={session.plan} at={session.at} done={stepDone} waiting={phase === 'wait' || (phase === 'review' && settling)} onnext={nextStep} onend={endSession} />{/if}
   {#if server.noRoom}
     <NoRoom />
@@ -295,7 +310,10 @@
         <button aria-current={practicing} onclick={openPractice}>Practice</button>
         <button aria-current={settings.sourceId === 'story'} onclick={() => openTab('story')}>Read</button>
       </nav>
-      <SettingsMenu onvoices={() => (pickingVoice = true)} />
+      <div class="right">
+        {#if canLookUp()}<button aria-expanded={jisho.open} onclick={() => (jisho.open ? (jisho.open = false) : lookUp(selectedText()))}>Jisho</button>{/if}
+        <SettingsMenu onvoices={() => (pickingVoice = true)} />
+      </div>
     </header>
     {/if}
     {#if settings.sourceId === 'today'}
@@ -339,6 +357,7 @@
     {/if}
   {/if}
 </main>
+{#if jisho.open && canLookUp()}<JishoPane />{/if}
 <Celebrate />
 {#if cardsDialog.open && !server.noRoom}<CardsDialog onclose={() => (cardsDialog.open = false)} />{/if}
 {#if pickingVoice && !server.noRoom}<VoicePicker onclose={() => (pickingVoice = false)} />{/if}
@@ -347,12 +366,23 @@
   main { min-height: 100dvh; display: flex; flex-direction: column; padding-top: 8px; }
   /* Buttons on their own aren't as wide as the page. */
   main > :global(.btn), main > :global(.link) { align-self: flex-start; }
-  header { display: flex; align-items: center; gap: 24px; margin-bottom: 8px; }
+  header { display: flex; align-items: center; gap: clamp(12px, 3vw, 24px); margin-bottom: 8px; }
+  .right { display: flex; margin-left: auto; gap: clamp(12px, 3vw, 24px); }
+  .right > button { min-height: 44px; padding: 0; font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer; }
+  .right > button:hover, .right > button[aria-expanded='true'] { color: var(--fg); }
   nav { display: flex; gap: clamp(16px, 4vw, 28px); min-width: 0; }
   nav button { flex: none; min-height: 44px; padding: 0; font: inherit; font-size: 1.05rem; color: var(--muted); background: none; border: 0; white-space: nowrap; cursor: pointer; }
   nav button:hover { color: var(--fg); }
   nav button[aria-current='true'] { color: var(--fg); font-weight: 700; }
   /* Room for the list and its page next to each other. The header stays where it is from one tab to the next. */
   .roomy { --pad: max(clamp(14px, 3vw, 40px), calc((100vw - 1360px) / 2)); }
+  /* The dictionary is next to the page, or over its bottom. It takes the place of the story's tutor, whose question stays. */
+  .with-jisho :global(.tutor) { display: none; }
+  .with-jisho :global(.beside) { padding: 0; }
+  @media (min-width: 1200px) {
+    .with-jisho { --beside: max(var(--pad), calc(var(--jisho) + 60px)); padding-right: var(--beside); }
+    .with-jisho :global(.bleed) { margin-right: calc(-1 * var(--beside)); padding-right: var(--beside); }
+  }
+  @media (max-width: 1199.98px) { .with-jisho { padding-bottom: 62dvh; } }
   footer { padding: 28px 0 16px; text-align: center; font-size: 0.8rem; color: var(--muted); }
 </style>
