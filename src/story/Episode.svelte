@@ -157,6 +157,7 @@
 
 <div class:beside={asking && phase === 'read'}>
 <h2><span class="muted">Episode {episode.number}</span> {episode.title}</h2>
+{#if episode.scene && (phase === 'intro' || phase === 'listen' || phase === 'read')}<p>{episode.scene}</p>{/if}
 
 {#if phase === 'intro' && introduced}
   <div class="card">

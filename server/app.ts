@@ -520,6 +520,18 @@ export function createApp(opts: AppOptions): Server {
         if (!stories.write(requireAi(account, 'story'), body, Date.now(), (episode) => readAhead(account, episode))) throw new HttpError(400, 'Expected words')
         return stories.state()
       }
+      case 'POST /api/story/rewrite': {
+        const { from, ...body } = await readJson<StoryRequest & { from?: unknown }>(req)
+        const ai = requireAi(account, 'story')
+        const { day } = requireEpisode(learner, from)
+        const written = (episodes: StoryEpisode[]) => {
+          for (const e of episodes) tutor?.forget(e.day)
+          // The others are read ahead when they're opened.
+          readAhead(account, episodes[0])
+        }
+        if (!stories.rewrite(ai, body, day, Date.now(), written)) throw new HttpError(400, 'Expected words')
+        return stories.state()
+      }
       case 'POST /api/story/steer': {
         const { text, keep } = await readJson<Partial<StorySteer>>(req)
         if (typeof text !== 'string') throw new HttpError(400, 'Expected text')

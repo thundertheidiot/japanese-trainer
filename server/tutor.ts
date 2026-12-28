@@ -89,6 +89,11 @@ export class Tutor {
     }
   }
 
+  /** The next question about this day's episode starts a new chat, as the old one is about another text. */
+  forget(day: string): void {
+    this.#remember(day, null)
+  }
+
   async stop(day: string): Promise<void> {
     const session = this.#sessions()[day]
     if (session) await this.#albedo.interrupt(session.id)

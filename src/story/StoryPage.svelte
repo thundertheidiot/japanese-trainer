@@ -41,8 +41,8 @@
     busy = false
   }
 
-  /** Waits for an episode being written, here or on another device, and opens it. */
-  async function wait() {
+  /** Waits for an episode being written, here or on another device, and opens it, or that of `day`. */
+  async function wait(day?: string) {
     let failures = 0
     while (info?.writing && !gone) {
       await new Promise((r) => setTimeout(r, POLL_MS))
@@ -56,7 +56,7 @@
     }
     if (gone) return
     if (info?.error) throw new Error(info.error)
-    if (hasToday) shown = await story.episode(info!.today)
+    if (day || hasToday) shown = await story.episode(day ?? info!.today)
     // Somebody new may have joined, and wants a voice.
     void loadVoice(true)
   }
@@ -82,6 +82,28 @@
       if (!write && info.error) info = { ...info, error: '' }
       await wait()
     }, () => load(write || !!info?.error))
+
+  /** Writes the episode of this day and all later ones again, then opens the first of them. */
+  const rewrite = (from: string): Promise<void> =>
+    attempt(async () => {
+      const before = shown
+      shown = null
+      try {
+        await saveSteer()
+        info = await story.rewrite(from, await storyWords())
+        await wait(from)
+      } catch (e) {
+        shown = before
+        throw e
+      }
+    }, () => rewrite(from))
+
+  function askRewrite(all: boolean) {
+    const [latest] = info!.episodes
+    const first = info!.episodes.at(-1)!
+    const what = all ? `Write all ${info!.episodes.length} episodes again, from the start of the story` : `Write episode ${latest.number} again`
+    if (confirm(`${what}? The old text, what you wrote back and the tutor chat are lost.`)) void rewrite(all ? first.day : latest.day)
+  }
 
   const open = (day: string): Promise<void> =>
     attempt(async () => {
@@ -122,6 +144,12 @@
     <p><button class="btn small" disabled={busy} onclick={() => { shown = null; void load(true) }}>Write today's episode</button></p>
   {/if}
   {#if info && server.ai}<Steer saved={info.steer} bind:draft disabled={busy} onsave={saveSteer} />{/if}
+  {#if info?.episodes.length && server.ai}
+    <p class="again">
+      {#if shown?.day === info.episodes[0].day}<button class="btn small ghost" disabled={busy} onclick={() => askRewrite(false)}>Write this episode again</button>{/if}
+      {#if info.episodes.length > 1}<button class="btn small ghost" disabled={busy} onclick={() => askRewrite(true)}>Write all episodes again</button>{/if}
+    </p>
+  {/if}
   {#if others.length}
     <details class="past">
       <summary>{shown ? 'Other' : 'Earlier'} episodes ({others.length})</summary>
@@ -150,13 +178,13 @@
   {/if}
 
   {#if shown}
-    {#key shown.day}
+    {#key shown}
       <Episode episode={shown} fresh={shown.day === info?.today} onfinish={() => finished(shown!.day)}>
         {@render rest()}
       </Episode>
     {/key}
   {:else if info?.writing || (busy && ready && !hasToday)}
-    <p class="muted" role="status">{info?.writing ? 'Writing today\'s episode. This takes a few minutes.' : 'Loading…'}</p>
+    <p class="muted" role="status">{info?.rewriting && info.rewriting.of > 1 ? `Writing episode ${info.rewriting.at} of ${info.rewriting.of}. Each takes a few minutes.` : info?.rewriting ? 'Writing the episode again. This takes a few minutes.' : info?.writing ? 'Writing today\'s episode. This takes a few minutes.' : 'Loading…'}</p>
   {:else if info && server.ai && !hasToday && !error}
     <button class="btn" disabled={busy} onclick={() => load(true)}>Write today's episode</button>
   {/if}
@@ -167,6 +195,7 @@
   /* Explanations mix English with Japanese. */
   .story { font-family: var(--font-ui), var(--font-jp); }
   .past { margin-top: 24px; }
+  .again { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 0; }
   summary { cursor: pointer; padding: 6px 0; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }

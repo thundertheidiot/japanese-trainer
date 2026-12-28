@@ -99,8 +99,16 @@ missed in the last two weeks, in drills or in Anki (`weakWords`). Two right answ
 missed drill word off that list.
 
 **Change where the story goes**, below the episode, tells the AI what you want from the story: a place, a plot,
-less of something. It goes for the next episode, or for every one if you tick that. Today's episode, once
-written, stays as it is.
+less of something. It goes for the next episode, or for every one if you tick that.
+
+**Write this episode again** replaces the latest episode, and **Write all episodes again** the whole story from
+the start (`Stories.rewrite`, `POST /api/story/rewrite`). A new version follows your wish, teaches the same
+grammar as the old one, and is told not to reuse its plot. The old episodes stay until every new one is written,
+so a failure or a restart changes nothing. After that the old text, your replies and the tutor chats are gone.
+
+The story has to make sense from its context (`SENSE`): ordinary life, one simple plot, every line following from
+the ones before. The AI decides the plot first, and after writing it rereads the episode once and rewrites lines that
+don't fit. `scene` is an English sentence above the text that says who is where and what they want.
 
 The Japanese is checked, not taken on trust:
 

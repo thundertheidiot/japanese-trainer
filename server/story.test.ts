@@ -46,7 +46,11 @@ beforeEach(async () => {
       for await (const c of req) body += c
       requests.push(JSON.parse(body))
       prompts.push(requests.at(-1)!.input)
-      const reply = replies.shift() ?? 500
+      // Rereading finds nothing, unless the test has rewritten lines or a failure for it.
+      const next = replies[0]
+      const nothing = prompts.at(-1)!.startsWith('Read the episode again') && (next === undefined || (typeof next === 'object' && 'title' in next))
+      if (nothing) prompts.pop()
+      const reply = nothing ? { lines: [] } : (replies.shift() ?? 500)
       if (typeof reply === 'number') res.writeHead(reply).end('no')
       else res.end(JSON.stringify({ id: `reply-${prompts.length}`, status: 'completed', output: [{ type: 'reasoning', content: [] }, { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(reply) }] }] }))
     }),
@@ -329,4 +333,54 @@ it('has nobody ask when it would be too hard, or is nobody from the story', asyn
   const { day, ask } = await write()
   expect(ask).toBeUndefined()
   expect((await reply({ day, text: 'はい' })).status).toBe(400)
+})
+
+it('has lines that make no sense rewritten, though the words are fine', async () => {
+  const better = { ...OK, ja: '私[わたし]は学校[がっこう]へ行[い]きます。', en: 'I go to school.' }
+  replies = [story([OK, OK], { scene: 'Ann is at school.' }), { lines: [{ number: 2, ...better }, { number: 1, ...HARD }] }]
+  const e = await write()
+  expect(prompts[0]).toContain('Ordinary life in the real world')
+  expect(prompts[1]).toContain('2. アン: これは本[ほん]です。')
+  // A clearer line may not be a harder one.
+  expect(e.lines.map((l) => l.ja)).toEqual([OK.ja, better.ja])
+  expect(e.scene).toBe('Ann is at school.')
+})
+
+const rewrite = (from: string) => fetch(`${base}/api/story/rewrite`, { method: 'POST', body: JSON.stringify({ words, upcoming, from }) })
+
+it('writes all episodes again from the start, each going on from the new one', async () => {
+  replies = [1, 2, 3].map((n) => story([OK], { title: `Old ${n}`, summary: `Old summary ${n}.`, soFar: `Old so far ${n}.` }))
+  await writeDays(3)
+  const days = (await state()).episodes.map((e) => e.day).reverse()
+  const { introduced } = store.episode(days[0])!.grammar
+  prompts = []
+  replies = [1, 2, 3].map((n) => story([OK], { title: `New ${n}`, summary: `New summary ${n}.`, soFar: `New so far ${n}.` }))
+  expect(((await (await rewrite(days[0])).json()) as StoryState).writing).toBe(true)
+  await settled()
+  const s = await state()
+  expect(s).toMatchObject({ error: '', rewriting: null })
+  expect(s.episodes).toEqual([3, 2, 1].map((n) => ({ day: days[n - 1], number: n, title: `New ${n}` })))
+  expect(prompts).toHaveLength(3)
+  expect(prompts[0]).not.toContain('The story so far')
+  expect(prompts[0]).toContain('"Old 1": Old summary 1.')
+  expect(prompts[1]).toContain('The story so far:\nNew so far 1.')
+  expect(prompts[2]).not.toContain('Old so far')
+  expect(store.episode(days[0])!.grammar.introduced).toBe(introduced)
+})
+
+it('writes only the latest episode again, and keeps the old ones when it fails', async () => {
+  replies = [1, 2].map((n) => story([OK], { title: `Old ${n}` }))
+  await writeDays(2)
+  const [latest, first] = (await state()).episodes.map((e) => e.day)
+  const titles = async () => (await state()).episodes.map((e) => e.title)
+  replies = [story([OK], { title: 'New 1' }), 500]
+  await rewrite(first)
+  await settled()
+  expect((await state()).error).toContain('500')
+  expect(await titles()).toEqual(['Old 2', 'Old 1'])
+  replies = [story([OK], { title: 'New 2' })]
+  await rewrite(latest)
+  await settled()
+  expect(await titles()).toEqual(['New 2', 'Old 1'])
+  expect((await rewrite('2000-01-01')).status).toBe(404)
 })

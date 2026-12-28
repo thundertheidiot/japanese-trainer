@@ -298,6 +298,8 @@ export const story = {
   state: () => call<StoryState>('/api/story'),
   /** Starts writing; `state` tells when it's done. */
   write: (req: StoryRequest) => call<StoryState>('/api/story', req),
+  /** Writes the episode of this day and all later ones again. */
+  rewrite: (from: string, req: StoryRequest) => call<StoryState>('/api/story/rewrite', { ...req, from }),
   steer: (steer: StorySteer) => call<StoryState>('/api/story/steer', steer),
   reply: (day: string, text: string) => call<StoryEpisode>('/api/story/reply', { day, text }),
   episode: (day: string) => call<StoryEpisode>(`/api/story/episode?day=${day}`),

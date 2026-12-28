@@ -1,6 +1,6 @@
 import { AiError, ask, type AiOptions, type AiReply } from './ai.ts'
 import { customInstructions, withCustom } from './custom.ts'
-import { chooseGrammar, findGrammar, metGrammar, type GrammarPoint } from './grammar.ts'
+import { chooseGrammar, findGrammar, GRAMMAR, metGrammar, type GrammarPoint } from './grammar.ts'
 import { splitSkill, studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
 import { Lexicon, newWords, parseMarkup, splitLine } from './story-words.ts'
@@ -44,6 +44,7 @@ export class Stories {
   #store: Store
   #writing: Promise<void> | null = null
   #failed: { day: string; error: string } | null = null
+  #rewriting: StoryState['rewriting'] = null
 
   constructor(store: Store) {
     this.#store = store
@@ -54,6 +55,7 @@ export class Stories {
     return {
       today,
       writing: !!this.#writing,
+      rewriting: this.#rewriting,
       error: this.#failed?.day === today ? this.#failed.error : '',
       steer: this.steer(),
       episodes: this.#store.episodeList(),
@@ -81,15 +83,49 @@ export class Stories {
   write(ai: AiOptions, req: StoryRequest, now = Date.now(), written: (episode: StoryEpisode) => void = () => {}): boolean {
     const day = studyDay(now)
     if (this.#writing || this.#store.episode(day)) return true
-    const words = clean(req.words, MAX_WORDS)
-    if (!words.length) return false
+    const cleaned = cleanRequest(req)
+    if (!cleaned) return false
+    this.#start(day, async (wish) => {
+      const episode = await writeEpisode(ai, this.#store, cleaned, wish, day, now, this.#before())
+      this.#store.addEpisode(episode)
+      written(episode)
+    })
+    return true
+  }
+
+  /**
+   * Writes the episode of a day and all later ones again, each going on from the new one before it. The old ones
+   * stay until all are written, so a failure changes nothing. Like `write`, it doesn't wait.
+   */
+  rewrite(ai: AiOptions, req: StoryRequest, from: string, now = Date.now(), written: (episodes: StoryEpisode[]) => void = () => {}): boolean {
+    if (this.#writing) return true
+    const cleaned = cleanRequest(req)
+    if (!cleaned) return false
+    const days = this.#store.episodeList().map((e) => e.day).filter((d) => d >= from).reverse()
+    this.#start(studyDay(now), async (wish) => {
+      const before = this.#before(from)
+      const fresh: StoryEpisode[] = []
+      for (const day of days) {
+        this.#rewriting = { at: fresh.length + 1, of: days.length }
+        const episode = await writeEpisode(ai, this.#store, cleaned, wish, day, now, [...fresh.toReversed(), ...before], this.#store.episode(day)!)
+        fresh.push(episode)
+      }
+      this.#store.replaceEpisodes(fresh)
+      written(fresh)
+    })
+    return true
+  }
+
+  /** The latest episodes, or the latest before a day, newest first. */
+  #before(day?: string): StoryEpisode[] {
+    return this.#store.episodeList().filter((e) => !day || e.day < day).slice(0, REMEMBERED_WITHOUT).map((e) => this.#store.episode(e.day)!)
+  }
+
+  #start(day: string, work: (wish: string) => Promise<void>): void {
     this.#failed = null
-    const missed = Array.isArray(req.missed) ? req.missed.slice(0, MAX_WORDS) : []
     const { text: wish } = this.steer()
-    this.#writing = writeEpisode(ai, this.#store, { words, upcoming: clean(req.upcoming, MAX_UPCOMING), missed }, wish, day, now)
-      .then((episode) => {
-        this.#store.addEpisode(episode)
-        written(episode)
+    this.#writing = work(wish)
+      .then(() => {
         // It may have been changed meanwhile, for the next one.
         const latest = this.steer()
         if (latest.text === wish && !latest.keep) this.setSteer({ text: '', keep: false })
@@ -98,8 +134,7 @@ export class Stories {
         if (!(e instanceof AiError)) console.error(e)
         this.#failed = { day, error: e instanceof AiError ? e.message : 'Something went wrong on the server' }
       })
-      .finally(() => (this.#writing = null))
-    return true
+      .finally(() => (this.#writing = this.#rewriting = null))
   }
 }
 
@@ -111,6 +146,13 @@ function clean(words: unknown, max: number): StudyWord[] {
     .slice(0, max)
     .map((w) => ({ id: text(w.id, 60), text: text(w.text, 40), reading: text(w.reading, 60), meaning: text(w.meaning, 200) }))
     .filter((w) => w.id && w.text)
+}
+
+/** Null when there are no words to use. */
+function cleanRequest(req: StoryRequest): StoryRequest | null {
+  const words = clean(req.words, MAX_WORDS)
+  if (!words.length) return null
+  return { words, upcoming: clean(req.upcoming, MAX_UPCOMING), missed: Array.isArray(req.missed) ? req.missed.slice(0, MAX_WORDS) : [] }
 }
 
 const drafts = (v: unknown): Draft[] =>
@@ -144,16 +186,25 @@ function weakWords(store: Store, { words, missed = [] }: StoryRequest, now: numb
     .map((s) => s.word)
 }
 
-async function writeEpisode(ai: AiOptions, store: Store, req: StoryRequest, wish: string, day: string, now: number): Promise<StoryEpisode> {
+/** What makes an episode one that can be understood from its context. */
+const SENSE = `Rules for the story. They matter most, more than using a certain word:
+- Ordinary life in the real world. No magic, no strange or mysterious objects, no dreams, and animals don't talk. Only a wish of the learner can change this.
+- One simple plot: somebody wants something ordinary, something ordinary gets in the way, and by the end it's settled.
+- The first lines say where we are, who is there and what they want. When the place or time changes, a line says so.
+- Every line follows from the ones before it. The learner works out what a line means from what is going on, so nothing happens without a reason they've read, and nobody mentions a thing or person that hasn't come up.
+- Every sentence is something a Japanese person would really say in that situation, with things used for what they're for. この本でお母さんを呼びますか has good grammar and known words, but nobody calls their mother with a book: never write a sentence only because the words and the grammar allow it.
+- Choose a plot that the words below are enough for. What can't be said naturally with them doesn't happen.`
+
+/** `before` has the earlier episodes, newest first. `old` is the version that this one replaces. */
+async function writeEpisode(ai: AiOptions, store: Store, req: StoryRequest, wish: string, day: string, now: number, before: StoryEpisode[], old?: StoryEpisode): Promise<StoryEpisode> {
   // The same for the rewrites, also if it's changed meanwhile.
   const instructions = withCustom(INSTRUCTIONS, customInstructions(store).story)
-  const days = store.episodeList()
-  const last = days.length ? store.episode(days[0].day)! : undefined
-  const past = days.slice(0, last?.soFar ? REMEMBERED : REMEMBERED_WITHOUT).map((e) => store.episode(e.day)!)
+  const last = before.at(0)
+  const past = before.slice(0, last?.soFar ? REMEMBERED : REMEMBERED_WITHOUT)
   const weak = weakWords(store, req, now)
   const notes = store.profile().notes.slice(0, MAX_NOTES).map((n) => text((n as unknown as { text: string }).text, 500))
   const stats = store.grammarStats()
-  const { introduce, practise } = chooseGrammar(stats, now)
+  const { introduce, practise } = old ? plannedGrammar(old) : chooseGrammar(stats, now)
   const met = metGrammar(stats)
   let cast = last?.cast ?? FIRST_CAST
   const rules = `Words the learner knows:
@@ -162,22 +213,24 @@ ${req.words.map((w) => (w.text === w.reading ? w.text : `${w.text}(${w.reading})
 Rules for the Japanese:
 - Use only those words, the names of the cast, numbers and basic particles and endings. A line may have at most ONE other word, and most lines should have none.
 ${req.upcoming.length ? `- For those other words, choose from what the learner studies next: ${req.upcoming.map((w) => `${w.text}(${w.reading}) ${w.meaning}`).join('; ')}\n` : ''}- Grammar the learner has met: ${met.map((g) => g.name).join('、') || 'nothing yet, apart from 〜です'}. Keep all other grammar simpler than this.
-${introduce ? `- New today, to be used in two or three lines: ${describe(introduce)}\n` : ''}${practise.length ? `- To be used again, each at least once:\n${practise.map((g) => `  ${describe(g)}`).join('\n')}\n` : ''}- Exactly one short, natural sentence per line.
+${introduce ? `- New today, to be used in two or three lines. Choose a plot in which people would say it anyway: ${describe(introduce)}\n` : ''}${practise.length ? `- To be used again, each at least once if it fits. Leave out what would sound forced:\n${practise.map((g) => `  ${describe(g)}`).join('\n')}\n` : ''}- Exactly one short, natural sentence per line.
 - Mark the reading of every kanji run in square brackets right after it: 学校[がっこう]へ行[い]きます。`
 
   let said: AiReply = await ask(
     ai,
     instructions,
-    `Write the ${last ? 'next' : 'first'} episode of an ongoing story for a learner of Japanese: small everyday adventures, warm and a little funny, with something left open at the end.
+    `Write the ${last ? 'next' : 'first'} episode of an ongoing story for a learner of Japanese: ordinary days of a few people, warm and a little funny.
+
+${SENSE}
 
 Cast:
 ${cast.map((p) => `- ${p.name}: ${p.about}`).join('\n')}
-${last?.soFar ? `\nThe story so far:\n${last.soFar}\n` : ''}${last ? `\n${last.soFar ? 'Latest' : 'Earlier'} episodes, oldest first:\n${past.toReversed().map((e) => `${e.number}. ${e.title}: ${e.summary}`).join('\n')}\n\nHow the last one ended:\n${last.lines.slice(-3).map((l) => `${l.speaker || '(narrator)'}: ${l.ja}`).join('\n')}\n\nDon't repeat them: this episode needs a different place, problem and kind of ending.\n` : ''}${wish ? `\nWhat the learner wants from the story now. Follow it, even if the story has to change course, but keep to the rules for the Japanese:\n${wish}\n` : ''}${notes.length ? `\nNotes about the learner, to keep in mind where they matter for a story:\n${notes.map((n) => `- ${n}`).join('\n')}\n` : ''}
+${last?.soFar ? `\nThe story so far:\n${last.soFar}\n` : ''}${last ? `\n${last.soFar ? 'Latest' : 'Earlier'} episodes, oldest first:\n${past.toReversed().map((e) => `${e.number}. ${e.title}: ${e.summary}`).join('\n')}\n\nHow the last one ended:\n${last.lines.slice(-3).map((l) => `${l.speaker || '(narrator)'}: ${l.ja}`).join('\n')}\n\nDon't repeat them: this episode needs a different place, problem and kind of ending. Threads that break the rules for the story are over: don't go on with them.\n` : ''}${old ? `\nThe learner had an earlier version of this episode thrown away. Write a different one, without its plot. It was "${old.title}": ${old.summary}\n` : ''}${wish ? `\nWhat the learner wants from the story now. Follow it, even if the story has to change course, but keep to the rules for the Japanese:\n${wish}\n` : ''}${notes.length ? `\nNotes about the learner, to keep in mind where they matter for a story:\n${notes.map((n) => `- ${n}`).join('\n')}\n` : ''}
 ${rules}
 ${weak.length ? `\nWords the learner got wrong lately. Use ${weak.length > 3 ? 'at least three' : 'some'} of them where they fit the story, and leave out those that don't: ${weak.map((w) => `${w.text}(${w.reading}) ${w.meaning}`).join('; ')}\n` : ''}
 Write 16 to 22 lines. They are shown as one block of text, so they have to read as one: narration that carries the story, with dialogue in between. You may bring in one new person if the story needs one. Names are always in katakana.
 
-Reply as {"title": "short English title", "lines": [{"speaker": "name from the cast, or empty for the narrator", "ja": "...", "en": "literal English translation that keeps the tense and the grammar, as one sentence"}], "summary": "two or three English sentences on what happened and what is still open, for whoever writes the next episode", "soFar": "the whole story up to and including this episode in at most 150 English words: what matters later, and every thread still open", "cast": [{"name": "only someone new", "about": "a few English words"}], "questions": [{"question": "...", "options": ["the right answer", "a wrong one", "another wrong one"], "line": number of the line that says so, counting from 1}], "ask": {"speaker": "...", "ja": "...", "en": "..."}}
+Reply as {"plan": "the plot in three or four English sentences, decided before the lines: who wants what and why, what gets in the way, how it's settled", "title": "short English title", "scene": "one plain English sentence for the learner to read first: who is where, and what they want. Not how it ends", "lines": [{"speaker": "name from the cast, or empty for the narrator", "ja": "...", "en": "literal English translation that keeps the tense and the grammar, as one sentence"}], "summary": "two or three English sentences on what happened, for whoever writes the next episode", "soFar": "the whole story up to and including this episode in at most 150 English words: what matters later", "cast": [{"name": "only someone new", "about": "a few English words"}], "questions": [{"question": "...", "options": ["the right answer", "a wrong one", "another wrong one"], "line": number of the line that says so, counting from 1}], "ask": {"speaker": "...", "ja": "...", "en": "..."}}
 
 questions: ${MAX_QUESTIONS} short English ones about what happens in this episode and why, from different parts of it. Only someone who understood the line can tell: not from other questions, common sense or earlier episodes. The wrong answers fit the scene and are about as long as the right one.
 ask: at the very end, one person of the cast turns to the reader with one easy, open question about the reader's own life or opinion that this episode brings up. One sentence, by the same rules for the Japanese.`,
@@ -200,20 +253,25 @@ ask: at the very end, one person of the cast turns to the reader with one easy, 
   const changed = new Set<number>()
   const isMissing = () => !!introduce && !uses(lines, introduce.id)
 
+  // The first round is for the sense, which only the AI can judge, and always happens.
   for (let round = 0; round < MAX_REWRITES; round++) {
+    const reread = round === 0
     const over = lines.map((line, i) => ({ line, i })).filter(({ line }) => line.newWords > 1)
     const missing = isMissing()
-    if (!over.length && !missing) break
+    if (!reread && !over.length && !missing) break
     try {
       // The AI still has the rules, the words and what it wrote. A rewrite that didn't help wasn't used.
       said = await ask(
         ai,
         instructions,
-        `Some lines break the rules. Rewrite only those and keep the story going. Line numbers count from 1.
+        `${reread ? `Read the episode again as the learner, who has only these lines:
+${lines.map((l, i) => `${i + 1}. ${l.speaker || '(narrator)'}: ${l.ja}`).join('\n')}
 
-To rewrite, as they are now:
-${over.map(({ line, i }) => `- Line ${i + 1} (${line.ja}) has ${line.newWords} words the learner doesn't know: ${newWords(line.pieces).join('、')}. Keep at most one of them.`).join('\n')}
-${missing ? `- Nothing uses ${describe(introduce!)}\n  Rewrite two lines of your choice so that they do.\n` : ''}
+Look for lines that break the rules for the story: that nobody would say, that don't follow from the lines before, or where it isn't clear who does what or why. Rewrite those, so that the episode makes sense from start to end, by the same rules for the Japanese. Leave the others alone. If all is well, "lines" is empty.` : 'Some lines break the rules. Rewrite only those and keep the story going.'} Line numbers count from 1.
+${over.length || missing ? `
+To rewrite in any case, as they are now:
+` : ''}${over.map(({ line, i }) => `- Line ${i + 1} (${line.ja}) has ${line.newWords} words the learner doesn't know: ${newWords(line.pieces).join('、')}. Keep at most one of them.`).join('\n')}
+${missing ? `- Nothing uses ${describe(introduce!)}\n  Rewrite two lines where it's natural so that they do.\n` : ''}
 Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en": "..."}]}`,
         said.id,
       )
@@ -235,7 +293,8 @@ Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en":
     fixes.forEach(({ i }, n) => {
       const line = checked[n]
       const helps = missing && uses([line], introduce!.id) && line.newWords <= Math.max(1, lines[i].newWords)
-      if (line.newWords >= lines[i].newWords && !helps) return
+      const clearer = reread && line.newWords <= Math.max(1, lines[i].newWords)
+      if (line.newWords >= lines[i].newWords && !helps && !clearer) return
       lines[i] = line
       changed.add(i)
     })
@@ -246,6 +305,7 @@ Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en":
     day,
     number: (last?.number ?? 0) + 1,
     title: text(reply.title, 100) || `Episode ${(last?.number ?? 0) + 1}`,
+    scene: text(reply.scene, 300),
     lines,
     summary: text(reply.summary, 800),
     soFar: text(reply.soFar, 2000) || last?.soFar,
@@ -261,6 +321,12 @@ Reply as {"lines": [{"number": line number, "speaker": "...", "ja": "...", "en":
     questions: questions.filter((q) => !changed.has(q.line)),
     ...(asked && asked.newWords <= 1 && { ask: asked }),
   }
+}
+
+/** A new version teaches the same as the old one, whose questions may have been answered already. */
+function plannedGrammar({ grammar: g }: StoryEpisode): ReturnType<typeof chooseGrammar> {
+  const find = (id: string | null) => GRAMMAR.find((p) => p.id === id)
+  return { introduce: find(g.introduced ?? g.missing) ?? null, practise: (g.planned ?? g.practised).flatMap((id) => find(id) ?? []) }
 }
 
 /** The AI puts the right answer first. */

@@ -312,6 +312,8 @@ export interface StoryEpisode {
   day: string
   number: number
   title: string
+  /** Who is where and what they want, in English, to read first. Older episodes have none. */
+  scene?: string
   lines: StoryLine[]
   /** For the AI, when it writes the next one. */
   summary: string
@@ -371,6 +373,8 @@ export interface StoryState {
   /** The server's study day. */
   today: string
   writing: boolean
+  /** Which one of how many, while episodes are written again. */
+  rewriting: { at: number; of: number } | null
   /** Why today's episode couldn't be written, if so. */
   error: string
   steer: StorySteer

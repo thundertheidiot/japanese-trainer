@@ -249,6 +249,19 @@ export class Store {
     this.#db.prepare('INSERT OR IGNORE INTO episodes VALUES (?, ?, ?)').run(e.day, now, JSON.stringify(e))
   }
 
+  /** Puts new versions in the place of the episodes of the same days: all or none. */
+  replaceEpisodes(episodes: StoryEpisode[], now = Date.now()): void {
+    const put = this.#db.prepare('INSERT OR REPLACE INTO episodes VALUES (?, ?, ?)')
+    this.#db.exec('BEGIN')
+    try {
+      for (const e of episodes) put.run(e.day, now, JSON.stringify(e))
+      this.#db.exec('COMMIT')
+    } catch (e) {
+      this.#db.exec('ROLLBACK')
+      throw e
+    }
+  }
+
   episode(day: string): StoryEpisode | null {
     const row = this.#db.prepare('SELECT episode FROM episodes WHERE day = ?').get(day)
     return row ? JSON.parse(row.episode as string) : null
