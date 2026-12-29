@@ -213,8 +213,8 @@
 
 <ul class="more bleed">
   <li>
-    <div><h2>Story {#if isDone('story')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? "Today's episode" : noAi}<QuestNote quests={questsFor('story')} /></p></div>
-    <button class="btn small ghost" disabled={!server.ai} onclick={() => onopen('story')}>Read</button>
+    <div><h2>Story {#if isDone('story')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? "Today's episode" : server.online ? 'Premade' : noAi}<QuestNote quests={questsFor('story')} /></p></div>
+    <button class="btn small ghost" disabled={!server.online} onclick={() => onopen('story')}>Read</button>
   </li>
   <li>
     <div><h2>Sentences {#if isDone('sentences')}<span class="ok">Done</span>{/if}</h2><p>{server.online ? 'From your recent words' : "Can't reach the server"}<QuestNote quests={questsFor('sentences')} /></p></div>

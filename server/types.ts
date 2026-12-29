@@ -50,7 +50,7 @@ export interface HistoryRow {
 
 /** A word whose meaning was looked up while reading an episode. Once for each word of an episode, and never an answer. */
 export interface StoryLookup {
-  /** The episode's. */
+  /** The episode's, or `story:` and the id of a premade story. */
   day: string
   /** Item id without the skill, or `word:…` for a word that is on no card and not in the dictionary. */
   id: string
@@ -331,7 +331,7 @@ export interface StoryLine {
 }
 
 export interface StoryEpisode {
-  /** Study day it was written for, YYYY-MM-DD. */
+  /** Study day it was written for, YYYY-MM-DD. Premade stories have `story:` and their id, and 0 as `number`. */
   day: string
   number: number
   title: string
@@ -354,6 +354,27 @@ export interface StoryEpisode {
   ask?: StoryLine
   /** What the learner wrote back, oldest first. */
   replies?: StoryReply[]
+}
+
+/** A story written beforehand (server/stories), the same for everybody and complete in itself. */
+export interface PremadeStory {
+  id: string
+  title: string
+  scene: string
+  cast: StoryPerson[]
+  lines: Pick<StoryLine, 'speaker' | 'ja' | 'en'>[]
+  /** The right answer comes first. `line` counts from 1. */
+  questions: { question: string; options: string[]; line: number }[]
+}
+
+export interface PremadeState {
+  stories: { id: string; title: string; read: boolean }[]
+}
+/** Opens a story, with the words on the learner's cards. */
+export interface PremadeRequest {
+  id: string
+  words: StudyWord[]
+  upcoming: StudyWord[]
 }
 
 export interface StoryQuestion {

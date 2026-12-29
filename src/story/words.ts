@@ -14,11 +14,11 @@ const NEW = 'is:new -is:suspended'
 
 const asWord = ({ id, text, reading, altReadings = [], meaning }: VocabEntry): StudyWord => ({ id, text, reading: [reading, ...altReadings].join('、'), meaning })
 
-/** What an episode is written from: every studied word, the next few new ones, and which were missed. */
-export async function storyWords(): Promise<StoryRequest> {
+/** What an episode is written from: every studied word, the next few new ones, and which were missed. Without any that's an error, except for a premade story (`anyway`). */
+export async function storyWords(anyway = false): Promise<StoryRequest> {
   const url = await ankiUrl()
   const [words, upcoming, missed] = await Promise.all([findWords(url, '-is:new'), nextWords(url), findWords(url, MISSED)])
-  if (!words.length) throw new Error('No studied words found in Anki. Study a few cards first.')
+  if (!words.length && !anyway) throw new Error('No studied words found in Anki. Study a few cards first.')
   return { words: words.map(asWord), upcoming: upcoming.map(asWord), missed: missed.map((w) => w.id) }
 }
 

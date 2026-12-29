@@ -361,7 +361,7 @@ export class Store {
 function validLookups(lookups: unknown, now = Date.now()): StoryLookup[] {
   const time = (t: unknown): t is number => typeof t === 'number' && t > 0 && Number.isFinite(t)
   return (Array.isArray(lookups) ? lookups : []).flatMap((l) => {
-    if (!l || !/^\d{4}-\d\d-\d\d$/.test(l.day) || typeof l.id !== 'string' || !l.id || l.id.length > 200 || !time(l.at)) return []
+    if (!l || !/^(\d{4}-\d\d-\d\d|story:[a-z\d-]{1,60})$/.test(l.day) || typeof l.id !== 'string' || !l.id || l.id.length > 200 || !time(l.at)) return []
     const [text, reading, meaning] = [l.text, l.reading, l.meaning].map((s) => (typeof s === 'string' ? s.slice(0, 500) : ''))
     // A clock that is ahead would keep an answer from clearing it.
     const past = (t: number) => Math.min(Math.floor(t), now)

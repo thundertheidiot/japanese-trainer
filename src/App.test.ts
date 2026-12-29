@@ -206,6 +206,27 @@ describe('words looked up in the story', () => {
   })
 })
 
+describe('premade stories', () => {
+  it('can be read without an AI, and are marked as read at the end', async () => {
+    fake.login = { user: 'Friend', account: 'a', tier: 'member' }
+    fake.ai = null
+    await openApp(fake)
+    // The Garden has a button of the same name.
+    ;[...document.querySelectorAll('nav button')].find((b) => b.textContent!.trim() === 'Read')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await quiet()
+    await press('The bus')
+    expect(fake.requests.find((r) => r.path === '/api/stories/open')?.body).toMatchObject({ id: 'the-bus' })
+    expect(text()).toContain('The bus')
+    expect(text()).not.toMatch(/Episode 0|more than one new word/)
+    await press('Questions')
+    expect(fake.count('/api/stories/read')).toBe(0)
+    await press('A bus')
+    await press('Next')
+    expect(fake.requests.find((r) => r.path === '/api/stories/read')?.body).toEqual({ id: 'the-bus' })
+    expect(text()).toContain('The bus Read')
+  })
+})
+
 describe('the duel', () => {
   it('is about what was just mixed up in the trouble words', async () => {
     fake.due = fake.answers = []

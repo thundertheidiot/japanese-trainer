@@ -1,0 +1,40 @@
+{
+  "id": "lunch-at-twelve",
+  "title": "Lunch at twelve",
+  "scene": "Mori is at work when a friend from Osaka asks her to lunch, at an hour when she normally has to stay in the office.",
+  "cast": [
+    {"name": "モリ", "about": "works at a small office"},
+    {"name": "キムラ", "about": "her colleague at the next desk"},
+    {"name": "ユイ", "about": "Mori's friend from Osaka"}
+  ],
+  "lines": [
+    {"speaker": "", "ja": "十一時[じゅういちじ]ごろ、モリさんは会社[かいしゃ]で仕事[しごと]をしていました。", "en": "At around eleven, Mori was working at the office."},
+    {"speaker": "", "ja": "そのとき、友達[ともだち]のユイさんからメッセージが来[き]ました。", "en": "Just then, a message came from her friend Yui."},
+    {"speaker": "ユイ", "ja": "今[いま]、仕事[しごと]で近[ちか]くに来[き]ているよ。二時[にじ]の電車[でんしゃ]で帰[かえ]るから、十二時[じゅうにじ]に一緒[いっしょ]に昼[ひる]ご飯[はん]を食[た]べない？", "en": "I'm nearby for work right now. I'm going home on the two o'clock train, so do you want to have lunch together at twelve?"},
+    {"speaker": "", "ja": "ユイさんは大阪[おおさか]に住[す]んでいるので、二人[ふたり]はあまり会[あ]えませんでした。", "en": "Yui lives in Osaka, so the two of them couldn't meet very often."},
+    {"speaker": "", "ja": "でも、モリさんの昼休[ひるやす]みは一時[いちじ]からでした。", "en": "But Mori's lunch break was from one o'clock."},
+    {"speaker": "", "ja": "いつもは、隣[となり]の席[せき]のキムラさんが先[さき]に休[やす]んで、その間[あいだ]はモリさんが会社[かいしゃ]の電話[でんわ]に出[で]ていました。", "en": "Usually Kimura, at the next desk, took his break first, and during that time Mori answered the office phone."},
+    {"speaker": "", "ja": "モリさんはキムラさんに聞[き]きました。", "en": "Mori asked Kimura."},
+    {"speaker": "モリ", "ja": "キムラさん、今日[きょう]は私[わたし]が先[さき]に休[やす]んでもいいですか。", "en": "Kimura, would it be all right if I took my break first today?"},
+    {"speaker": "モリ", "ja": "友達[ともだち]が大阪[おおさか]から来[き]ていて、十二時[じゅうにじ]に会[あ]いたいんです。", "en": "A friend is here from Osaka, and I'd like to meet her at twelve."},
+    {"speaker": "キムラ", "ja": "うーん、実[じつ]は朝[あさ]ご飯[はん]を食[た]べていなくて、もうおなかがすいているんです。", "en": "Hmm, actually I haven't eaten breakfast, and I'm already hungry."},
+    {"speaker": "", "ja": "それを聞[き]いて、モリさんはかばんからお弁当[べんとう]を出[だ]しました。", "en": "Hearing that, Mori took a boxed lunch out of her bag."},
+    {"speaker": "モリ", "ja": "じゃあ、よかったら、私[わたし]のお弁当[べんとう]を食[た]べませんか。私[わたし]は友達[ともだち]と外[そと]で食[た]べますから。", "en": "Then, if you like, would you have my boxed lunch? I'll be eating out with my friend."},
+    {"speaker": "キムラ", "ja": "えっ、いいんですか。ありがとうございます。", "en": "Oh, is that all right? Thank you."},
+    {"speaker": "", "ja": "十二時[じゅうにじ]に、モリさんはユイさんに会[あ]いに行[い]きました。", "en": "At twelve, Mori went to meet Yui."},
+    {"speaker": "", "ja": "キムラさんは会社[かいしゃ]に残[のこ]って、自分[じぶん]の席[せき]でお弁当[べんとう]を全部[ぜんぶ]食[た]べました。", "en": "Kimura stayed at the office and ate the whole boxed lunch at his own desk."},
+    {"speaker": "", "ja": "一時[いちじ]に、モリさんが会社[かいしゃ]に戻[もど]ってきました。", "en": "At one, Mori came back to the office."},
+    {"speaker": "モリ", "ja": "ありがとうございました。友達[ともだち]とたくさん話[はな]せました。", "en": "Thank you. I was able to talk a lot with my friend."},
+    {"speaker": "キムラ", "ja": "よかったですね。お弁当[べんとう]、とてもおいしかったです。", "en": "That's good. The boxed lunch was delicious."},
+    {"speaker": "", "ja": "そう言[い]って、キムラさんは上着[うわぎ]を着[き]ました。", "en": "With that, Kimura put on his jacket."},
+    {"speaker": "キムラ", "ja": "じゃあ、今[いま]からラーメンを食[た]べに行[い]ってきます。", "en": "Well then, I'm off to eat ramen now."},
+    {"speaker": "モリ", "ja": "えっ、まだ食[た]べるんですか。", "en": "What, you're still going to eat?"},
+    {"speaker": "キムラ", "ja": "はい。さっきのお弁当[べんとう]は朝[あさ]ご飯[はん]ですから。", "en": "Yes. That boxed lunch just now was breakfast, you see."}
+  ],
+  "questions": [
+    {"question": "Why can't Mori normally have lunch at twelve?", "options": ["She answers the phone while Kimura has his break", "She has a meeting with Kimura at that time", "She works in a different town until one"], "line": 6},
+    {"question": "What does Mori ask Kimura?", "options": ["Whether she can take her break before him today", "Whether he wants to have lunch with her friend", "Whether she can go home early today"], "line": 8},
+    {"question": "Why is waiting until one a problem for Kimura?", "options": ["He is hungry because he had no breakfast", "He has promised to meet a friend at twelve", "He has to catch a train at two"], "line": 10},
+    {"question": "What does Kimura do once Mori is back?", "options": ["He goes out to eat ramen", "He goes home for the day", "He eats the lunch she gave him"], "line": 20}
+  ]
+}

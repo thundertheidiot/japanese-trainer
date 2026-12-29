@@ -1,0 +1,39 @@
+{
+  "id": "birthday-parcel",
+  "title": "The birthday parcel",
+  "scene": "Aoi is at the post office after school and wants to send her grandmother a birthday present.",
+  "cast": [
+    {"name": "アオイ", "about": "a student"},
+    {"name": "おばあさん", "about": "Aoi's grandmother in Nagano"},
+    {"name": "郵便局の人", "about": "a clerk at the post office"}
+  ],
+  "lines": [
+    {"speaker": "", "ja": "寒[さむ]い金曜日[きんようび]の午後[ごご]、アオイさんは学校[がっこう]の帰[かえ]りに郵便局[ゆうびんきょく]へ行[い]きました。", "en": "On a cold Friday afternoon, Aoi went to the post office on her way home from school."},
+    {"speaker": "", "ja": "アオイさんのおばあさんは長野[ながの]に住[す]んでいて、次[つぎ]の日[ひ]が誕生日[たんじょうび]でした。", "en": "Aoi's grandmother lived in Nagano, and the next day was her birthday."},
+    {"speaker": "", "ja": "アオイさんは、おばあさんにプレゼントを送[おく]りたいと思[おも]っていました。", "en": "Aoi wanted to send her grandmother a present."},
+    {"speaker": "", "ja": "プレゼントは暖[あたた]かい手袋[てぶくろ]で、小[ちい]さい箱[はこ]に入[はい]っていました。", "en": "The present was a pair of warm gloves, and it was in a small box."},
+    {"speaker": "アオイ", "ja": "すみません。この箱[はこ]を長野[ながの]に送[おく]りたいんですが、明日[あした]着[つ]きますか。", "en": "Excuse me. I'd like to send this box to Nagano. Will it arrive tomorrow?"},
+    {"speaker": "郵便局の人", "ja": "はい、明日[あした]の午後[ごご]に着[つ]きますよ。この紙[かみ]に住所[じゅうしょ]と名前[なまえ]を書[か]いてください。", "en": "Yes, it will arrive tomorrow afternoon. Please write the address and name on this form."},
+    {"speaker": "", "ja": "アオイさんはおばあさんの名前[なまえ]を書[か]きましたが、住所[じゅうしょ]が分[わ]かりませんでした。", "en": "Aoi wrote her grandmother's name, but she didn't know the address."},
+    {"speaker": "", "ja": "いつもはお母[かあ]さんが住所[じゅうしょ]を書[か]いていたからです。", "en": "That was because her mother usually wrote the address."},
+    {"speaker": "", "ja": "アオイさんは箱[はこ]を持[も]って外[そと]に出[で]て、お母[かあ]さんに電話[でんわ]をかけました。", "en": "Aoi took the box, went outside and phoned her mother."},
+    {"speaker": "", "ja": "でも、お母[かあ]さんはまだ仕事中[しごとちゅう]で、電話[でんわ]に出[で]ませんでした。", "en": "But her mother was still at work and didn't answer."},
+    {"speaker": "", "ja": "アオイさんは少[すこ]し考[かんが]えて、おばあさんに電話[でんわ]をかけました。", "en": "Aoi thought for a moment, and phoned her grandmother."},
+    {"speaker": "アオイ", "ja": "もしもし、おばあちゃん？アオイだけど、おばあちゃんの家[いえ]の住所[じゅうしょ]を教[おし]えて。", "en": "Hello, Grandma? It's Aoi. Can you tell me the address of your house?"},
+    {"speaker": "おばあさん", "ja": "いいよ。でも、どうして？何[なに]か送[おく]ってくれるの？", "en": "Sure. But why? Are you sending me something?"},
+    {"speaker": "アオイ", "ja": "えっと……明日[あした]まで秘密[ひみつ]！", "en": "Um... it's a secret until tomorrow!"},
+    {"speaker": "", "ja": "おばあさんは笑[わら]って、ゆっくり住所[じゅうしょ]を言[い]いました。", "en": "Her grandmother laughed and slowly said the address."},
+    {"speaker": "", "ja": "アオイさんはそれをノートに書[か]いて、郵便局[ゆうびんきょく]の中[なか]に戻[もど]りました。", "en": "Aoi wrote it in her notebook and went back into the post office."},
+    {"speaker": "", "ja": "そして、さっきの紙[かみ]に住所[じゅうしょ]を書[か]いて、箱[はこ]を送[おく]りました。", "en": "Then she wrote the address on the form from before and sent the box."},
+    {"speaker": "", "ja": "次[つぎ]の日[ひ]の夕方[ゆうがた]、おばあさんから電話[でんわ]がかかってきました。", "en": "The next day, in the early evening, a call came from her grandmother."},
+    {"speaker": "おばあさん", "ja": "アオイちゃん、手袋[てぶくろ]をありがとう。とても暖[あたた]かいよ。", "en": "Aoi, thank you for the gloves. They're very warm."},
+    {"speaker": "アオイ", "ja": "よかった。お誕生日[たんじょうび]おめでとう！びっくりした？", "en": "I'm glad. Happy birthday! Were you surprised?"},
+    {"speaker": "おばあさん", "ja": "うん、びっくりしたよ。朝[あさ]からずっと待[ま]っていたけどね。", "en": "Yes, I was surprised. Though I'd been waiting for it ever since the morning."}
+  ],
+  "questions": [
+    {"question": "Why does Aoi want the box to arrive the next day?", "options": ["It is her grandmother's birthday", "Her grandmother is leaving on a trip", "The post office is closed after that"], "line": 2},
+    {"question": "Why doesn't Aoi know the address?", "options": ["Her mother is the one who usually writes it", "Her grandmother has just moved house", "She left her notebook at school"], "line": 8},
+    {"question": "Why does Aoi's mother not help her?", "options": ["She is at work and doesn't pick up", "She doesn't know the address either", "She is on the phone with Grandmother"], "line": 10},
+    {"question": "What does Aoi say when her grandmother asks if she is sending something?", "options": ["That it is a secret until tomorrow", "That she is sending a pair of gloves", "That she only wants to write a letter"], "line": 14}
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "in-front-of-the-station",
+  "title": "In front of the station",
+  "scene": "It's Sunday morning, and Aya is at the station, where she's meeting her friend Riku to go to the cinema.",
+  "cast": [
+    {"name": "アヤ", "about": "on her way to the cinema with a friend"},
+    {"name": "リク", "about": "Aya's friend"}
+  ],
+  "lines": [
+    {"speaker": "", "ja": "今日[きょう]は日曜日[にちようび]です。", "en": "Today is Sunday."},
+    {"speaker": "", "ja": "アヤは友達[ともだち]のリクと映画[えいが]を見[み]に行[い]きます。", "en": "Aya is going to see a film with her friend Riku."},
+    {"speaker": "", "ja": "約束[やくそく]の時間[じかん]は十時[じゅうじ]で、場所[ばしょ]は駅[えき]の前[まえ]です。", "en": "The time they agreed on is ten o'clock, and the place is in front of the station."},
+    {"speaker": "", "ja": "アヤは九時[くじ]五十分[ごじゅっぷん]に駅[えき]の前[まえ]に着[つ]きました。", "en": "Aya arrived in front of the station at 9:50."},
+    {"speaker": "", "ja": "リクはまだ来[き]ていませんでした。", "en": "Riku hadn't come yet."},
+    {"speaker": "", "ja": "十時[じゅうじ]十分[じゅっぷん]になっても、リクは来[き]ませんでした。", "en": "Even at ten past ten, Riku hadn't come."},
+    {"speaker": "", "ja": "映画[えいが]は十時[じゅうじ]半[はん]に始[はじ]まります。", "en": "The film starts at half past ten."},
+    {"speaker": "", "ja": "アヤは心配[しんぱい]になって、リクに電話[でんわ]をしました。", "en": "Aya got worried and called Riku."},
+    {"speaker": "アヤ", "ja": "もしもし、リク？ 今[いま]、どこ？", "en": "Hello, Riku? Where are you now?"},
+    {"speaker": "リク", "ja": "駅[えき]の前[まえ]にいるよ。アヤはどこ？", "en": "I'm in front of the station. Where are you, Aya?"},
+    {"speaker": "アヤ", "ja": "え、私[わたし]も駅[えき]の前[まえ]にいるよ。", "en": "Huh, I'm in front of the station too."},
+    {"speaker": "", "ja": "でも、アヤの近[ちか]くにリクはいませんでした。", "en": "But Riku wasn't anywhere near Aya."},
+    {"speaker": "アヤ", "ja": "リクの近[ちか]くに何[なに]がある？", "en": "What is there near you, Riku?"},
+    {"speaker": "リク", "ja": "大[おお]きい本屋[ほんや]があるよ。", "en": "There's a big bookshop."},
+    {"speaker": "アヤ", "ja": "分[わ]かった。リクは西口[にしぐち]にいるんだね。私[わたし]は東口[ひがしぐち]にいるよ。", "en": "I see. You're at the west exit, then. I'm at the east exit."},
+    {"speaker": "リク", "ja": "え、出口[でぐち]が二[ふた]つあるの？", "en": "What, there are two exits?"},
+    {"speaker": "アヤ", "ja": "うん。映画館[えいがかん]は東口[ひがしぐち]の近[ちか]くだから、こっちに来[き]て。", "en": "Yes. The cinema is near the east exit, so come over here."},
+    {"speaker": "", "ja": "五分[ごふん]後[ご]、リクが走[はし]って来[き]ました。", "en": "Five minutes later, Riku came running."},
+    {"speaker": "リク", "ja": "待[ま]たせてごめん。", "en": "Sorry to have kept you waiting."},
+    {"speaker": "", "ja": "二人[ふたり]は急[いそ]いで映画館[えいがかん]に行[い]きました。", "en": "The two of them hurried to the cinema."},
+    {"speaker": "", "ja": "映画[えいが]が始[はじ]まる前[まえ]に着[つ]きました。", "en": "They arrived before the film started."},
+    {"speaker": "アヤ", "ja": "リク、今度[こんど]は映画館[えいがかん]の前[まえ]で会[あ]おうね。", "en": "Riku, next time let's meet in front of the cinema."}
+  ],
+  "questions": [
+    {"question": "Why did Aya call Riku?", "options": ["She was worried because he hadn't come", "She was worried because she would be late", "She wanted to change where they'd meet"], "line": 8},
+    {"question": "What was near Riku when Aya called?", "options": ["A bookshop", "The cinema", "The east exit"], "line": 14},
+    {"question": "Why did Riku come to Aya, and not the other way round?", "options": ["The cinema was near her exit", "She had been waiting longer", "She didn't know the way to his exit"], "line": 17},
+    {"question": "What does Aya want to do next time?", "options": ["Meet in front of the cinema", "Meet at the west exit", "Meet earlier in the morning"], "line": 22}
+  ]
+}

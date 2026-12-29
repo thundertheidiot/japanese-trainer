@@ -1,0 +1,37 @@
+{
+  "id": "the-blue-umbrella",
+  "title": "The blue umbrella",
+  "scene": "Daiki takes the train to work on a rainy morning. In the evening he wants his umbrella, but he doesn't have it.",
+  "cast": [
+    {"name": "ダイキ", "about": "takes the train to work"},
+    {"name": "駅員", "about": "works at the station near Daiki's office"}
+  ],
+  "lines": [
+    {"speaker": "", "ja": "朝[あさ]、雨[あめ]が降[ふ]っていました。", "en": "In the morning it was raining."},
+    {"speaker": "", "ja": "ダイキは青[あお]い傘[かさ]を持[も]って、電車[でんしゃ]で会社[かいしゃ]に行[い]きました。", "en": "Daiki took his blue umbrella and went to work by train."},
+    {"speaker": "", "ja": "電車[でんしゃ]の中[なか]で座[すわ]って、傘[かさ]を横[よこ]の手[て]すりに掛[か]けました。", "en": "On the train he sat down and hung the umbrella on the rail beside him."},
+    {"speaker": "", "ja": "会社[かいしゃ]は終点[しゅうてん]の駅[えき]の近[ちか]くにありました。", "en": "His office was near the last station on the line."},
+    {"speaker": "", "ja": "駅[えき]に着[つ]いた時[とき]、雨[あめ]はもう止[や]んでいました。", "en": "When he arrived at the station, the rain had already stopped."},
+    {"speaker": "", "ja": "ダイキは傘[かさ]を忘[わす]れて、電車[でんしゃ]を降[お]りました。", "en": "Daiki forgot the umbrella and got off the train."},
+    {"speaker": "", "ja": "夜[よる]、仕事[しごと]が終[お]わって外[そと]に出[で]ると、また雨[あめ]が降[ふ]っていました。", "en": "At night, when his work ended and he went outside, it was raining again."},
+    {"speaker": "ダイキ", "ja": "あれ、傘[かさ]がない。あ、電車[でんしゃ]に忘[わす]れた。", "en": "Huh, my umbrella isn't here. Oh, I left it on the train."},
+    {"speaker": "", "ja": "それは、誕生日[たんじょうび]にお姉[ねえ]さんがくれた傘[かさ]でした。", "en": "It was an umbrella that his older sister had given him for his birthday."},
+    {"speaker": "", "ja": "ダイキは駅[えき]まで走[はし]って、駅員[えきいん]に聞[き]きました。", "en": "Daiki ran to the station and asked a station attendant."},
+    {"speaker": "ダイキ", "ja": "すみません。今朝[けさ]、電車[でんしゃ]に傘[かさ]を忘[わす]れたんですが……。", "en": "Excuse me. I left an umbrella on the train this morning..."},
+    {"speaker": "駅員", "ja": "どんな傘[かさ]ですか。", "en": "What kind of umbrella is it?"},
+    {"speaker": "ダイキ", "ja": "青[あお]い傘[かさ]です。私[わたし]の名前[なまえ]が書[か]いてあります。ダイキです。", "en": "It's a blue umbrella. My name is written on it. It's Daiki."},
+    {"speaker": "駅員", "ja": "調[しら]べますので、少[すこ]しお待[ま]ちください。", "en": "I'll check, so please wait a moment."},
+    {"speaker": "", "ja": "駅員[えきいん]は、奥[おく]の部屋[へや]から青[あお]い傘[かさ]を三本[さんぼん]持[も]って来[き]ました。", "en": "The attendant brought three blue umbrellas from the back room."},
+    {"speaker": "ダイキ", "ja": "あ、これです。ここに名前[なまえ]があります。", "en": "Oh, it's this one. My name is here."},
+    {"speaker": "駅員", "ja": "よかったですね。では、この紙[かみ]に名前[なまえ]と住所[じゅうしょ]を書[か]いてください。", "en": "That's good. Then please write your name and address on this paper."},
+    {"speaker": "ダイキ", "ja": "はい。ありがとうございます。傘[かさ]の忘[わす]れ物[もの]は多[おお]いんですか。", "en": "Sure. Thank you very much. Do a lot of umbrellas get left behind?"},
+    {"speaker": "駅員", "ja": "はい。雨[あめ]が止[や]むと、みなさん忘[わす]れますから。", "en": "Yes. When the rain stops, everybody forgets them, you see."},
+    {"speaker": "", "ja": "ダイキは青[あお]い傘[かさ]を差[さ]して、駅[えき]を出[で]ました。", "en": "Daiki put up the blue umbrella and left the station."}
+  ],
+  "questions": [
+    {"question": "What was the weather like when Daiki got off the train in the morning?", "options": ["The rain had stopped", "It was raining hard", "It had just started to rain"], "line": 5},
+    {"question": "Where had Daiki got the umbrella?", "options": ["From his sister, for his birthday", "From a shop near the station", "From somebody at work"], "line": 9},
+    {"question": "How could Daiki tell which umbrella was his?", "options": ["His name was on it", "It was the only blue one", "It was the biggest one"], "line": 16},
+    {"question": "What does the attendant say about umbrellas?", "options": ["People forget them once the rain stops", "People forget them when they're in a hurry", "People often take the wrong one"], "line": 19}
+  ]
+}

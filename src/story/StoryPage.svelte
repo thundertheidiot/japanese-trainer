@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import type { StoryEpisode, StoryState, StorySteer } from '../../server/types'
+  import type { PremadeState, StoryEpisode, StoryState, StorySteer } from '../../server/types'
   import { studyDay } from '../../server/schedule'
   import { loadVoice } from '../voice/voice.svelte'
-  import { server, serverReady, story, syncHistory } from '../lib/server.svelte'
+  import { premade, server, serverReady, story, syncHistory } from '../lib/server.svelte'
   import Episode from './Episode.svelte'
   import GrammarList from './GrammarList.svelte'
   import Steer from './Steer.svelte'
+  import { settings } from '../lib/settings.svelte'
   import { storyWords } from './words'
 
   /** `autostart` writes today's episode if it isn't there yet (used from Today). */
@@ -19,6 +20,7 @@
   let shown = $state.raw<StoryEpisode | null>(null)
   /** Wishes for the story that aren't saved yet. */
   let draft = $state.raw<StorySteer | null>(null)
+  let stories = $state.raw<PremadeState['stories']>([])
   let busy = $state(false)
   let error = $state('')
   let retry = () => {}
@@ -111,13 +113,26 @@
       window.scrollTo({ top: 0 })
     }, () => open(day))
 
+  const openPremade = (id: string): Promise<void> =>
+    attempt(async () => {
+      const { words, upcoming } = await storyWords(true)
+      shown = await premade.open({ id, words, upcoming })
+      window.scrollTo({ top: 0 })
+      void loadVoice(true)
+    }, () => openPremade(id))
+
   void serverReady.then(() => {
     ready = true
+    if (server.online && !server.loginNeeded) void premade.state().then((s) => (stories = s.stories), () => {})
     if (server.online && (server.ai || !server.loginNeeded)) void load(autostart && !!server.ai)
   })
 
   /** Reading past 4am finishes yesterday's episode, not the new day's. */
   async function finished(day: string) {
+    if (day.startsWith('story:')) {
+      if (settings.trackProgress) await premade.read(day.slice('story:'.length)).then((s) => (stories = s.stories), () => {})
+      return
+    }
     try {
       info = await story.state()
     } catch {
@@ -160,6 +175,16 @@
       </ul>
     </details>
   {/if}
+  {#if stories.length}
+    <section>
+      <h3>Premade stories</h3>
+      <ul>
+        {#each stories as s (s.id)}
+          <li><button class="link" disabled={busy || shown?.day === `story:${s.id}`} onclick={() => openPremade(s.id)}>{s.title}</button> {#if s.read}<span class="muted">Read</span>{/if}</li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
   <GrammarList />
 {/snippet}
 
@@ -171,7 +196,7 @@
     </div>
   {/if}
 
-  {#if ready && !server.ai}
+  {#if ready && !server.ai && !shown}
     <p class="muted">
       {server.member ? 'Your account has no AI.' : server.online ? 'No AI set up.' : "Can't reach the trainer's server."}
     </p>
@@ -194,7 +219,8 @@
 <style>
   /* Explanations mix English with Japanese. */
   .story { font-family: var(--font-ui), var(--font-jp); }
-  .past { margin-top: 24px; }
+  .past, section { margin-top: 24px; }
+  h3 { font-size: 1.2rem; margin: 0 0 4px; }
   .again { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 0; }
   summary { cursor: pointer; padding: 6px 0; }
   ul { list-style: none; margin: 0; padding: 0; }

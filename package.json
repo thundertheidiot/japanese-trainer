@@ -10,6 +10,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
+    "check:stories": "node scripts/check-stories.ts",
     "check:sentences": "node scripts/check-sentences.ts",
     "test": "vitest run"
   },

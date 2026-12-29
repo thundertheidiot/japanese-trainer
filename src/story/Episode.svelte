@@ -25,10 +25,13 @@
   /** `fresh`: today's, so its new grammar comes first. `children` go below the text, not next to a question that they'd answer. */
   let { episode, fresh, onfinish, children }: { episode: StoryEpisode; fresh: boolean; onfinish: () => void; children: Snippet } = $props()
 
+  /** The tutor and the limit on new words are only for what the AI writes. */
+  const premade = $derived(!episode.number)
+  const tutor = $derived(server.tutor && !premade)
   const g = $derived(episode.grammar)
   const introduced = $derived(g.introduced ? pointOf(g.introduced) : undefined)
   const missing = $derived(g.missing ? pointOf(g.missing) : undefined)
-  const over = $derived(episode.lines.filter((l) => l.newWords > 1).length)
+  const over = $derived(premade ? 0 : episode.lines.filter((l) => l.newWords > 1).length)
   const hasNew = $derived(episode.lines.some((l) => l.newWords))
 
   const QUESTIONS = 5
@@ -64,7 +67,7 @@
   let unpick: ReturnType<typeof setTimeout> | undefined
 
   function onselectionchange() {
-    if (!server.tutor || phase !== 'read') return
+    if (!tutor || phase !== 'read') return
     const quote = selected(episode.lines, text)
     if (!quote) {
       // Tapping the button may end the selection before it counts as a tap.
@@ -156,7 +159,7 @@
 <svelte:document {onselectionchange} />
 
 <div class:beside={asking && phase === 'read'}>
-<h2><span class="muted">Episode {episode.number}</span> {episode.title}</h2>
+<h2>{#if !premade}<span class="muted">Episode {episode.number}</span> {/if}{episode.title}</h2>
 {#if episode.scene && (phase === 'intro' || phase === 'listen' || phase === 'read')}<p>{episode.scene}</p>{/if}
 
 {#if phase === 'intro' && introduced}
@@ -190,7 +193,7 @@
     <label class="muted"><input type="checkbox" bind:checked={settings.story.furigana} /> Furigana</label>
     <label class="muted"><input type="checkbox" bind:checked={() => settings.story.view === 'lines', (on) => (settings.story.view = on ? 'lines' : 'page')} /> Line by line</label>
     {#if settings.story.view === 'page'}<label class="muted"><input type="checkbox" bind:checked={settings.vertical} /> Vertical</label>{/if}
-    {#if server.tutor && !asking}<button class="link" onclick={openTutor}>Ask the tutor</button>{/if}
+    {#if tutor && !asking}<button class="link" onclick={openTutor}>Ask the tutor</button>{/if}
     {#if canSpeak()}<button class="link" onclick={() => playAll()}>{playing >= 0 ? 'Stop' : 'Listen'}</button>{/if}
     {#if canSpeak() && playing < 0}<button class="link" onclick={() => go('listen')}>Listen without the text</button>{/if}
     {#if hasNew}<span class="muted"><span class="dotted">Dotted</span> words are new</span>{/if}

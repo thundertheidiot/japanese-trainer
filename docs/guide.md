@@ -174,6 +174,17 @@ Writing takes up to three AI calls of at most two minutes each, so `POST /api/st
 `GET /api/story` says when it's done. The tokenizer needs about 400 MB for a second. It runs in a process of
 its own, because memory freed by a worker thread stayed with the server.
 
+### Premade stories
+
+Below the daily episode, **Read** lists stories that were written beforehand, one file each in `server/stories/` (`server/premade.ts`). They need no AI, so members and
+people without one can read them too. Each is complete in itself, and has the same reader, voices and plot questions as an episode. The words are looked up on your
+own cards when you open one (`POST /api/stories/open`). Words whose meaning you've shown join the trouble words at the end. Grammar is only asked when you've met it.
+
+To add one, write a file like the others and run `npm run check:stories` (needs the Kaishi words, see `npm run check:sentences`): it finds missing readings and
+wrong line numbers, and shows which words and grammar the story asks for. It can't judge the story. That is what matters most: ordinary life, one small plot, every line
+following from the ones before, and nothing said only because the words are known. Have somebody who hasn't written it read the Japanese alone, line by line. None of
+the stories has been checked by a native speaker.
+
 ### Tutor
 
 With `ALBEDO_URL` and `ALBEDO_TOKEN` set, you can ask about the story while reading: select a part of it and press **Ask about this**,
@@ -224,7 +235,7 @@ in again. Their data stays on the server. Only the owner can do this, logged in 
 Whoever the login server lets in gets an account at their first visit (`server/accounts.ts`), so to invite somebody, add them to the group. There are two tiers:
 
 - **owner**: one person, with everything. Has the profile from before there were accounts.
-- **member**: everything but the AI: no story, sentences or tutor, and no choice of models. The server refuses those requests, the app only
+- **member**: everything but the AI: no daily story, written sentences or tutor, and no choice of models. The server refuses those requests, the app only
   explains. VOICEVOX is for everyone.
 
 `OWNER` says who the owner is, by username or subject as the login server sends them (`preferred_username`; Kanidm sends `name@domain` unless told to

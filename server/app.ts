@@ -26,10 +26,11 @@ import { check, conversation, duelSentences, forget, generate } from './practice
 import { GOALS, progress } from './progress.ts'
 import { ReviewConflict } from './review.ts'
 import type { Store } from './store.ts'
+import { markRead, openPremade, premadeState } from './premade.ts'
 import { MAX_REPLY, replyTo } from './story.ts'
 import { addDone } from './today.ts'
 import { cleanQuestion, type Tutor } from './tutor.ts'
-import type { AiModels, AiTask, CardDownload, CardImport, CheckRequest, MarkedAnswer, DuelSentencesRequest, GenerateRequest, ServerConfig, ReviewEnd, ReviewStatus, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import type { AiModels, AiTask, CardDownload, CardImport, CheckRequest, MarkedAnswer, DuelSentencesRequest, GenerateRequest, PremadeRequest, ServerConfig, ReviewEnd, ReviewStatus, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, episodeRequests, voiceOf } from './voice-cast.ts'
 import { Abandoned } from './voice-queue.ts'
 import { VoiceBusy, VoiceError, type Voice } from './voice.ts'
@@ -560,6 +561,17 @@ export function createApp(opts: AppOptions): Server {
         void requireVoice().prepare(requests, account.id).catch((e) => e instanceof VoiceError || console.error(e))
         return { ok: true }
       }
+      case 'GET /api/stories':
+        return premadeState(store)
+      case 'POST /api/stories/open': {
+        const episode = await openPremade(store, await readJson<Partial<PremadeRequest>>(req))
+        if (!episode) throw new HttpError(404, 'There is no such story')
+        readAhead(account, episode)
+        return episode
+      }
+      case 'POST /api/stories/read':
+        if (!markRead(store, (await readJson<{ id?: unknown }>(req)).id)) throw new HttpError(404, 'There is no such story')
+        return premadeState(store)
       case 'GET /api/story':
         return stories.state()
       case 'POST /api/story': {

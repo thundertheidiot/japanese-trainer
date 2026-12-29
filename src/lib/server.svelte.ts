@@ -1,5 +1,5 @@
 import type {
-  AiModels, AiTask, CardDownload, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, MarkedAnswer, Member, JishoPage, PracticeSentence, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
+  AiModels, AiTask, CardDownload, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, MarkedAnswer, Member, JishoPage, PracticeSentence, PremadeRequest, PremadeState, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { NoRoom, switchAccount } from './account'
@@ -297,6 +297,13 @@ export const cardsApi = {
       }
       req.send(file)
     }),
+}
+
+/** Stories written beforehand. */
+export const premade = {
+  state: () => call<PremadeState>('/api/stories'),
+  open: (req: PremadeRequest) => call<StoryEpisode>('/api/stories/open', req),
+  read: (id: string) => call<PremadeState>('/api/stories/read', { id }),
 }
 
 export const story = {

@@ -5,6 +5,7 @@ import { Accounts, type Account } from './accounts.ts'
 import type { AnkiCall } from './anki.ts'
 import { createApp } from './app.ts'
 import { Learner } from './learners.ts'
+import { premadeStories } from './premade.ts'
 import { studyDay } from './schedule.ts'
 import { Store } from './store.ts'
 import type { StoryEpisode, StudyEvent } from './types.ts'
@@ -36,7 +37,7 @@ beforeEach(async () => {
 })
 afterEach(() => void server.close())
 
-const SEEN = ['members', 'cards', 'mixups', 'ai/failed-sentences', 'progress', 'anki/stuck', 'voice', 'story', `story/episode?day=${today}`]
+const SEEN = ['members', 'cards', 'mixups', 'ai/failed-sentences', 'progress', 'anki/stuck', 'voice', 'stories', 'story', `story/episode?day=${today}`]
 /** What somebody gets to see, by route. */
 async function seen(by: Account): Promise<Record<string, string>> {
   who = by
@@ -53,6 +54,7 @@ async function fill(by: Account, name: string, style: number, goal: number): Pro
   await post('progress/goal', { goal })
   await post('today', { day: today, done: [name] })
   await post('voice/settings', { main: style })
+  await post('stories/read', { id: [...premadeStories().keys()][name === 'mine' ? 0 : 1] })
   await post('story/steer', { text: `wish of ${name}`, keep: true })
   await post('cards/deck', { deck: `deck of ${by.id}` })
   await post('notes', { author: name, text: name })

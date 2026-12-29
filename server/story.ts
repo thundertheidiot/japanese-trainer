@@ -148,6 +148,8 @@ function clean(words: unknown, max: number): StudyWord[] {
     .filter((w) => w.id && w.text)
 }
 
+export const cleanWords = (words: unknown): StudyWord[] => clean(words, MAX_WORDS)
+
 /** Null when there are no words to use. */
 function cleanRequest(req: StoryRequest): StoryRequest | null {
   const words = clean(req.words, MAX_WORDS)
@@ -381,7 +383,7 @@ const describe = (g: GrammarPoint) => `${g.name} (${g.short}): ${g.explain} Exam
 const uses = (lines: StoryLine[], id: string) => lines.some((l) => l.grammar.some((g) => g.id === id))
 
 /** Checks lines against the learner's cards, going by the tokenizer and not by what the AI says. */
-function checker(req: StoryRequest, cast: StoryPerson[]): (drafts: Draft[]) => Promise<StoryLine[]> {
+export function checker(req: Pick<StoryRequest, 'words' | 'upcoming'>, cast: StoryPerson[]): (drafts: Draft[]) => Promise<StoryLine[]> {
   const names = new Set(cast.map((p) => p.name))
   const cards = [...req.words, ...req.upcoming].map((w) => w.text)
   let known: { studied: Lexicon; upcoming: Lexicon } | null = null

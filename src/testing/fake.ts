@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { skillId, type Skill } from '../../server/schedule'
-import type { CardDownload, CardsState, CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, Member, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
+import type { CardDownload, CardsState, CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, PremadeState, ProgressState, StoryEpisode, StoryState, ReviewEnd, ReviewState, ReviewStatus, Member, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
 import type { AnkiNote } from '../lib/anki'
 
 /** Everything outside the app, for tests that open the whole of it (see app.ts): the server with its Anki and AI, and what happy-dom has no real version of. */
@@ -66,6 +66,13 @@ export class Fake {
   /** Who is logged in; null when the server has no login. */
   login: ServerConfig['login'] = null
   members: Member[] = []
+  stories = [{ id: 'the-bus', title: 'The bus', read: false }]
+  /** What opens when one of them is chosen. */
+  premade: StoryEpisode = {
+    day: 'story:the-bus', number: 0, title: 'The bus', scene: 'Aya waits.', summary: '', cast: [{ name: 'アヤ', about: '' }], words: [],
+    lines: [{ speaker: '', ja: 'バスです。', en: 'It is a bus.', newWords: 1, grammar: [], tokens: [{ text: 'バス', base: 'バス', pos: '名詞', detail: '一般', reading: 'バス' }], pieces: [{ segments: [{ text: 'バス' }], kind: 'new', base: 'バス', reading: 'バス', cards: [], from: 0, to: 1 }] }],
+    grammar: { introduced: null, missing: null, practised: [] }, questions: [{ question: 'What is it?', options: ['A car', 'A bus', 'A train'], answer: 'A bus', line: 0 }],
+  }
   /** What is left to review, more than any session takes. */
   due: Card[] = Array.from({ length: 100 }, (_, i) => CARDS[i % CARDS.length])
   /** New cards beyond today's. */
@@ -119,6 +126,10 @@ export class Fake {
       return { rows: this.#history(), cursor: '1' }
     },
     'POST /api/today': ({ day, done }: DayDone): DayDone => ({ day, done: (this.done = [...new Set([...this.done, ...done])]) }),
+    'GET /api/stories': (): PremadeState => ({ stories: this.stories }),
+    'POST /api/stories/open': () => this.premade,
+    'POST /api/stories/read': ({ id }: { id: string }): PremadeState => ({ stories: (this.stories = this.stories.map((s) => (s.id === id ? { ...s, read: true } : s))) }),
+    'GET /api/story': (): StoryState => ({ today: '2026-12-30', writing: false, rewriting: null, error: '', steer: { text: '', keep: false }, episodes: [] }),
     'GET /api/progress': (): ProgressState => this.#progress(),
     'GET /api/jisho': () => ({ words: this.dictionary, more: false }),
     'GET /api/mixups': () => ({ answers: this.answers }),
@@ -174,6 +185,8 @@ export class Fake {
 
   /** Anki searches the app makes, by a part that tells them apart. */
   readonly #searches: [RegExp, (found: RegExpExecArray) => Card[]][] = [
+    // What comes next in the deck, and what was missed lately, for a story.
+    [/prop:pos|rated:14:1/, () => []],
     [/nid:([\d,]+)/, ([, ids]) => CARDS.filter((c) => ids.split(',').includes(String(c.id)))],
     [/rated:(2|30):1/, () => this.failed],
     [/rated:7/, () => this.week],

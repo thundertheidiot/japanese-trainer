@@ -1,0 +1,40 @@
+{
+  "id": "birthday-curry",
+  "title": "Curry for Mum's birthday",
+  "scene": "Yuki and her younger brother Ken are at home and want to have dinner ready when their mother comes back from work.",
+  "cast": [
+    {"name": "ユキ", "about": "the older sister"},
+    {"name": "ケン", "about": "Yuki's younger brother"},
+    {"name": "お母さん", "about": "Yuki and Ken's mother"}
+  ],
+  "lines": [
+    {"speaker": "", "ja": "土曜日[どようび]は、ユキとケンのお母[かあ]さんの誕生日[たんじょうび]でした。", "en": "Saturday was Yuki and Ken's mother's birthday."},
+    {"speaker": "", "ja": "お母[かあ]さんは仕事[しごと]に行[い]っていて、家[いえ]にはユキと弟[おとうと]のケンがいました。", "en": "Their mother was at work, and Yuki and her younger brother Ken were at home."},
+    {"speaker": "ユキ", "ja": "ケン、お母[かあ]さんは七時[しちじ]に帰[かえ]ってくるから、二人[ふたり]で晩[ばん]ご飯[はん]を作[つく]ろう。", "en": "Ken, Mum's coming home at seven, so let's make dinner, the two of us."},
+    {"speaker": "ケン", "ja": "いいね。お母[かあ]さんが好[す]きなカレーにしよう。", "en": "Good idea. Let's make curry, which Mum likes."},
+    {"speaker": "", "ja": "六時[ろくじ]に、ユキは台所[だいどころ]でカレーを作[つく]り始[はじ]めました。", "en": "At six, Yuki started making curry in the kitchen."},
+    {"speaker": "", "ja": "ケンはお米[こめ]を洗[あら]って、水[みず]と一緒[いっしょ]に炊飯器[すいはんき]に入[い]れました。", "en": "Ken washed the rice and put it in the rice cooker with water."},
+    {"speaker": "", "ja": "七時[しちじ]十分前[じゅっぷんまえ]に、カレーができました。", "en": "At ten minutes to seven, the curry was ready."},
+    {"speaker": "ユキ", "ja": "ケン、ご飯[はん]もできた？", "en": "Ken, is the rice ready too?"},
+    {"speaker": "", "ja": "ケンは炊飯器[すいはんき]を開[あ]けて、困[こま]った顔[かお]をしました。", "en": "Ken opened the rice cooker and looked troubled."},
+    {"speaker": "ケン", "ja": "ごめん。スイッチを入[い]れるのを忘[わす]れた。", "en": "Sorry. I forgot to switch it on."},
+    {"speaker": "ユキ", "ja": "えっ、今[いま]からだと一時間[いちじかん]くらいかかるよ。お母[かあ]さんがもうすぐ帰[かえ]ってくるのに。", "en": "What? If we start now, it'll take about an hour. And Mum will be home soon!"},
+    {"speaker": "", "ja": "ケンはすぐにスイッチを入[い]れて、ユキは冷蔵庫[れいぞうこ]の中[なか]を見[み]ました。", "en": "Ken switched it on right away, and Yuki looked in the fridge."},
+    {"speaker": "ユキ", "ja": "うどんがあるよ。すぐにできるから、カレーうどんにしよう。", "en": "There's udon. It's quick to make, so let's have curry udon."},
+    {"speaker": "", "ja": "七時[しちじ]に、お母[かあ]さんが帰[かえ]ってきました。", "en": "At seven, their mother came home."},
+    {"speaker": "お母さん", "ja": "ただいま。いい匂[にお]いだね。", "en": "I'm home. Something smells good."},
+    {"speaker": "ユキ", "ja": "お帰[かえ]り。お誕生日[たんじょうび]おめでとう！ケンと晩[ばん]ご飯[はん]を作[つく]ったよ。", "en": "Welcome home. Happy birthday! Ken and I made dinner."},
+    {"speaker": "", "ja": "三人[さんにん]でカレーうどんを食[た]べた後[あと]で、お母[かあ]さんが聞[き]きました。", "en": "After the three of them had eaten the curry udon, their mother asked a question."},
+    {"speaker": "お母さん", "ja": "おいしかった。でも、どうしてご飯[はん]じゃなくて、うどんだったの？", "en": "That was delicious. But why was it udon and not rice?"},
+    {"speaker": "", "ja": "そのとき、台所[だいどころ]から炊飯器[すいはんき]の音[おと]が聞[き]こえました。", "en": "Just then, they heard the rice cooker beep in the kitchen."},
+    {"speaker": "ケン", "ja": "ご飯[はん]は、今[いま]できたから……。", "en": "Because the rice is only ready now..."},
+    {"speaker": "", "ja": "お母[かあ]さんは笑[わら]いました。", "en": "Their mother laughed."},
+    {"speaker": "お母さん", "ja": "じゃあ、明日[あした]はカレーライスだね。カレーもまだあるから。", "en": "Then tomorrow it's curry and rice. There's still some curry left, too."}
+  ],
+  "questions": [
+    {"question": "Why did Yuki and Ken choose curry?", "options": ["Their mother likes it", "It was quick to make", "Ken had asked for it on his birthday"], "line": 4},
+    {"question": "What had Ken forgotten to do?", "options": ["Switch the rice cooker on", "Put water in with the rice", "Buy rice on the way home"], "line": 10},
+    {"question": "Why did they have udon with the curry?", "options": ["The rice would have taken too long", "Their mother likes udon better than rice", "There was no rice left in the house"], "line": 13},
+    {"question": "What did the sound from the kitchen mean?", "options": ["The rice was ready at last", "The curry was starting to burn", "Ken had dropped the rice cooker"], "line": 20}
+  ]
+}

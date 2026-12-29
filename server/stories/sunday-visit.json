@@ -1,0 +1,39 @@
+{
+  "id": "sunday-visit",
+  "title": "A Sunday visit",
+  "scene": "Emi goes to her friend Mari's home on a Sunday afternoon for cake and a long chat.",
+  "cast": [
+    {"name": "エミ", "about": "visiting her friend Mari"},
+    {"name": "マリ", "about": "Emi's friend, at home"}
+  ],
+  "lines": [
+    {"speaker": "", "ja": "日曜日[にちようび]の二時[にじ]に、エミは友達[ともだち]のマリの家[いえ]へ遊[あそ]びに行[い]きました。", "en": "At two o'clock on Sunday, Emi went to visit her friend Mari at home."},
+    {"speaker": "", "ja": "マリの家[いえ]は、駅[えき]から歩[ある]いて十分[じゅっぷん]のところにありました。", "en": "Mari's home was ten minutes' walk from the station."},
+    {"speaker": "エミ", "ja": "お邪魔[じゃま]します。ケーキを買[か]ってきたよ。", "en": "Thanks for having me. I've brought some cake."},
+    {"speaker": "マリ", "ja": "ありがとう。どうぞ、入[はい]って。このスリッパを使[つか]ってね。", "en": "Thank you. Come on in. Here, use these slippers."},
+    {"speaker": "", "ja": "二人[ふたり]はケーキを食[た]べて、お茶[ちゃ]を飲[の]みながら、たくさん話[はな]しました。", "en": "The two of them ate the cake and talked a lot over tea."},
+    {"speaker": "", "ja": "五時[ごじ]ごろ、エミは時計[とけい]を見[み]ました。", "en": "At around five o'clock, Emi looked at the clock."},
+    {"speaker": "エミ", "ja": "もう五時[ごじ]だ。そろそろ帰[かえ]るね。", "en": "It's five already. I'd better be going."},
+    {"speaker": "マリ", "ja": "うん。また来[き]てね。", "en": "Okay. Come again."},
+    {"speaker": "", "ja": "エミが帰[かえ]った後[あと]で、マリは台所[だいどころ]でカップを洗[あら]いました。", "en": "After Emi had left, Mari washed the cups in the kitchen."},
+    {"speaker": "", "ja": "部屋[へや]に戻[もど]ると、椅子[いす]の上[うえ]にエミのスマホがありました。", "en": "When she went back to the room, Emi's phone was on a chair."},
+    {"speaker": "マリ", "ja": "あっ、エミのスマホ！ここにあるから、電話[でんわ]もできない。", "en": "Oh, Emi's phone! It's here, so I can't even call her."},
+    {"speaker": "", "ja": "マリはそのスマホを持[も]って、急[いそ]いで家[いえ]を出[で]ました。", "en": "Mari took the phone and hurried out of the house."},
+    {"speaker": "", "ja": "駅[えき]の方[ほう]へ走[はし]っていくと、前[まえ]からエミが走[はし]ってきました。", "en": "As she ran towards the station, Emi came running towards her."},
+    {"speaker": "エミ", "ja": "マリ！私[わたし]のスマホ、マリの家[いえ]になかった？", "en": "Mari! Wasn't my phone at your place?"},
+    {"speaker": "マリ", "ja": "あったよ。はい、これ。", "en": "It was. Here you are."},
+    {"speaker": "エミ", "ja": "ありがとう！駅[えき]で気[き]がついて、すぐに戻[もど]ってきたの。", "en": "Thank you! I noticed at the station and came straight back."},
+    {"speaker": "エミ", "ja": "マリに電話[でんわ]したかったけど、スマホがないから、できなかった。", "en": "I wanted to call you, but I couldn't, because I didn't have my phone."},
+    {"speaker": "", "ja": "そのとき、エミはマリの足[あし]を見[み]ました。", "en": "Just then, Emi looked at Mari's feet."},
+    {"speaker": "エミ", "ja": "ねえ、マリ。それ、家[いえ]のスリッパじゃない？", "en": "Hey, Mari. Aren't those your house slippers?"},
+    {"speaker": "マリ", "ja": "えっ？あっ、本当[ほんとう]だ！恥[は]ずかしい！", "en": "Huh? Oh, you're right! How embarrassing!"},
+    {"speaker": "エミ", "ja": "私[わたし]はスマホを忘[わす]れて、マリは靴[くつ]を忘[わす]れたんだね。", "en": "So I forgot my phone, and you forgot your shoes."},
+    {"speaker": "", "ja": "二人[ふたり]は大[おお]きな声[こえ]で笑[わら]いました。", "en": "The two of them laughed out loud."}
+  ],
+  "questions": [
+    {"question": "Where did Mari find Emi's phone?", "options": ["On a chair", "In the kitchen", "By the front door"], "line": 10},
+    {"question": "Why couldn't Mari phone Emi?", "options": ["Emi's phone was at Mari's home", "Mari didn't know Emi's number", "Emi was already on the train"], "line": 11},
+    {"question": "When did Emi realise her phone was missing?", "options": ["When she was at the station", "When she got back to her own home", "When Mari came running towards her"], "line": 16},
+    {"question": "What did Emi see when she looked down at Mari's feet?", "options": ["Mari was still in her slippers", "Mari was wearing Emi's shoes", "Mari had stepped on the phone"], "line": 19}
+  ]
+}
