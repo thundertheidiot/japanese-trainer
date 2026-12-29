@@ -648,6 +648,52 @@ describe('sentences without an AI', () => {
   })
 })
 
+describe('premade sentences with an AI', () => {
+  const asked = (path: string) => fake.count(path)
+  async function open(sentences: object) {
+    localStorage.setItem('kana-quiz:settings:v1', JSON.stringify({ sentences }))
+    await openApp(fake)
+    await press('Practice')
+    await press(/^文 Translate sentences/)
+  }
+
+  it('are not written, and only checked by the AI when you ask', async () => {
+    await open({ source: 'premade' })
+    await press('Start 5 sentences')
+    await type('Something else')
+    await press('Check')
+    expect(text()).toContain('Were you right?')
+    expect(text()).not.toContain('AI checking unavailable')
+    expect([asked('/api/ai/sentences'), asked('/api/ai/check')]).toEqual([0, 0])
+    await press('Check with AI')
+    expect([asked('/api/ai/check'), asked('/api/sentences/answer')]).toEqual([1, 0])
+    expect(text()).toContain('Correct')
+    await press('Next')
+    expect(text()).toContain('2 / 5')
+  })
+
+  it('still lets you mark an answer yourself when the AI fails', async () => {
+    fake.broken.add('/api/ai/check')
+    await open({ source: 'premade' })
+    await press('Start 5 sentences')
+    await type('Something else')
+    await press('Check')
+    await press('Check with AI')
+    expect(text()).toContain('is broken')
+    await press('I was right')
+    expect(text()).toContain('2 / 5')
+  })
+
+  it('are always checked by the AI with the box in Settings ticked', async () => {
+    await open({ source: 'premade', alwaysAi: true })
+    await press('Start 5 sentences')
+    await type('Something else')
+    await press('Check')
+    expect([asked('/api/ai/sentences'), asked('/api/ai/check'), asked('/api/sentences/answer')]).toEqual([0, 1, 0])
+    expect(button('I was right')).toBeUndefined()
+  })
+})
+
 describe('building sentences', () => {
   const marked = () => [...document.querySelectorAll<HTMLElement>('[data-mark]')]
   const tray = () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Words"] button:not([disabled])')].map((b) => b.getAttribute('aria-label')!)

@@ -29,7 +29,7 @@
   let error = $state('')
   let empty = $state(false)
   let retrying = $state(false)
-  type Question = Omit<FailedSentence, 'previous'> & { previous?: FailedSentence['previous']; fresh?: StudyWord[] }
+  type Question = Omit<FailedSentence, 'previous'> & { previous?: FailedSentence['previous']; fresh?: StudyWord[]; premade?: boolean }
   let questions = $state.raw<Question[]>([])
   let index = $state(0)
   let answer = $state('')
@@ -49,12 +49,15 @@
 
   // What went wrong was about the settings as they were.
   $effect(() => {
-    void [s.window, s.direction]
+    void [s.window, s.direction, s.source]
     error = ''
   })
 
   const current = $derived(questions[index])
   const shown = $derived(judging || !!result)
+  /** Premade sentences can't be about a grammar point, so one that was asked for is always written. */
+  const written = $derived(!!server.ai && (s.source === 'ai' || !!grammar))
+  const byAi = $derived(!!server.ai && (!current?.premade || s.alwaysAi))
   const direction = $derived(current?.direction)
   const japanese = $derived(current ? parseAnkiFurigana(current.sentence.ja) : null)
 
@@ -68,7 +71,7 @@
     const useFallback = autostart
     const url = await ankiUrl()
     const asked = (i: number): Direction => (mixed ? (i % 2 ? 'en-ja' : 'ja-en') : direction)
-    if (!server.ai) return (await premadeSentences(url, window, size)).map((q, i) => ({ ...q, direction: asked(i) }))
+    if (!written) return (await premadeSentences(url, window, size)).map((q, i) => ({ ...q, direction: asked(i), premade: true }))
     let entries = await findWords(url, window)
     // From Today there may be no cards yet this week; anything studied will do.
     if (!entries.length && useFallback) entries = await findWords(url, '-is:new')
@@ -81,6 +84,12 @@
     }))
   }
 
+  async function failedQuestions(size: number): Promise<Question[]> {
+    const [failed, all] = await Promise.all([loadFailedSentences(size), loadPremade().catch(() => [])])
+    const premade = new Set(all.map((p) => p.ja))
+    return failed.map((q) => ({ ...q, premade: premade.has(q.sentence.ja) }))
+  }
+
   async function start(redo = false) {
     const mine = ++round
     retrying = redo
@@ -90,7 +99,7 @@
     empty = false
     try {
       const size = count || s.count
-      const found = await (redo ? loadFailedSentences(size) : newQuestions(size))
+      const found = await (redo ? failedQuestions(size) : newQuestions(size))
       if (mine !== round) return
       if (!found.length) {
         empty = redo
@@ -156,7 +165,11 @@
 
   async function check() {
     if (!current || checking || shown || !answer.trim()) return
-    if (!server.ai) return checkHere()
+    return byAi ? askAi() : checkHere()
+  }
+
+  async function askAi() {
+    if (checking) return
     checking = true
     error = ''
     const mine = round
@@ -167,9 +180,11 @@
       const r = await checkAnswer({ sentence, words, direction: asked, answer: answer.trim(), grammar })
       recordWords(words, asked, r.missedIds)
       if (mine !== round) return
+      const heard = judging
+      judging = false
       result = r
       log.push({ sentence, result: r })
-      if (japanese) void speak(japanese.segments)
+      if (japanese && !heard) void speak(japanese.segments)
     } catch (e) {
       if (mine === round) error = e instanceof Error ? e.message : String(e)
     } finally {
@@ -213,6 +228,10 @@
   const available = $derived(server.online && !server.loginNeeded)
   const focus = (el: HTMLElement) => el.focus()
   const VERDICT = { correct: 'Correct', close: 'Almost', wrong: 'Not quite' }
+  const SOURCES: { id: typeof s.source; label: string }[] = [
+    { id: 'ai', label: 'Written by AI' },
+    { id: 'premade', label: 'Premade' },
+  ]
   const DIRECTIONS: { id: Direction; label: string }[] = [
     { id: 'ja-en', label: 'Japanese → English' },
     { id: 'en-ja', label: 'English → Japanese' },
@@ -231,10 +250,11 @@
   <p class="muted">{server.online ? 'Log in first.' : "Can't reach the trainer's server."}</p>
 {:else if phase === 'setup'}
   <div class="lines">
+    {#if server.ai && !grammar}<Choice label="Sentences" bind:value={s.source} options={SOURCES} />{/if}
     {#if !both}<Choice label="Direction" bind:value={s.direction} options={DIRECTIONS} />{/if}
     <Choice label="Words from" bind:value={s.window} options={WINDOWS} />
     {#if !count}<Choice label="How many" bind:value={s.count} options={[3, 5, 10].map((n) => ({ id: n, label: String(n) }))} />{/if}
-    {#if server.ai}<label class="line"><span class="name">Grammar</span><input bind:value={topic} placeholder="Any, or e.g. て-form, 〜たい" /></label>{/if}
+    {#if written}<label class="line"><span class="name">Grammar</span><input bind:value={topic} placeholder="Any, or e.g. て-form, 〜たい" /></label>{/if}
   </div>
   {#if ready && !server.ai}<p class="muted small">AI checking unavailable</p>{/if}
   {#if empty}<p class="muted" role="status">No failed sentences to redo.</p>{/if}
@@ -243,7 +263,7 @@
   </StartBar>
 {:else if phase === 'loading'}
   <div class="top">
-    <span class="muted" role="status">{retrying ? 'Loading failed sentences…' : server.ai ? 'Writing sentences from your words…' : 'Loading sentences…'}</span>
+    <span class="muted" role="status">{retrying ? 'Loading failed sentences…' : written ? 'Writing sentences from your words…' : 'Loading sentences…'}</span>
     <button class="link" onclick={quit}>Quit</button>
   </div>
 {:else if phase === 'ask' && japanese}
@@ -272,7 +292,7 @@
     {/key}
     {#if shown}
       <div class="result" data-verdict={result?.verdict} role="status">
-        <strong>{result ? VERDICT[result.verdict] : 'AI checking unavailable'}</strong>
+        <strong>{result ? VERDICT[result.verdict] : server.ai ? 'Were you right?' : 'AI checking unavailable'}</strong>
         {#if direction === 'ja-en'}<p>{current.sentence.en}</p>{:else}<p class="answer"><Prompt item={asItem(japanese, true)} /></p>{/if}
         {#if result?.feedback}<p>{result.feedback}</p>{/if}
         {#if current.words.length || current.fresh?.length}
@@ -292,6 +312,7 @@
       <div class="actions">
         {#if canSpeak()}<button class="btn ghost" onclick={() => speak(japanese!.segments, { force: true })}>Listen</button>{/if}
         {#if judging}
+          {#if server.ai}<button class="btn ghost" disabled={checking} onclick={askAi}>{checking ? 'Checking…' : 'Check with AI'}</button>{/if}
           <button class="btn ghost" disabled={checking} onclick={() => mark('wrong')}>I was wrong</button>
           <button class="btn" disabled={checking} onclick={() => mark('correct')}>I was right</button>
         {:else}
@@ -319,7 +340,7 @@
     <button class="btn ghost" onclick={() => (phase = 'setup')}>Back</button>
   </div>
 {/if}
-{#if ready && server.ai && phase !== 'loading'}<Conversation after={result} />{/if}
+{#if ready && (written || (server.ai && s.alwaysAi)) && phase !== 'loading'}<Conversation after={result} />{/if}
 
 <style>
   .small { font-size: 0.85rem; }

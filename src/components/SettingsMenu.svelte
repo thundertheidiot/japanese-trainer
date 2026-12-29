@@ -44,6 +44,9 @@
   {/if}
   <label class="check"><input type="checkbox" bind:checked={settings.trackProgress} /><span>Track progress</span></label>
   <label class="check"><input type="checkbox" bind:checked={settings.showScriptLabel} /><span>Show script label<small>Hiragana, katakana or kanji</small></span></label>
+  {#if server.ai}
+    <label class="check"><input type="checkbox" bind:checked={settings.sentences.alwaysAi} /><span>Always do AI checking<small>Premade sentences too</small></span></label>
+  {/if}
   {#if open && server.ai}<ModelPicker />{/if}
   {#if server.online && !server.loginNeeded}<button class="btn small ghost" onclick={() => { menu.hidePopover(); cardsDialog.open = true }}>Cards</button>{/if}
   {#if server.voice}<button class="btn small ghost" onclick={() => { menu.hidePopover(); onvoices() }}>Voices</button>{/if}

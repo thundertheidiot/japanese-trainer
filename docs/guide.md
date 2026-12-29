@@ -71,6 +71,9 @@ Members, and everybody when no AI is set up, get the sentences in `src/data/prac
 itself. For any other the page says that AI checking is unavailable, shows the translation, and you press **I was right** or **I was wrong** (`POST /api/sentences/answer`). Right counts
 for all the words in the sentence, wrong only puts the sentence among the failed ones.
 
+With an AI, **Sentences** on that page chooses between written and premade ones, for the Garden too. Premade ones are marked in the same way, with **Check with AI** next to the
+buttons. **Always do AI checking** under Settings sends every answer to the AI instead. A grammar point can only be practiced with written ones.
+
 To add a sentence:
 
 - `ja` has its readings in brackets after every kanji run, `en` is the translation. `also` and `alsoJa` are other right answers; articles, contractions and punctuation don't matter.

@@ -57,6 +57,10 @@ export interface SentenceSettings {
   direction: Direction
   count: number
   furigana: boolean
+  /** Written by the AI, or the ones that come with the app. Without an AI it's always the latter. */
+  source: 'ai' | 'premade'
+  /** Has the AI check premade sentences too, whatever the answer. */
+  alwaysAi: boolean
 }
 
 export interface ListenSettings {
@@ -184,7 +188,7 @@ export const DEFAULTS: Settings = {
     order: 'smart',
     fields: {},
   },
-  sentences: { window: 'rated:7', direction: 'ja-en', count: 5, furigana: false },
+  sentences: { window: 'rated:7', direction: 'ja-en', count: 5, furigana: false, source: 'ai', alwaysAi: false },
   story: { furigana: true, view: 'page' },
   listen: { window: 'rated:7', what: 'sentence', answer: 'meaning', count: 10 },
   builder: { focus: 'next', count: 10, furigana: true },
