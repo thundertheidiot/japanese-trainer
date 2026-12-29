@@ -9,6 +9,7 @@
   import { canLookUp, lookUp } from '../jisho/jisho.svelte'
   import { history, statusOf } from '../lib/history.svelte'
   import { isLength, nameSlip } from '../lib/quiz/slip'
+  import { backLayer } from '../lib/back.svelte'
   import { ankiUrl } from '../lib/server.svelte'
   import { canSpeak, hush, speak, speakItem } from '../lib/speech.svelte'
   import { Player } from '../listen/player.svelte'
@@ -108,6 +109,8 @@
     else return onclose()
     window.scrollTo({ top: 0 })
   }
+
+  backLayer(() => 1 + trail.length + Number(!!duel), () => (duel ? (duel = null) : go(null)))
 
   function status(skill: Skill): string {
     const s = history[skillId(at, skill)]

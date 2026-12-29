@@ -745,6 +745,115 @@ describe('premade sentences with an AI', () => {
   })
 })
 
+describe('the Back button', () => {
+  const tab = () => document.querySelector('nav[aria-label=Main] [aria-current=true]')?.textContent ?? null
+  const depth = () => (history.state as { depth?: number } | null)?.depth ?? 0
+  const back = async () => {
+    history.back()
+    await quiet()
+  }
+  const forward = async () => {
+    history.forward()
+    await quiet()
+  }
+
+  it('goes through the tabs you were at, and Forward again', async () => {
+    await openApp(fake)
+    await press('Practice')
+    await press(/^て Verb forms/)
+    await press('Garden')
+    expect([tab(), depth()]).toEqual(['Garden', 3])
+    await back()
+    expect([tab(), button(/^て Verb forms/)?.getAttribute('aria-current')]).toEqual(['Practice', 'true'])
+    await back()
+    expect(button(/^ア Kana/)?.getAttribute('aria-current')).toBe('true')
+    await back()
+    expect([tab(), depth()]).toEqual(['Garden', 0])
+    await forward()
+    await forward()
+    expect([tab(), button(/^て Verb forms/)?.getAttribute('aria-current'), depth()]).toEqual(['Practice', 'true', 2])
+  })
+
+  it('goes back several at once', async () => {
+    await openApp(fake)
+    await press('Practice')
+    await press(/^て Verb forms/)
+    await press('Garden')
+    history.go(-3)
+    await quiet()
+    expect([tab(), depth()]).toEqual(['Garden', 0])
+  })
+
+  it('leaves a round, and only that', async () => {
+    await openApp(fake)
+    await press('Practice')
+    await press(/^て Verb forms/)
+    await press('Start 20 questions')
+    expect([tab(), depth()]).toEqual([null, 3])
+    await back()
+    expect([tab(), depth(), !!button('Start 20 questions')]).toEqual(['Practice', 2, true])
+  })
+
+  it('has nothing left over from what was closed on the page', async () => {
+    await openApp(fake)
+    await press('Practice')
+    await press(/^て Verb forms/)
+    await press('Start 20 questions')
+    await press('Quit')
+    expect(depth()).toBe(2)
+    await press('Jisho')
+    await press('Close')
+    expect(depth()).toBe(2)
+    await back()
+    await back()
+    expect([tab(), depth()]).toEqual(['Garden', 0])
+  })
+
+  it('ends a session as a whole', async () => {
+    await openApp(fake)
+    await press('Start today')
+    await play()
+    expect(depth()).toBe(1)
+    await press(bar()!.way!)
+    expect(depth()).toBe(1)
+    await back()
+    expect([bar(), tab(), depth()]).toEqual([null, 'Garden', 0])
+  })
+
+  it('finishes a review like its own button', async () => {
+    await openApp(fake)
+    await press('Review: Reviews')
+    await grade('Good')
+    const answer = fake.hold('/api/review/finish')
+    await back()
+    expect([tab(), depth()]).toEqual([null, 1])
+    answer.release()
+    await quiet()
+    expect([tab(), depth(), fake.count('/api/review/finish')]).toEqual(['Garden', 0, 1])
+  })
+
+  it('waits for an answer that is still being saved', async () => {
+    await openApp(fake)
+    await press('Review: Reviews')
+    await press('Show answer')
+    const answer = fake.hold('/api/review/answer')
+    await press(/^Good/)
+    await back()
+    expect(tab()).toBe(null)
+    answer.release()
+    await quiet()
+    expect([tab(), depth(), fake.count('/api/review/finish')]).toEqual(['Garden', 0, 1])
+  })
+
+  it('closes the dictionary before what is behind it', async () => {
+    await openApp(fake)
+    await press('Practice')
+    await press('Jisho')
+    await back()
+    expect([!!document.querySelector('[aria-label=Jisho]'), tab()]).toEqual([false, 'Practice'])
+  })
+})
+
 describe('the settings', () => {
   const heading = () => document.querySelector('.page section > div:not([hidden]) > h2')?.textContent
   const hidden = () => [...document.querySelectorAll('main')].map((m) => !!m.closest('[hidden]'))

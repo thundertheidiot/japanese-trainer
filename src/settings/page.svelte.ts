@@ -17,9 +17,6 @@ export function openSettings(section: Section, from: string): void {
   settingsPage.section = section
 }
 
-/** Marks the page in the browser's history. */
-export const MARK = 'settings'
-
 /** What is still being saved. Each says where it went wrong, or null. */
 const saves = new Set<Promise<Section | null>>()
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fly } from 'svelte/transition'
+  import { backLayer } from '../lib/back.svelte'
   import { progress } from './progress.svelte'
 
   /** Pops up what was just earned. Stays out of the way of whatever is being answered. */
@@ -9,6 +10,7 @@
   const PIECES = Array.from({ length: 28 }, (_, i) => ({ x: (i * 37) % 100, wait: (i % 7) * 0.12, turn: (i * 53) % 360, color: ['--accent', '--warn', '--kanji', '--katakana', '--hiragana'][i % 5] }))
 
   let dialog = $state<HTMLDialogElement>()
+  backLayer(() => !!up && !!dialog, () => dialog?.close())
   $effect(() => {
     if (dialog && !dialog.open) dialog.showModal()
   })

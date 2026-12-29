@@ -3,6 +3,7 @@
   import type { StoryEpisode, StoryState, StorySteer } from '../../server/types'
   import { studyDay } from '../../server/schedule'
   import { loadVoice } from '../voice/voice.svelte'
+  import { backLayer } from '../lib/back.svelte'
   import { server, serverReady, story, syncHistory } from '../lib/server.svelte'
   import Episode from './Episode.svelte'
   import GrammarList from './GrammarList.svelte'
@@ -88,6 +89,7 @@
     attempt(async () => {
       const before = shown
       shown = null
+      past = []
       try {
         await saveSteer()
         info = await story.rewrite(from, await storyWords())
@@ -105,9 +107,19 @@
     if (confirm(`${what}? The old text, what you wrote back and the tutor chat are lost.`)) void rewrite(all ? first.day : latest.day)
   }
 
+  /** What was open before, for the Back button. */
+  let past = $state.raw<(StoryEpisode | null)[]>([])
+  backLayer(() => past.length, () => {
+    shown = past.at(-1)!
+    past = past.slice(0, -1)
+    window.scrollTo({ top: 0 })
+  })
+
   const open = (day: string): Promise<void> =>
     attempt(async () => {
-      shown = await story.episode(day)
+      const next = await story.episode(day)
+      past = [...past, shown]
+      shown = next
       window.scrollTo({ top: 0 })
     }, () => open(day))
 

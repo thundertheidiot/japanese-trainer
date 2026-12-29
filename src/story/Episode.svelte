@@ -3,6 +3,7 @@
   import { grammarItemId, grammarQuestions } from '../../server/grammar'
   import { MediaQuery } from 'svelte/reactivity'
   import type { StoryEpisode, TutorQuote } from '../../server/types'
+  import { backLayer } from '../lib/back.svelte'
   import { history } from '../lib/history.svelte'
   import { queueRound } from '../lib/outbox.svelte'
   import { server, syncHistory } from '../lib/server.svelte'
@@ -137,6 +138,10 @@
     }
     go('done')
   }
+
+  /** What was opened on top of the text. */
+  backLayer(() => phase === 'listen' || phase === 'plot' || phase === 'quiz', () => go('read'))
+  backLayer(() => asking && phase === 'read', () => (asking = false))
 
   function go(next: typeof phase) {
     stop()

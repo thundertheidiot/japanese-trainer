@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { backLayer } from '../lib/back.svelte'
   import type { CheckResult, Direction, FailedSentence, PracticeSentence, StudyWord } from '../../server/types'
   import { skillId } from '../../server/schedule'
   import Prompt from '../components/Prompt.svelte'
@@ -204,7 +205,13 @@
     checking = judging = false
     error = ''
     phase = 'setup'
+    chosen = true
   }
+
+  /** The first round began by itself, so Back leads to where that was asked for and not to the choices here. */
+  // svelte-ignore state_referenced_locally
+  let chosen = $state(!autostart)
+  backLayer(() => chosen && phase !== 'setup', quit)
 
   function next() {
     judging = false

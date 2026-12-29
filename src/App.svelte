@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import BuilderPage from './builder/BuilderPage.svelte'
   import FormsPage from './forms/FormsPage.svelte'
   import JishoPane from './jisho/JishoPane.svelte'
@@ -10,6 +10,7 @@
   import Login from './components/Login.svelte'
   import NoRoom from './components/NoRoom.svelte'
   import Results from './components/Results.svelte'
+  import { addLayer, backLayer, onpopstate, startBack } from './lib/back.svelte'
   import { hush } from './lib/speech.svelte'
   import { credits, loadVoice } from './voice/voice.svelte'
   import { recordRun } from './lib/history.svelte'
@@ -35,7 +36,7 @@
   import type { Pair } from './mixups/pairs'
   import Duel from './mixups/Duel.svelte'
   import SettingsPage from './settings/SettingsPage.svelte'
-  import { MARK, openSettings, settingsPage } from './settings/page.svelte'
+  import { openSettings, settingsPage } from './settings/page.svelte'
 
   /** Words in one go from the garden. */
   const WATER = 15
@@ -100,12 +101,41 @@
     if (id === 'anki' || id === 'vocab') settings.wordsFrom = id
   }
 
+  const narrow = matchMedia('(max-width: 819.98px)')
+  /** Goes from a page of the practice back to the list, when that's where it was opened. */
+  let toList: () => void = () => (opened = false)
+
+  /** Remembers where you are, for the Back button. False when it's where you're going. */
+  function leaveFor(id: string, page = true): boolean {
+    const from = { id: settings.sourceId, opened, toList, y: window.scrollY }
+    if (from.id === id && (opened === page || !narrow.matches || !practicing)) return false
+    const back = () => {
+      remove()
+      // From a page back to the list, that stays at what was open.
+      openTab(!from.opened && practicing && isPractice(from.id) && narrow.matches ? settings.sourceId : from.id)
+      opened = from.opened
+      toList = from.toList
+      void tick().then(() => window.scrollTo({ top: from.y }))
+    }
+    const remove = addLayer(back, () => goTo(id, page))
+    toList = page && !from.opened && isPractice(from.id) && isPractice(id) ? back : () => (opened = false)
+    return true
+  }
+
+  /** Opens a tab because you asked for it. */
+  function goTo(id: string, page = true) {
+    leaveFor(id, page)
+    openTab(id)
+    opened = page
+  }
+
   function openPractice() {
-    openTab(isPractice(settings.practice) ? settings.practice : 'kana')
-    opened = false
+    if (practicing && !opened) return
+    goTo(isPractice(settings.practice) ? settings.practice : 'kana', false)
   }
 
   function open(id: 'listen' | 'story') {
+    leaveFor(id)
     moves++
     step = id
     autostart = opened = true
@@ -113,6 +143,7 @@
   }
 
   function practice(grammar?: string) {
+    leaveFor('sentences')
     moves++
     step = 'sentences'
     sentences = { grammar }
@@ -263,6 +294,11 @@
   $effect(() => {
     if (server.loginNeeded) settingsPage.section = null
   })
+  let reviewPage = $state<ReturnType<typeof ReviewPage>>()
+  // Everything that takes the place of the tabs: a round, its results, a review, the progress, and all of a session as one.
+  backLayer(() => phase !== 'setup' || !!session, () => (phase === 'review' && !session && reviewPage ? reviewPage.back() : toSetup()))
+  onMount(startBack)
+
   /** What is open now, by name, or null where there is no way to the settings. */
   const place = () => {
     if (phase === 'review') return 'Review'
@@ -270,9 +306,9 @@
     return settings.sourceId === 'today' ? 'Garden' : practicing ? 'Practice' : 'Read'
   }
   /** The browser's Forward button, after its Back button left the settings. */
-  function onpopstate(e: PopStateEvent) {
+  function settingsAgain() {
     const from = place()
-    if (e.state === MARK && !settingsPage.section && from) openSettings('general', from)
+    if (from) openSettings('general', from)
   }
   $effect(() => {
     if (!inSettings) return
@@ -315,7 +351,7 @@
   {:else if server.loginNeeded && phase === 'setup'}
     <Login />
   {:else if phase === 'review'}
-    <ReviewPage onclose={session ? nextStep : toSetup} limit={session?.plan[session.at].count} onfinish={session ? finishStep : undefined} onsettling={(yes) => (settling = yes)} />
+    <ReviewPage bind:this={reviewPage} onclose={session ? nextStep : toSetup} limit={session?.plan[session.at].count} onfinish={session ? finishStep : undefined} onsettling={(yes) => (settling = yes)} />
   {:else if phase === 'duel' && session?.pair}
     <div class="narrow"><Duel a={session.pair.a} b={session.pair.b} onclose={endSession} onfinish={finishStep} /></div>
   {:else if phase === 'wait'}
@@ -327,9 +363,9 @@
     {#if !session && !playing}
     <header>
       <nav aria-label="Main">
-        <button aria-current={settings.sourceId === 'today'} onclick={() => openTab('today')}>Garden</button>
+        <button aria-current={settings.sourceId === 'today'} onclick={() => goTo('today')}>Garden</button>
         <button aria-current={practicing} onclick={openPractice}>Practice</button>
-        <button aria-current={settings.sourceId === 'story'} onclick={() => openTab('story')}>Read</button>
+        <button aria-current={settings.sourceId === 'story'} onclick={() => goTo('story')}>Read</button>
       </nav>
       <div class="right">
         {#if canLookUp()}<button aria-expanded={jisho.open} onclick={() => (jisho.open ? (jisho.open = false) : lookUp(selectedText()))}>Jisho</button>{/if}
@@ -339,7 +375,7 @@
     {/if}
     {#if settings.sourceId === 'today'}
       <TodayPage
-        onreview={() => { moves++; phase = 'review' }} onsentences={practice} onopen={open} ontab={openTab} onsession={startSession}
+        onreview={() => { moves++; phase = 'review' }} onsentences={practice} onopen={open} ontab={goTo} onsession={startSession}
         ondrill={(items, what) => { start(items, MODE_FOR[STEP_SKILL[what]]); step = what }}
         onprogress={() => { moves++; phase = 'progress'; window.scrollTo({ top: 0 }) }}
       />
@@ -347,7 +383,7 @@
       <!-- May come late, when another step is under way already. -->
       <StoryPage {autostart} onfinish={() => markDone('story')} />
     {:else}
-      <PracticeFrame current={settings.sourceId} bind:opened solo={!!session || playing} onpick={openTab}>
+      <PracticeFrame current={settings.sourceId} bind:opened solo={!!session || playing} onpick={goTo} onlist={() => toList()}>
         {#if settings.sourceId === 'sentences'}
           {#key sentences}<SentencesPage grammar={sentences?.grammar} count={sentences?.count} both={!!session} autostart={!!sentences} bind:playing onfinish={finishStep} />{/key}
         {:else if settings.sourceId === 'builder'}<BuilderPage bind:playing />
@@ -381,7 +417,7 @@
 {#if jisho.open && canLookUp()}<JishoPane />{/if}
 <Celebrate />
 </div>
-{#if inSettings}<SettingsPage />{/if}
+{#if inSettings}<SettingsPage again={settingsAgain} />{/if}
 
 <style>
   main { min-height: 100dvh; display: flex; flex-direction: column; padding-top: 8px; }

@@ -190,6 +190,20 @@
     else ended = true
   }
 
+  /** Back was pressed while something was being saved. */
+  let leaving = $state(false)
+  $effect(() => {
+    if (leaving && !busy && saved !== 'saving') back()
+  })
+
+  /** For the browser's Back button: as the button at the top, or below what went wrong. */
+  export function back(): void {
+    leaving = !!view && !ended && (busy || saved === 'saving')
+    if (leaving) return
+    if (!view || ended || saved === 'yes') onclose()
+    else void leave()
+  }
+
   /** Show answer and the grades take each other's place: the second half of a double tap isn't meant for what just appeared. */
   const DOUBLE_TAP_MS = 300
   let changedAt = 0

@@ -6,10 +6,12 @@
   import Ai from './Ai.svelte'
   import Cards from './Cards.svelte'
   import General from './General.svelte'
-  import { discardAll, MARK, saveAll, settingsPage, type Section } from './page.svelte'
+  import { backLayer } from '../lib/back.svelte'
+  import { discardAll, saveAll, settingsPage, type Section } from './page.svelte'
   import Voices from './Voices.svelte'
 
-  /** All settings. What was open before is hidden behind it, see App.svelte. */
+  /** All settings. What was open before is hidden behind it, see App.svelte. `again` opens them once more, if that's possible then. */
+  let { again }: { again: () => void } = $props()
 
   const online = $derived(server.online && !server.loginNeeded)
   const sections = $derived<{ id: Section; name: string; about: string }[]>([
@@ -29,14 +31,11 @@
   let leaving = $state(false)
   /** Something couldn't be saved, so it's shown instead of thrown away. */
   let unsaved = $state(false)
-  let reloading = false
   let top = $state(0)
 
   onMount(() => {
     const opener = document.activeElement as HTMLElement | null
     const scrolled = window.scrollY
-    // So the browser's Back button leads out of here. Its Forward button brings the entry along.
-    if (history.state !== MARK) history.pushState(MARK, '')
     window.scrollTo({ top: 0 })
     title.focus({ preventScroll: true })
     return () => {
@@ -49,14 +48,6 @@
   })
   // What is reached with Tab shouldn't end up behind the header.
   $effect(() => void (document.documentElement.style.scrollPaddingTop = `${top + 8}px`))
-
-  function onpopstate(e: PopStateEvent) {
-    if (reloading) return location.reload()
-    if (e.state === MARK || !settingsPage.section) return
-    // There may be something to wait for or to show first.
-    history.pushState(MARK, '')
-    void back()
-  }
 
   /** Nothing can be changed while `work` is waited for. Says whether leaving is still possible after it. */
   async function wait(work: Promise<unknown>): Promise<boolean> {
@@ -78,22 +69,22 @@
     unsaved = true
   }
 
+  // There may be something to wait for or to show first.
+  backLayer(() => true, () => void back(), () => again())
+
   async function discard() {
     if (leaving || settingsPage.importing) return
     if (await wait(discardAll())) leave()
   }
 
   function leave() {
-    const mine = history.state === MARK
     if (!settingsPage.changed) {
       settingsPage.section = null
-      if (mine) history.back()
       return
     }
     // The page stays until then: what is behind it still has the old cards.
-    leaving = reloading = true
-    if (mine) history.back()
-    else location.reload()
+    leaving = true
+    location.reload()
   }
 
   async function show(id: Section) {
@@ -114,7 +105,6 @@
   }
 </script>
 
-<svelte:window {onpopstate} />
 <svelte:document {onkeydown} />
 
 <div class="page" class:alone={sections.length === 1} role="main">

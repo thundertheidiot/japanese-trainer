@@ -19,8 +19,8 @@
   import { ready } from './ready.svelte'
 
   /** The list, with what is chosen next to it. A narrow window shows one or the other: `opened` says which. `solo`: a round is under way, so there's only that. */
-  let { current, opened = $bindable(), solo, onpick, children }: {
-    current: string; opened: boolean; solo: boolean; onpick: (id: string) => void; children: Snippet
+  let { current, opened = $bindable(), solo, onpick, onlist, children }: {
+    current: string; opened: boolean; solo: boolean; onpick: (id: string) => void; onlist: () => void; children: Snippet
   } = $props()
 
   const row = $derived(ROWS.find((r) => r.ids.includes(current))!)
@@ -29,8 +29,7 @@
 
   async function pick(ids: string[]) {
     // Vocabulary opens with the words it had last.
-    if (!ids.includes(current)) onpick(ids.find((id) => id === settings.wordsFrom) ?? ids[0])
-    opened = true
+    onpick(ids.includes(current) ? current : (ids.find((id) => id === settings.wordsFrom) ?? ids[0]))
     window.scrollTo({ top: 0 })
     await tick()
     // In a narrow window what was pressed is gone now.
@@ -38,7 +37,7 @@
   }
 
   async function back() {
-    opened = false
+    onlist()
     window.scrollTo({ top: 0 })
     await tick()
     list?.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true })
@@ -46,7 +45,7 @@
 
   /** The page comes along, as it says so when there is nothing to start. */
   function start() {
-    opened = true
+    onpick(current)
     ready.start?.()
   }
 

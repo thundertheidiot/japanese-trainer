@@ -484,6 +484,7 @@ src/
     account.ts          Keeps two people on one browser apart
     server.svelte.ts    Connection to server/: history sync, AI calls
     outbox.svelte.ts    Results waiting to be synced
+    back.svelte.ts    The browser's Back and Forward buttons, see below
     history.svelte.ts   Per-item study history + spaced-repetition schedule (all sources/modes)
     speech.svelte.ts    Reading aloud: VOICEVOX, else the browser
     persisted.svelte.ts localStorage-backed $state
@@ -510,6 +511,13 @@ src/
   App.svelte            Pages + setup → quiz → results flow
   app.css               Colours and the shared buttons, chips and selects
 ```
+
+### The Back button
+
+Whatever can be left again is a layer in `src/lib/back.svelte.ts`, with one entry in the browser's history: Back closes the top layer. When something is closed on the
+page itself, its entry goes too. In a component, `backLayer(() => open, close)` does it all; `close` should be what the button on the page does. Tabs are layers
+as well (`goTo` in `App.svelte`), and so are rounds, reviews, a session as a whole, the settings, word pages, episodes and the dictionary. If `close` has to wait for something to be saved, the
+entry comes back until the layer is gone. Don't call `history.pushState` anywhere else.
 
 ## What counts as knowing a word
 

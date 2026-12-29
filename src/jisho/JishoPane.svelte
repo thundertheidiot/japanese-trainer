@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import type { JishoWord } from '../../server/types'
   import { alignFurigana } from '../lib/japanese/furigana'
+  import { backLayer } from '../lib/back.svelte'
   import { canSpeak, speak } from '../lib/speech.svelte'
   import { jisho, lookUp, search, searchMore } from './jisho.svelte'
 
@@ -17,6 +18,8 @@
     if (!jisho.busy) input.focus({ preventScroll: true })
     return () => before instanceof HTMLElement && before.isConnected && before.focus({ preventScroll: true })
   })
+
+  backLayer(() => true, () => (jisho.open = false), () => (jisho.open = true))
 
   // Another search starts at its top.
   $effect(() => {

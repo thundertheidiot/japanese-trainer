@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { backLayer } from '../lib/back.svelte'
   import type { CheckResult } from '../../server/types'
   import AnswerDiff from '../components/AnswerDiff.svelte'
   import MistakeNote from '../components/MistakeNote.svelte'
@@ -245,7 +246,13 @@
     fallback = false
     error = ''
     phase = 'setup'
+    chosen = true
   }
+
+  /** The first round began by itself, so Back leads to where that was asked for and not to the choices here. */
+  // svelte-ignore state_referenced_locally
+  let chosen = $state(!autostart)
+  backLayer(() => chosen && phase !== 'setup', quit)
 
   function onkeydown(e: KeyboardEvent) {
     // Enter while composing picks an IME candidate.

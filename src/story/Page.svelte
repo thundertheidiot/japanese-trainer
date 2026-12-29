@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import type { StoryLine, StudyWord } from '../../server/types'
+  import { backLayer } from '../lib/back.svelte'
   import { settings } from '../lib/settings.svelte'
   import About from './About.svelte'
   import { canLookUp, lookUp } from '../jisho/jisho.svelte'
@@ -35,6 +36,8 @@
     await tick()
     if (panel) keepVisible(panel)
   }
+
+  backLayer(() => !!open, () => (open = null))
 
   function keepVisible(help: HTMLElement) {
     if (!target) return

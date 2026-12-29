@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import type { OwnPair, StudyEvent } from '../../server/types'
+  import { backLayer } from '../lib/back.svelte'
   import { ankiUrl, server, serverReady } from '../lib/server.svelte'
   import { wrongAnswers } from './answers.svelte'
   import { DUEL_SIZE } from './duel'
@@ -118,6 +119,8 @@
     window.scrollTo({ top: 0 })
     await tell(what)
   }
+
+  backLayer(() => !!duel || adding, () => (duel ? void close() : (adding = false)))
 
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
   const toClear = (strength: number) => `${count(Math.ceil(strength / RIGHT), 'right duel answer')} to clear`

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { backLayer } from '../lib/back.svelte'
   import StartBar from '../components/StartBar.svelte'
   import Choice from '../practice/Choice.svelte'
   import Fold from '../practice/Fold.svelte'
@@ -125,6 +126,8 @@
     void syncHistory()
     phase = 'setup'
   }
+
+  backLayer(() => phase !== 'setup', quit)
 
   function onkeydown(e: KeyboardEvent) {
     // Enter while composing picks an IME candidate.
