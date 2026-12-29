@@ -10,10 +10,8 @@
   import Login from './components/Login.svelte'
   import NoRoom from './components/NoRoom.svelte'
   import Results from './components/Results.svelte'
-  import SettingsMenu from './components/SettingsMenu.svelte'
   import { hush } from './lib/speech.svelte'
   import { credits, loadVoice } from './voice/voice.svelte'
-  import VoicePicker from './voice/VoicePicker.svelte'
   import { recordRun } from './lib/history.svelte'
   import { queueRound } from './lib/outbox.svelte'
   import type { QuizItem, QuizResult } from './lib/quiz/types'
@@ -36,8 +34,8 @@
   import { doneToday, markDone, type Step } from './today/done.svelte'
   import type { Pair } from './mixups/pairs'
   import Duel from './mixups/Duel.svelte'
-  import CardsDialog from './cards/CardsDialog.svelte'
-  import { cardsDialog } from './cards/cards.svelte'
+  import SettingsPage from './settings/SettingsPage.svelte'
+  import { MARK, openSettings, settingsPage } from './settings/page.svelte'
 
   /** Words in one go from the garden. */
   const WATER = 15
@@ -260,7 +258,28 @@
     start(items, MODE_FOR[skill])
   }
 
-  let pickingVoice = $state(false)
+  const inSettings = $derived(!!settingsPage.section && !server.noRoom)
+  // Then there is nothing to set, and the login is behind it.
+  $effect(() => {
+    if (server.loginNeeded) settingsPage.section = null
+  })
+  /** What is open now, by name, or null where there is no way to the settings. */
+  const place = () => {
+    if (phase === 'review') return 'Review'
+    if (phase !== 'setup' || session || playing || server.loginNeeded) return null
+    return settings.sourceId === 'today' ? 'Garden' : practicing ? 'Practice' : 'Read'
+  }
+  /** The browser's Forward button, after its Back button left the settings. */
+  function onpopstate(e: PopStateEvent) {
+    const from = place()
+    if (e.state === MARK && !settingsPage.section && from) openSettings('general', from)
+  }
+  $effect(() => {
+    if (!inSettings) return
+    // What was still being looked up shouldn't start behind it.
+    moves++
+    hush()
+  })
 
   /** Ctrl+K looks up what is selected, or else goes to the search field. */
   async function onkeydown(e: KeyboardEvent) {
@@ -282,9 +301,11 @@
 </script>
 
 <!-- Voices may have been changed on another device meanwhile. -->
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onpopstate} />
 <svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && void loadVoice(true)} />
 
+<!-- The settings lie over the app, which stays as it was: leaving a review would end it. -->
+<div hidden={inSettings} inert={inSettings}>
 <main class:roomy={phase === 'setup' && !session} class:with-jisho={jisho.open && canLookUp()}>
   {#if session && !server.noRoom}<SessionBar plan={session.plan} at={session.at} done={stepDone} waiting={phase === 'wait' || (phase === 'review' && settling)} onnext={nextStep} onend={endSession} />{/if}
   {#if server.noRoom}
@@ -294,7 +315,7 @@
   {:else if server.loginNeeded && phase === 'setup'}
     <Login />
   {:else if phase === 'review'}
-    <ReviewPage onclose={session ? nextStep : toSetup} limit={session?.plan[session.at].count} onfinish={session ? finishStep : undefined} onsettling={(yes) => (settling = yes)} onvoices={() => (pickingVoice = true)} />
+    <ReviewPage onclose={session ? nextStep : toSetup} limit={session?.plan[session.at].count} onfinish={session ? finishStep : undefined} onsettling={(yes) => (settling = yes)} />
   {:else if phase === 'duel' && session?.pair}
     <div class="narrow"><Duel a={session.pair.a} b={session.pair.b} onclose={endSession} onfinish={finishStep} /></div>
   {:else if phase === 'wait'}
@@ -312,7 +333,7 @@
       </nav>
       <div class="right">
         {#if canLookUp()}<button aria-expanded={jisho.open} onclick={() => (jisho.open ? (jisho.open = false) : lookUp(selectedText()))}>Jisho</button>{/if}
-        <SettingsMenu onvoices={() => (pickingVoice = true)} />
+        <button onclick={() => openSettings('general', place()!)}>Settings</button>
       </div>
     </header>
     {/if}
@@ -359,8 +380,8 @@
 </main>
 {#if jisho.open && canLookUp()}<JishoPane />{/if}
 <Celebrate />
-{#if cardsDialog.open && !server.noRoom}<CardsDialog onclose={() => (cardsDialog.open = false)} />{/if}
-{#if pickingVoice && !server.noRoom}<VoicePicker onclose={() => (pickingVoice = false)} />{/if}
+</div>
+{#if inSettings}<SettingsPage />{/if}
 
 <style>
   main { min-height: 100dvh; display: flex; flex-direction: column; padding-top: 8px; }

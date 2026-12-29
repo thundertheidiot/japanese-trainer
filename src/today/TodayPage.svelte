@@ -9,7 +9,7 @@
   import { settings } from '../lib/settings.svelte'
   import { prepareForLater } from '../lib/speech.svelte'
   import { findWords } from '../sources/anki/words'
-  import { cardsDialog } from '../cards/cards.svelte'
+  import { openSettings } from '../settings/page.svelte'
   import Bed from './Bed.svelte'
   import QuestNote from './QuestNote.svelte'
   import { progress as earned, refreshProgress } from '../progress/progress.svelte'
@@ -185,7 +185,7 @@
   <Bed
     title="Reviews" text={reviewText} items={cards} done={allReviewed && !noCards} quests={questsFor('review')}
     action={server.reviewDeck ? 'Review' : noCards ? 'Add cards' : loading ? 'Checking…' : 'Refresh'} disabled={!server.reviewDeck && !noCards && loading} minor={!server.reviewDeck && !noCards}
-    onclick={() => (server.reviewDeck ? onreview() : noCards ? (cardsDialog.open = true) : void load())}
+    onclick={() => (server.reviewDeck ? onreview() : noCards ? openSettings('cards', 'Garden') : void load())}
   />
   <Bed
     title="Trouble words" done={isDone('drill')} items={planted(drill?.meaning ?? [], isDone('drill'))} quests={questsFor('drill')}

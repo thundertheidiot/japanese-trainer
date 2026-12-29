@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { skillId, type Skill } from '../../server/schedule'
-import type { CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
+import type { CardsState, CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
 import type { AnkiNote } from '../lib/anki'
 
 /** Everything outside the app, for tests that open the whole of it (see app.ts): the server with its Anki and AI, and what happy-dom has no real version of. */
@@ -143,6 +143,11 @@ export class Fake {
       return { ...this.#status(), newLeft: this.fresh.length }
     },
     'GET /api/review/media': () => ({}),
+    'GET /api/cards': () => this.#cards(),
+    'POST /api/cards/deck': () => this.#cards(),
+    'POST /api/cards/new': () => this.#cards(),
+    'GET /api/ai/models': () => ({ models: ['some-model', 'other-model'], error: '', standard: 'some-model', chosen: {}, instructions: {} }),
+    'POST /api/ai/instructions': (body) => ({ instructions: body }),
     'GET /api/ai/conversation': () => ({ conversation: null }),
     'GET /api/ai/failed-sentences': () => ({ sentences: this.failedSentences }),
     'POST /api/ai/sentences': ({ words, count }: GenerateRequest) => ({
@@ -254,6 +259,11 @@ export class Fake {
   #note(c: Card): AnkiNote {
     return { noteId: c.id, modelName: 'Kaishi', tags: [], fields: Object.fromEntries(Object.entries(this.#fields(c)).map(([name, value], order) => [name, { value, order }])) }
   }
+
+  #cards = (): CardsState => ({
+    decks: ['Kaishi', 'Grammar'].map((name, id) => ({ id, name, cards: 10, recent: 0, newPerDay: 10 })), reviewDeck: this.deck,
+    sync: { server: '', username: null, last: 0, error: '', choose: false, media: false },
+  })
 
   #status = (): ReviewStatus => ({ deck: this.deck, counts: { new: 0, learning: 0, review: this.due.length }, syncError: null })
 

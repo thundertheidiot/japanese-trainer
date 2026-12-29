@@ -608,7 +608,7 @@ The Kana page can pick the rows that are due, shaky (missed before and not known
 **Japanese font** under Settings changes every Japanese character: Standard (Noto Sans JP), Textbook (Klee One, close to handwriting),
 Book print (Noto Serif JP) or Rounded (Zen Maru Gothic). They come from Google Fonts and are fetched when used. English is always
 Zen Maru Gothic, from `src/assets/fonts` and without its Japanese, so it can't get mixed in. To add a font, put it in `index.html`, `app.css`,
-`FontChoice` and `SettingsMenu.svelte`.
+`FontChoice` and `settings/General.svelte`.
 
 ### Vertical text
 

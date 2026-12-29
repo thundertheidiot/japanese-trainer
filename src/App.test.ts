@@ -414,25 +414,22 @@ describe('reviews', () => {
   })
 
   it('have the settings, whose keys leave the card alone', async () => {
-    // Without one there are no models to pick from in the menu.
-    fake.ai = null
     await openApp(fake)
     await press('Start today')
     await press('Show answer')
-    const menu = document.querySelector('#settings-menu')!
-    // happy-dom has no popovers.
-    const toggled = async (newState: string) => {
-      menu.dispatchEvent(Object.assign(new Event('toggle'), { newState }))
-      await quiet()
-    }
-    expect(button('Settings')).toBeDefined()
     expect(document.querySelector('.text.vertical')).toBeNull()
-    await toggled('open')
-    menu.querySelector<HTMLInputElement>('input[type=checkbox]')!.click()
+    const word = document.querySelector('.word')!
+    await press('Settings')
+    ;[...document.querySelectorAll('label')].find((l) => l.textContent!.startsWith('Vertical text'))!.click()
     await key('3')
+    await key(' ')
+    await key('u')
+    await press('← Review')
+    // The very same card, with its answer still shown.
+    expect(document.querySelector('.word')).toBe(word)
     expect(document.querySelector('.text.vertical')).not.toBeNull()
-    expect(fake.count('/api/review/answer')).toBe(0)
-    await toggled('closed')
+    expect(button(/^Good/)).toBeDefined()
+    expect(['start', 'answer', 'undo', 'finish'].map((what) => fake.count(`/api/review/${what}`))).toEqual([1, 0, 0, 0])
     await key('3')
     expect(fake.count('/api/review/answer')).toBe(1)
   })
@@ -745,6 +742,140 @@ describe('premade sentences with an AI', () => {
     await press('Check')
     expect([asked('/api/ai/sentences'), asked('/api/ai/check'), asked('/api/sentences/answer')]).toEqual([0, 1, 0])
     expect(button('I was right')).toBeUndefined()
+  })
+})
+
+describe('the settings', () => {
+  const heading = () => document.querySelector('.page section > div:not([hidden]) > h2')?.textContent
+  const hidden = () => [...document.querySelectorAll('main')].map((m) => !!m.closest('[hidden]'))
+
+  it('are left with Escape, and bring back what was open', async () => {
+    await openApp(fake)
+    await press('Practice')
+    await press('Settings')
+    expect([heading(), hidden(), document.activeElement?.textContent]).toEqual(['Appearance', [true], 'Settings'])
+    await key('Escape')
+    expect([heading(), hidden()]).toEqual([undefined, [false]])
+    expect(button('Practice')?.getAttribute('aria-current')).toBe('true')
+  })
+
+  it('are left with the Back button of the browser', async () => {
+    await openApp(fake)
+    await press('Settings')
+    history.back()
+    await quiet()
+    expect(hidden()).toEqual([false])
+    history.forward()
+    await quiet()
+    expect([hidden(), heading()]).toEqual([[true], 'Appearance'])
+  })
+
+  it('open at the cards from the garden when there are none', async () => {
+    fake.deck = null
+    await openApp(fake)
+    await press(/^Add cards/)
+    expect(heading()).toBe('Cards')
+  })
+
+  it('leave the cards alone during a review', async () => {
+    await openApp(fake)
+    await press('Start today')
+    await press('Settings')
+    await press('Cards')
+    expect(text()).toContain('Finish your review before changing cards.')
+    expect(fake.count('/api/cards')).toBe(0)
+  })
+
+  it('keep a failed change of the instructions', async () => {
+    fake.broken.set('/api/ai/instructions', 500)
+    await openApp(fake)
+    await press('Settings')
+    await press('AI')
+    const field = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Instructions for Story"]')!
+    field.value = 'More cats.'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    field.dispatchEvent(new Event('blur'))
+    await quiet()
+    expect(text()).toContain('Not saved')
+    await press('General')
+    // Leaving tries once more, and shows what couldn't be saved instead of losing it.
+    await key('Escape')
+    expect([heading(), field.isConnected, field.value]).toEqual(['AI', true, 'More cats.'])
+    expect(button('Leave without saving')).toBeDefined()
+    fake.broken.clear()
+    await press('Try again')
+    expect(fake.requests.at(-1)).toMatchObject({ path: '/api/ai/instructions', body: { story: 'More cats.' } })
+    expect(text()).toContain('Saved')
+    await key('Escape')
+    expect(hidden()).toEqual([false])
+  })
+
+  it('wait for a change of the cards, and then load the app anew', async () => {
+    const reload = vi.spyOn(location, 'reload').mockReturnValue()
+    await openApp(fake)
+    await press('Settings')
+    await press('Cards')
+    const saving = fake.hold('/api/cards/deck')
+    const deck = document.querySelector('select')!
+    deck.value = 'Grammar'
+    deck.dispatchEvent(new Event('change', { bubbles: true }))
+    await quiet()
+    await key('Escape')
+    expect([hidden(), button('Saving…')?.disabled, reload.mock.calls.length]).toEqual([[true], true, 0])
+    saving.release()
+    await quiet()
+    // Never back in the app with the old cards.
+    expect([hidden(), reload.mock.calls.length]).toEqual([[true], 1])
+  })
+
+  it('are not left while cards are being added, whatever else failed', async () => {
+    fake.broken.set('/api/ai/instructions', 500)
+    await openApp(fake)
+    await press('Settings')
+    await press('AI')
+    const field = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Instructions for Story"]')!
+    field.value = 'More cats.'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await key('Escape')
+    expect(button('Leave without saving')).toBeDefined()
+    // Only next to what it is about.
+    await press('General')
+    expect(button('Leave without saving')).toBeUndefined()
+    await press('AI')
+    const { settingsPage } = await import('./settings/page.svelte')
+    settingsPage.importing = true
+    await key('Escape')
+    expect([hidden(), !!button('Adding cards…')]).toEqual([[true], true])
+    settingsPage.importing = false
+    await key('Escape')
+    const tried = fake.count('/api/ai/instructions')
+    await press('Leave without saving')
+    expect([hidden(), fake.count('/api/ai/instructions')]).toEqual([[false], tried])
+  })
+
+  it('show what is stored again when changing the cards fails', async () => {
+    fake.broken.set('/api/cards/new', 500)
+    await openApp(fake)
+    await press('Settings')
+    await press('Cards')
+    const count = () => document.querySelector<HTMLInputElement>('input[type=number]')!
+    count().value = '50'
+    count().dispatchEvent(new Event('change', { bubbles: true }))
+    await quiet()
+    expect(text()).toContain('/api/cards/new is broken')
+    expect(count().value).toBe('10')
+    await press('← Garden')
+    expect(hidden()).toEqual([false])
+  })
+
+  it('give way to the login', async () => {
+    await openApp(fake)
+    await press('Settings')
+    const { server } = await import('./lib/server.svelte')
+    server.loginNeeded = true
+    await quiet()
+    expect(heading()).toBeUndefined()
+    expect(text()).toContain('Log in')
   })
 })
 

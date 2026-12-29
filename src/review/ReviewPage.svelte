@@ -1,20 +1,19 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import type { ReviewState } from '../../server/types'
-  import SettingsMenu from '../components/SettingsMenu.svelte'
   import type { Segment } from '../lib/japanese/furigana'
   import { lookUp } from '../jisho/jisho.svelte'
   import { review, ServerError } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
+  import { openSettings } from '../settings/page.svelte'
   import { refreshProgress } from '../progress/progress.svelte'
   import { cleanField } from '../sources/anki/notes'
   import Scene from '../garden/Scene.svelte'
   import { stageOfInterval } from '../garden/plants'
   import { kaishiCard, type Marked } from './card'
 
-  let { onclose, onvoices, limit = 0, onfinish, onsettling }: {
+  let { onclose, limit = 0, onfinish, onsettling }: {
     onclose: () => void
-    onvoices: () => void
     /** Stop after this many answers; 0 goes on until nothing is left. */
     limit?: number
     /** Enough was answered, nothing is left, or you stopped after some. */
@@ -206,11 +205,7 @@
     if (card && settings.reviewAudio) play([card.wordAudio, card.sentenceAudio])
   }
 
-  let menuOpen = $state(false)
-
   function onkeydown(e: KeyboardEvent) {
-    // Those are for the menu, not for the card behind it.
-    if (menuOpen) return
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return
     if (e.key === ' ' || e.key === 'Enter') {
       if (e.target instanceof HTMLButtonElement) return
@@ -239,7 +234,7 @@
   {/if}
   <div class="right">
     <button class="link" onclick={undo} disabled={!canUndo}>Undo</button>
-    <SettingsMenu {onvoices} bind:open={menuOpen} />
+    <button class="settings" disabled={busy || saved === 'saving'} onclick={() => { audio?.pause(); openSettings('general', 'Review') }}>Settings</button>
   </div>
 </div>
 
@@ -317,7 +312,8 @@
   .top .link { min-height: 44px; }
   .top > .link { justify-self: start; }
   .right { grid-column: 3; display: flex; justify-content: flex-end; align-items: center; gap: clamp(12px, 3vw, 24px); }
-  .right :global(.open) { margin-left: 0; }
+  .settings { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+  .settings:hover:enabled { color: var(--fg); }
   .link:disabled { opacity: 0.4; cursor: default; }
   .counts { display: flex; gap: 12px; font-weight: 700; }
   .new { color: var(--hiragana); }

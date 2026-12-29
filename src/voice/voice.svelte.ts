@@ -130,19 +130,36 @@ export function changeVoice(change: VoiceChange): void {
   timer = setTimeout(saveVoice, SAVE_MS)
 }
 
-/** Stores changes right away. */
-export async function saveVoice(): Promise<void> {
+/** One at a time, so an older choice can't arrive last. */
+let saving = Promise.resolve(true)
+
+/** Stores changes right away, and says whether that worked. */
+export function saveVoice(): Promise<boolean> {
   clearTimeout(timer)
+  return (saving = saving.then(send))
+}
+
+/** Forgets changes that couldn't be stored, and goes back to what the server has. */
+export function discardVoice(): void {
+  clearTimeout(timer)
+  pending = {}
+  voice.unsaved = ''
+  void loadVoice(true)
+}
+
+async function send(): Promise<boolean> {
   const sending = pending
-  if (!Object.keys(sending).length) return
+  if (!Object.keys(sending).length) return true
   pending = {}
   try {
     await voiceApi.save(sending)
     voice.unsaved = ''
+    return true
   } catch (e) {
     // Whatever was changed since goes on top.
     pending = { ...sending, ...pending }
     voice.unsaved = `Not saved: ${e instanceof Error ? e.message : e}`
+    return false
   }
 }
 
