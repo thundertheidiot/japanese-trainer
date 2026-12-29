@@ -1,5 +1,5 @@
 import type {
-  AiModels, AiTask, CardDownload, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, MarkedAnswer, JishoPage, PracticeSentence, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
+  AiModels, AiTask, CardDownload, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, MarkedAnswer, Member, JishoPage, PracticeSentence, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { NoRoom, switchAccount } from './account'
@@ -359,6 +359,13 @@ export const voiceApi = {
     if (!res.ok) throw new ServerError(res.status, (await res.json().catch(() => null))?.error ?? `The trainer's server answered ${res.status}.`)
     return res.blob()
   },
+}
+
+/** Only for the owner. */
+export const members = {
+  list: () => call<{ members: Member[] }>('/api/members'),
+  /** Ends all their logins. */
+  logOut: (id: string) => call<{ members: Member[] }>('/api/members/logout', { id }),
 }
 
 export async function logout({ everywhere = false } = {}): Promise<void> {

@@ -180,6 +180,8 @@ export function createApp(opts: AppOptions): Server {
   const importing = new Set<string>()
   /** The last deck each account got from a link. */
   const downloads = new Map<string, CardDownload>()
+  /** Requests still being answered, and the account that is logged in there, once that is known. */
+  const open = new Map<IncomingMessage, string | null>()
 
   /** Slow cards shouldn't hold up the rest; what they have comes with the next look. */
   const freshLog = ({ log }: Learner) => Promise.race([log.update(), new Promise((r) => setTimeout(r, 2000).unref())])
@@ -213,8 +215,21 @@ export function createApp(opts: AppOptions): Server {
   }
 
   /** What the owner pays for, and in the tutor's case what could run commands on the owner's machine. */
-  function requireOwner(account: Account): void {
-    if (account.tier !== 'owner') throw new HttpError(403, "The AI isn't part of your account")
+  function requireOwner(account: Account, refusal = "The AI isn't part of your account"): void {
+    if (account.tier !== 'owner') throw new HttpError(403, refusal)
+  }
+
+  /** Other people's accounts. Without a login anybody passes for the owner, and there are no logins to end. */
+  function requireMembers(account: Account): void {
+    if (!auth) throw new HttpError(404, 'Not found')
+    requireOwner(account, 'Only the owner can do this')
+  }
+
+  /** Ends a member's logins, and whatever they still have open: a stream or an upload was only checked when it began. */
+  function logOutMember(id: unknown): void {
+    if (!accounts.members().some((m) => m.id === id)) throw new HttpError(404, 'There is no such member')
+    accounts.dropSessions(id as string)
+    for (const [req, account] of open) if (account === id) req.socket.destroy()
   }
 
   function requireTutor(account: Account): Tutor {
@@ -260,7 +275,10 @@ export function createApp(opts: AppOptions): Server {
   function requireLogin(req: IncomingMessage, route: string): Account {
     if (!auth) return accounts.owner()
     const account = auth.account(req)
-    if (account) return account
+    if (account) {
+      if (open.has(req)) open.set(req, account.id)
+      return account
+    }
     if (TOKEN_ROUTES.has(route) && hasToken(req)) return accounts.owner()
     throw new HttpError(401, 'Log in first')
   }
@@ -353,6 +371,14 @@ export function createApp(opts: AppOptions): Server {
     const learner = learners.of(account)
     const { store, stories, reviews } = learner
     switch (route) {
+      case 'GET /api/members':
+        requireMembers(account)
+        return { members: accounts.members() }
+      case 'POST /api/members/logout': {
+        requireMembers(account)
+        logOutMember((await readJson<{ id?: unknown }>(req)).id)
+        return { members: accounts.members() }
+      }
       case 'GET /api/cards':
         return learner.cardsState()
       case 'POST /api/cards/import':
@@ -813,6 +839,8 @@ export function createApp(opts: AppOptions): Server {
       if (url.pathname === '/mcp') return await serveMcp(req, res)
       if (!url.pathname.startsWith('/api/')) return await serveFile(req, res, url.pathname)
       checkOrigin(req, publicUrls)
+      open.set(req, null)
+      res.on('close', () => open.delete(req))
       if (req.method === 'GET' && url.pathname === '/api/review/media') return await serveMedia(req, res, url.searchParams.get('name') ?? '')
       if (req.method === 'GET' && url.pathname === '/api/anki/audio')
         return await serveAudio(req, res, url.searchParams.get('note') ?? '', url.searchParams.get('name') ?? '')

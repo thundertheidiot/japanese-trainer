@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { skillId, type Skill } from '../../server/schedule'
-import type { CardDownload, CardsState, CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
+import type { CardDownload, CardsState, CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, Member, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
 import type { AnkiNote } from '../lib/anki'
 
 /** Everything outside the app, for tests that open the whole of it (see app.ts): the server with its Anki and AI, and what happy-dom has no real version of. */
@@ -63,6 +63,9 @@ export class Fake {
   deck: string | null = 'Kaishi'
   /** Whether the cards have recordings. */
   recordings = true
+  /** Who is logged in; null when the server has no login. */
+  login: ServerConfig['login'] = null
+  members: Member[] = []
   /** What is left to review, more than any session takes. */
   due: Card[] = Array.from({ length: 100 }, (_, i) => CARDS[i % CARDS.length])
   /** New cards beyond today's. */
@@ -105,7 +108,12 @@ export class Fake {
 
   /** What each path answers. When the app asks for something new, this is the place. */
   readonly replies: Record<string, (body: any) => unknown> = {
-    'GET /api/config': (): ServerConfig => ({ app: 'japanese-trainer', ai: this.ai, tutor: false, voice: false, reviewDeck: this.deck, login: null }),
+    'GET /api/config': (): ServerConfig => ({ app: 'japanese-trainer', ai: this.ai, tutor: false, voice: false, reviewDeck: this.deck, login: this.login }),
+    'GET /api/members': () => this.#members(),
+    'POST /api/members/logout': ({ id }: { id: string }) => {
+      this.members = this.members.map((m) => (m.id === id ? { ...m, logins: 0 } : m))
+      return this.#members()
+    },
     'POST /api/sync': ({ events }: SyncRequest): SyncResponse => {
       this.answers.push(...events)
       return { rows: this.#history(), cursor: '1' }
@@ -262,6 +270,11 @@ export class Fake {
 
   #note(c: Card): AnkiNote {
     return { noteId: c.id, modelName: 'Kaishi', tags: [], fields: Object.fromEntries(Object.entries(this.#fields(c)).map(([name, value], order) => [name, { value, order }])) }
+  }
+
+  #members() {
+    if (this.login?.tier !== 'owner') throw new Refusal(403, 'Only the owner can do this')
+    return { members: this.members }
   }
 
   #cards = (): CardsState => ({

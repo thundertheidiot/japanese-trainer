@@ -1,11 +1,11 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Accounts } from './accounts.ts'
 import { createApp } from './app.ts'
 import { Oidc } from './auth.ts'
-import type { Account } from './accounts.ts'
+import type { Account, Member } from './accounts.ts'
 import { Learner } from './learners.ts'
 import { Store } from './store.ts'
 import type { Tutor } from './tutor.ts'
@@ -267,4 +267,76 @@ it('sets cookies that scripts and other hosts have nothing of', async () => {
   }
   expect(await cookies(['https://trainer.example'])).toEqual([expect.stringMatching(/^__Host-trainer-login=.+; Path=\/; HttpOnly; SameSite=Lax; .*; Secure$/)])
   expect((await logIn()).headers.getSetCookie()[0]).toMatch(/^trainer-session=.+; HttpOnly; SameSite=Lax/)
+})
+
+describe('logging members out', () => {
+  const FAMILY = { sub: 'u3', name: 'Family', preferred_username: 'family@idm' }
+  const members = async (cookie: string) => ((await (await get('/api/members', { cookie })).json()) as { members: Member[] }).members
+  const status = async (cookie: string) => (await get('/api/profile', { cookie })).status
+  const everybody = async () => {
+    const cookies = []
+    for (const who of [{}, FRIEND, FRIEND, FAMILY]) cookies.push(cookieOf(await logIn(who), 'session'))
+    const [mine, phone, desktop, family] = cookies
+    return { mine, phone, desktop, family, friend: (await config(phone)).login!.account! }
+  }
+
+  it("ends all logins of one, and nobody else's", async () => {
+    const { mine, phone, desktop, family, friend } = await everybody()
+    await post('/api/notes', phone, { author: 'friend', text: 'theirs' })
+    expect(await members(mine)).toMatchObject([{ id: friend, name: 'Friend', logins: 2 }, { name: 'Family', logins: 1 }])
+    const res = await post('/api/members/logout', mine, { id: friend })
+    expect([res.status, await res.json()]).toMatchObject([200, { members: [{ name: 'Friend', logins: 0 }, { name: 'Family', logins: 1 }] }])
+    expect(await Promise.all([phone, desktop, family, mine].map(status))).toEqual([401, 401, 200, 200])
+    // Still allowed at the login server, so they can come back, to what they had.
+    const again = cookieOf(await logIn(FRIEND), 'session')
+    expect(await (await get('/api/profile', { cookie: again })).text()).toContain('theirs')
+  })
+
+  it('is only for the owner, logged in and on this site', async () => {
+    const { mine, phone, family, friend } = await everybody()
+    const body = JSON.stringify({ id: friend })
+    const out = async (headers: Record<string, string>) => (await fetch(`${base}/api/members/logout`, { method: 'POST', headers, body })).status
+    expect((await get('/api/members', { cookie: family })).status).toBe(403)
+    expect((await get('/api/members', { authorization: 'Bearer tok' })).status).toBe(401)
+    expect((await get('/api/members')).status).toBe(401)
+    expect((await get('/api/members', { cookie: mine, origin: 'http://evil.example' })).status).toBe(403)
+    // Not even their own.
+    expect(await Promise.all([out({ cookie: family }), out({ cookie: phone }), out({ authorization: 'Bearer tok' }), out({}), out({ cookie: mine, origin: 'http://evil.example' })])).toEqual([403, 403, 401, 401, 403])
+    expect((await get('/api/members/logout', { cookie: mine })).status).toBe(404)
+    expect(await status(phone)).toBe(200)
+  })
+
+  it('takes only members', async () => {
+    const { mine } = await everybody()
+    for (const id of ['owner', 'nobody', null, ['owner'], undefined]) expect((await post('/api/members/logout', mine, { id })).status).toBe(404)
+    expect(await status(mine)).toBe(200)
+  })
+
+  it('cuts off what they have open', async () => {
+    const { mine, phone, family, friend } = await everybody()
+    /** A request that never gets to its end. */
+    const start = (cookie: string) => {
+      const req = request(`${base}/api/notes`, { method: 'POST', headers: { cookie } })
+      const seen = { cut: false }
+      req.on('error', () => (seen.cut = true)).write('{')
+      return { req, seen }
+    }
+    const [theirs, others, own] = [phone, family, mine].map(start)
+    // Until the server has them.
+    await new Promise((r) => setTimeout(r, 100))
+    await post('/api/members/logout', mine, { id: friend })
+    await vi.waitFor(() => expect(theirs.seen.cut).toBe(true))
+    expect([others.seen.cut, own.seen.cut]).toEqual([false, false])
+    for (const { req } of [others, own]) {
+      const done = new Promise<number>((r) => req.on('response', (res) => r(res.resume().statusCode!)))
+      req.end('"text":"a"}')
+      expect(await done).toBe(200)
+    }
+  })
+
+  it('has nothing to do without a login', async () => {
+    const at = await listen(createApp({ accounts, learners: { of: () => ({}) as never }, staticDir: '/nonexistent', ai: null }))
+    expect((await fetch(`${at}/api/members`)).status).toBe(404)
+    expect((await fetch(`${at}/api/members/logout`, { method: 'POST', body: '{}' })).status).toBe(404)
+  })
 })

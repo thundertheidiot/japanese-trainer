@@ -215,6 +215,10 @@ started at and only counts there, but it's the same account.
 The issuer is `https://<your kanidm>/oauth2/openid/japanese-trainer`. A login lasts 14 days, also if the
 account is removed from the group meanwhile. **Log out everywhere** in Settings ends all of your own.
 
+To remove somebody, first take them out of the group in Kanidm (`kanidm group remove-members trainer_users them`), then press **Log out** next to their name
+under Settings › Account. That ends all their logins, and requests still open are cut off. In the other order, or if they stay in the group, they can simply log
+in again. Their data stays on the server. Only the owner can do this, logged in on the page itself: the API token doesn't open `/api/members`.
+
 ### Accounts
 
 Whoever the login server lets in gets an account at their first visit (`server/accounts.ts`), so to invite somebody, add them to the group. There are two tiers:

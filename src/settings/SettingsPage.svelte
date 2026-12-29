@@ -137,7 +137,7 @@
       {#if visited.cards && online}<div hidden={current !== 'cards'}><Cards onback={back} /></div>{/if}
       {#if visited.voices && server.voice}<div hidden={current !== 'voices'}><Voices active={current === 'voices'} /></div>{/if}
       {#if visited.ai && server.ai}<div hidden={current !== 'ai'}><Ai /></div>{/if}
-      {#if visited.account && server.user}<div hidden={current !== 'account'}><Account /></div>{/if}
+      {#if visited.account && server.user}<div hidden={current !== 'account'}><Account active={current === 'account'} /></div>{/if}
     </section>
   </div>
 </div>

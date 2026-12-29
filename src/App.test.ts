@@ -933,6 +933,31 @@ describe('the settings', () => {
     expect(hidden()).toEqual([false])
   })
 
+  it('let the owner log members out', async () => {
+    fake.login = { user: 'Me', account: 'owner', tier: 'owner' }
+    fake.members = [{ id: 'a', name: 'Friend', created: 1, logins: 2 }, { id: 'b', name: 'Family', created: 2, logins: 1 }]
+    await openApp(fake)
+    await press('Settings')
+    await press('Account')
+    expect(text()).toContain('2 logins')
+    fake.broken.set('/api/members/logout', 500)
+    await press('Log out Friend')
+    expect(text()).toContain('/api/members/logout is broken')
+    fake.broken.clear()
+    await press('Log out Friend')
+    expect(fake.requests.at(-1)).toMatchObject({ path: '/api/members/logout', body: { id: 'a' } })
+    expect([text().includes('Not logged in'), text().includes('is broken'), button('Log out Friend')!.disabled, button('Log out Family')!.disabled]).toEqual([true, false, true, false])
+  })
+
+  it('show members nothing of each other', async () => {
+    fake.login = { user: 'Friend', account: 'a', tier: 'member' }
+    await openApp(fake)
+    await press('Settings')
+    await press('Account')
+    expect(button('Log out everywhere')).toBeDefined()
+    expect([text().includes('Members'), fake.count('/api/members')]).toEqual([false, 0])
+  })
+
   it('give way to the login', async () => {
     await openApp(fake)
     await press('Settings')

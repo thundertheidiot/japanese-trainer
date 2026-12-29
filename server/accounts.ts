@@ -13,6 +13,16 @@ export interface Account {
   tier: Tier
 }
 
+/** A member, as the owner sees them. */
+export interface Member {
+  id: string
+  name: string
+  /** Time of their first visit. */
+  created: number
+  /** How many logins they have, which is one per browser. */
+  logins: number
+}
+
 /** Who a login server says somebody is. */
 export interface Identity {
   issuer: string
@@ -56,6 +66,12 @@ export class Accounts {
 
   all(): Account[] {
     return this.#db.prepare('SELECT id, name, tier FROM accounts ORDER BY created').all() as unknown as Account[]
+  }
+
+  members(now = Date.now()): Member[] {
+    return this.#db
+      .prepare(`SELECT id, name, created, (SELECT count(*) FROM sessions WHERE account = accounts.id AND expires > ?) AS logins FROM accounts WHERE tier = 'member' ORDER BY created, id`)
+      .all(now) as unknown as Member[]
   }
 
   /** The account of whoever logged in, made on their first visit. */

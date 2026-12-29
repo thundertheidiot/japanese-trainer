@@ -36,7 +36,7 @@ beforeEach(async () => {
 })
 afterEach(() => void server.close())
 
-const SEEN = ['cards', 'mixups', 'ai/failed-sentences', 'progress', 'anki/stuck', 'voice', 'story', `story/episode?day=${today}`]
+const SEEN = ['members', 'cards', 'mixups', 'ai/failed-sentences', 'progress', 'anki/stuck', 'voice', 'story', `story/episode?day=${today}`]
 /** What somebody gets to see, by route. */
 async function seen(by: Account): Promise<Record<string, string>> {
   who = by

@@ -114,6 +114,8 @@ export interface AiModels {
   instructions: Partial<Record<AiTask, string>>
 }
 
+export type { Member } from './accounts.ts'
+
 /** The conversation that sentences and answers go on with. */
 export interface PracticeConversation {
   /** Requests so far. */
