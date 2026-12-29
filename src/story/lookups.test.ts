@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { createRawSnippet, flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { StoryEpisode, StoryLine, StoryPiece } from '../../server/types'

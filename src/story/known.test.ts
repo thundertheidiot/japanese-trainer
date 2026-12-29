@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { flushSync, mount, unmount } from 'svelte'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { chooseGrammar, GRAMMAR, grammarItemId, grammarSections } from '../../server/grammar'

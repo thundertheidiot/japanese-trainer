@@ -36,7 +36,7 @@ beforeEach(async () => {
   asked = []
   instead = null
   const stored = new Map<string, string>()
-  vi.stubGlobal('localStorage', { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void (stored.set(k, v), writes++) })
+  vi.stubGlobal('localStorage', { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void (stored.set(k, v), writes++), removeItem: (k: string) => void stored.delete(k), key: (i: number) => [...stored.keys()][i] ?? null, get length() { return stored.size } })
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
     const reply = path === '/api/sync' ? sync(JSON.parse(init.body as string)) : { app: 'japanese-trainer' }
     return (await instead?.(path)) ?? Response.json(reply)
@@ -264,5 +264,60 @@ describe('words looked up in the story', () => {
     await tab.syncHistory()
     expect(Object.keys(tab.outbox.lookups)).toHaveLength(1)
     expect(tab.lookups.list).toHaveLength(1)
+  })
+})
+
+it('sends answers and rounds given during a sync with the next one', async () => {
+  const tab = await openTab()
+  const answer = (now: number) => tab.recordAnswer({ id: 'a', prompt: 'a' }, false, { now, mode: 'single' })
+  answer(5)
+  instead = () => {
+    instead = null
+    answer(6)
+    tab.queueRound({ at: 6, mode: 'single', source: 'x', items: 1, correct: 0, seconds: 1 })
+    return null
+  }
+  await tab.syncHistory()
+  await tab.syncHistory()
+  expect(asked.map((r) => [r.events.length, r.rounds!.length])).toEqual([[1, 0], [1, 1]])
+  expect(onServer().a.stat).toMatchObject({ seen: 2, misses: 2 })
+  await tab.syncHistory()
+  expect([asked[2].events, asked[2].rounds]).toEqual([[], []])
+})
+
+it('sends what was learned before there was a server', async () => {
+  localStorage.setItem('japanese:history:v1', JSON.stringify({ old: { ...stat(8, 3), seen: 4 } }))
+  await (await openTab()).syncHistory()
+  expect(onServer().old.stat).toMatchObject({ box: 3, seen: 4 })
+})
+
+describe('with a login', () => {
+  const as = (account: string) => (path: string) => (path === '/api/config' ? Response.json({ app: 'japanese-trainer', login: { account, user: account, tier: 'member' } }) : null)
+
+  it('says whose answers it sends', async () => {
+    instead = as('a')
+    await (await openTab()).syncHistory()
+    expect(asked[0].account).toBe('a')
+  })
+
+  it('opens again when somebody else is logged in now, before anything is sent', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    localStorage.setItem('trainer:account', 'b')
+    instead = as('a')
+    vi.resetModules()
+    const tab = await import('./server.svelte')
+    void tab.syncHistory()
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    await new Promise((r) => setTimeout(r, 20))
+    expect([tab.server.online, asked]).toEqual([false, []])
+  })
+
+  it('asks for it when the server wants one', async () => {
+    const tab = await openTab()
+    expect(tab.server.loginNeeded).toBe(false)
+    instead = () => Response.json({ error: 'Log in first' }, { status: 401 })
+    await tab.syncHistory()
+    expect(tab.server.loginNeeded).toBe(true)
   })
 })

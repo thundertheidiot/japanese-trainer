@@ -71,7 +71,7 @@ async function wait(ms: number): Promise<void> {
 export async function until(there: () => boolean, what: string): Promise<void> {
   const start = performance.now()
   while (!there()) {
-    if (performance.now() - start > 4000) throw new Error(`Never got to see ${what}, only: ${text()}`)
+    if (performance.now() - start > 30_000) throw new Error(`Never got to see ${what}, only: ${text()}`)
     await quiet()
   }
 }

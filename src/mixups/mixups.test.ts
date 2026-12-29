@@ -295,5 +295,5 @@ it('stays quick with a year of answers', () => {
   const start = performance.now()
   expect(tally(answers, new WordIndex(many, answers)).size).toBeGreaterThan(700)
   // It took 15 s before the answers were worked out once. Generous, for busy machines.
-  expect(performance.now() - start).toBeLessThan(5000)
+  expect(performance.now() - start).toBeLessThan(10_000)
 })

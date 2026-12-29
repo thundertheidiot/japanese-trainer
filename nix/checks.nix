@@ -7,7 +7,7 @@ japanese-trainer.overrideAttrs (old: {
     root = ../.;
     fileset = lib.fileset.unions [
       ../index.html ../package.json ../package-lock.json ../public ../server ../src ../offline ../scripts ../cards/fixtures
-      ../svelte.config.js ../tsconfig.json ../tsconfig.app.json ../tsconfig.node.json ../vite.config.ts
+      ../svelte.config.js ../tsconfig.json ../tsconfig.app.json ../tsconfig.node.json ../vite.config.ts ../vitest.config.ts
     ];
   };
   # Without these two the tests that need them are skipped.

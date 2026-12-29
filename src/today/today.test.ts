@@ -214,6 +214,9 @@ it("doesn't let missed meanings crowd out misread words", async () => {
 })
 
 it('keeps the 4am day when the clocks change', () => {
+  // Elsewhere they may not.
+  vi.stubEnv('TZ', 'Europe/Helsinki')
+  expect(new Date(2026, 0, 1).getTimezoneOffset()).not.toBe(new Date(2026, 6, 1).getTimezoneOffset())
   // Not 03:59: some countries skip that hour on these nights.
   for (const [m, day] of [[2, 29], [9, 25]]) {
     expect(studyDay(new Date(2026, m, day, 2, 59).getTime())).toBe(studyDay(new Date(2026, m, day - 1, 12).getTime()))

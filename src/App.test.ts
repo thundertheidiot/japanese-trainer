@@ -1,8 +1,8 @@
-// @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bar, button, closeApp, grade, key, openApp, plan, planned, play, press, quiet, quiz, text, type, until, warmUp } from './testing/app'
 import { FORMS } from './forms/forms'
 import { conjugate, VERBS } from './forms/verbs'
+import type { SyncRequest } from '../server/types'
 import { cards, Fake, wrongAnswer } from './testing/fake'
 import { MOST, REPLANS, type SessionStep } from './today/session'
 
@@ -123,6 +123,19 @@ describe('from step to step', () => {
     expect([bar(), inGarden(), plan()]).toEqual([null, true, all])
   })
 
+  it('starts anew the next day', async () => {
+    localStorage.setItem('japanese:today:v1', JSON.stringify({ day: '2020-01-01', done: Object.keys(MOST) }))
+    fake.due = []
+    await openApp(fake)
+    const [first, ...rest] = planned()
+    expect(rest).not.toEqual([])
+    await press('Start today')
+    await play()
+    await press('End session')
+    expect(planned()).toEqual(rest)
+    expect(fake.done).toEqual([first])
+  })
+
   it('leaves out what another device finished', async () => {
     await openApp(fake)
     const all = planned()
@@ -164,7 +177,7 @@ describe('from step to step', () => {
 
   it('goes on when the server fails to keep what is done', async () => {
     fake.due = cards('雪')
-    fake.broken.add('/api/today')
+    fake.broken.set('/api/today', 500)
     await openApp(fake)
     const [, second, ...rest] = plan()
     await press('Start today')
@@ -264,6 +277,20 @@ describe('reviews', () => {
     expect(bar()).toMatchObject({ at: 1, way: 'Continue' })
     expect(fake.count('/api/review/answer')).toBe(MOST.review)
     expect(fake.count(FINISH)).toBe(1)
+  })
+
+  it("don't count an answer to a session that was opened somewhere else, and offer a new one", async () => {
+    await openApp(fake)
+    await press('Start today')
+    await grade('Good')
+    // As another device does.
+    fake.replies['POST /api/review/start']({})
+    await grade('Good')
+    expect(text()).toContain('opened somewhere else')
+    expect([button('Show answer'), button('Good')]).toEqual([undefined, undefined])
+    await press('Start again')
+    expect(button('Show answer')).toBeDefined()
+    expect(bar()!.way).toBe('Skip')
   })
 
   it('move on once after ← Finish, however long the sync takes', async () => {
@@ -428,7 +455,7 @@ describe('reviews', () => {
   })
 
   it("can't be undone with the u key once they were closed, also when that failed", async () => {
-    fake.broken.add(FINISH)
+    fake.broken.set(FINISH, 500)
     await openApp(fake)
     await press('Start today')
     await grade('Good')
@@ -635,7 +662,7 @@ describe('sentences without an AI', () => {
   })
 
   it('keeps the answer to try again when it cannot be saved', async () => {
-    fake.broken.add(SAVE)
+    fake.broken.set(SAVE, 500)
     await open()
     await press('Start 5 sentences')
     await type('Something else')
@@ -673,7 +700,7 @@ describe('premade sentences with an AI', () => {
   })
 
   it('still lets you mark an answer yourself when the AI fails', async () => {
-    fake.broken.add('/api/ai/check')
+    fake.broken.set('/api/ai/check', 500)
     await open({ source: 'premade' })
     await press('Start 5 sentences')
     await type('Something else')
@@ -682,6 +709,33 @@ describe('premade sentences with an AI', () => {
     expect(text()).toContain('is broken')
     await press('I was right')
     expect(text()).toContain('2 / 5')
+  })
+
+  it('count against the words the AI says were missed, and only those', async () => {
+    fake.verdict = { verdict: 'wrong', missedIds: ['anki:1'] }
+    fake.failed = fake.week = cards('犬')
+    await open({ source: 'ai' })
+    await press('Start 5 sentences')
+    await type('Something else')
+    await press('Check')
+    expect(text()).toContain('Not quite')
+    const given = () => fake.requests.filter((q) => q.path === '/api/sync').flatMap((q) => (q.body as SyncRequest).events).map((e) => [e.itemId, e.correct])
+    expect(given()).toEqual([['anki:1#meaning', false]])
+    fake.verdict = { verdict: 'correct', missedIds: [] }
+    await press('Next')
+    await type('Something else')
+    await press('Check')
+    expect(given()).toEqual([['anki:1#meaning', false], ['anki:1#meaning', true]])
+  })
+
+  it("don't count for the words when you say you were wrong", async () => {
+    await open({ source: 'premade' })
+    await press('Start 5 sentences')
+    await type('Something else')
+    await press('Check')
+    await press('I was wrong')
+    expect(fake.requests.findLast((q) => q.path === '/api/sentences/answer')?.body).toMatchObject({ verdict: 'wrong' })
+    expect(fake.requests.filter((q) => q.path === '/api/sync').flatMap((q) => (q.body as SyncRequest).events)).toEqual([])
   })
 
   it('are always checked by the AI with the box in Settings ticked', async () => {

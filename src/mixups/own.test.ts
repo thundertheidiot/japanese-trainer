@@ -26,15 +26,14 @@ it('keeps a pair here until the server has it', async () => {
 })
 
 it('does not lose what changes while the server answers', async () => {
-  let answer = (_: OwnPair[]) => {}
+  let answer: ((all: OwnPair[]) => void) | null = null
   changeOwn({ add: pair('a', 'b') })
   reply.change = () => new Promise((r) => (answer = r))
   const syncing = syncOwn()
-  await vi.waitFor(() => expect(answer.length).toBe(1))
-  await new Promise((r) => setTimeout(r))
+  await vi.waitFor(() => expect(answer).toBeTruthy())
   changeOwn({ add: pair('c', 'd') })
   changeOwn({ remove: pair('b', 'a') })
-  answer([pair('a', 'b')])
+  answer!([pair('a', 'b')])
   await syncing
   expect(ids()).toEqual(['cd'])
   expect(own.changes).toHaveLength(2)

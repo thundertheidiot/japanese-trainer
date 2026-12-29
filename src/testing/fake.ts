@@ -43,6 +43,18 @@ interface Gate {
   open: Promise<void>
 }
 
+/** What the server lets through to the cards. Anything else it refuses, as `requestPermission`. */
+const ANKI_ACTIONS = ['version', 'deckNames', 'findNotes', 'findCards', 'notesInfo']
+
+/** An error reply. */
+class Refusal extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 /** Change its fields before opening the app, or while it's open: a reply is made when it's asked for. */
 export class Fake {
   /** Null when no AI is set up. */
@@ -73,60 +85,74 @@ export class Fake {
   garden: Plant[] = []
   /** What Jisho finds, whatever is searched for. */
   dictionary: JishoWord[] = [{ slug: '犬', common: true, jlpt: 5, forms: [{ text: '犬', reading: 'いぬ' }], senses: [{ meaning: 'hound', kind: 'Noun', notes: [], see: ['猫'] }] }]
-  /** Paths that only answer with an error. */
-  readonly broken = new Set<string>()
+  /** What the AI says about answers. */
+  verdict: Omit<CheckResult, 'feedback'> = { verdict: 'correct', missedIds: [] }
+  /** Paths that only answer with an error, and its status. */
+  readonly broken = new Map<string, number>()
 
   readonly requests: { path: string; url: string; method: string; body: unknown }[] = []
   /** Asked for, but nothing here answers it. */
   readonly unknown: string[] = []
 
+  #session = 0
+  /** Whether it was finished, or never started. */
+  #over = true
   #turn = 0
   #given: Card[] = []
   readonly #gates = new Map<string, Gate>()
 
   /** What each path answers. When the app asks for something new, this is the place. */
   readonly replies: Record<string, (body: any) => unknown> = {
-    '/api/config': (): ServerConfig => ({ app: 'japanese-trainer', ai: this.ai, tutor: false, voice: false, reviewDeck: this.deck, login: null }),
-    '/api/sync': ({ events }: SyncRequest): SyncResponse => {
+    'GET /api/config': (): ServerConfig => ({ app: 'japanese-trainer', ai: this.ai, tutor: false, voice: false, reviewDeck: this.deck, login: null }),
+    'POST /api/sync': ({ events }: SyncRequest): SyncResponse => {
       this.answers.push(...events)
       return { rows: this.#history(), cursor: '1' }
     },
-    '/api/today': ({ day, done }: DayDone): DayDone => ({ day, done: (this.done = [...new Set([...this.done, ...done])]) }),
-    '/api/progress': (): ProgressState => this.#progress(),
-    '/api/jisho': () => ({ words: this.dictionary, more: false }),
-    '/api/mixups': () => ({ answers: this.answers }),
-    '/api/mixups/pairs': () => ({ pairs: [] }),
-    '/api/anki': ({ action, params }) => ({ result: this.#anki(action, params), error: null }),
-    '/api/anki/stuck': () => ({ cards: [] }),
-    '/api/anki/audio': () => ({}),
-    '/api/review': (): ReviewStatus => this.#status(),
-    '/api/review/start': () => this.#review(),
-    '/api/review/answer': ({ grade }: { grade: number }) => {
+    'POST /api/today': ({ day, done }: DayDone): DayDone => ({ day, done: (this.done = [...new Set([...this.done, ...done])]) }),
+    'GET /api/progress': (): ProgressState => this.#progress(),
+    'GET /api/jisho': () => ({ words: this.dictionary, more: false }),
+    'GET /api/mixups': () => ({ answers: this.answers }),
+    'POST /api/mixups/pairs': () => ({ pairs: [] }),
+    'POST /api/anki': ({ action, params }) =>
+      ANKI_ACTIONS.includes(action) ? { result: this.#anki(action, params), error: null } : { result: null, error: 'unsupported action' },
+    'GET /api/anki/stuck': () => ({ cards: [] }),
+    'GET /api/anki/audio': () => ({}),
+    'GET /api/review': (): ReviewStatus => this.#status(),
+    'POST /api/review/start': () => this.#open(),
+    'POST /api/review/answer': ({ session, turn, grade }: { session: string; turn: number; grade: number }) => {
+      if (![1, 2, 3, 4].includes(grade)) throw new Refusal(400, 'grade must be 1 to 4')
+      this.#check(session, turn)
       const card = this.due.shift()!
       this.#given.push(card)
       if (grade === 1) this.failed = [card, ...this.failed.filter((c) => c !== card)]
       return this.#review()
     },
-    '/api/review/undo': () => {
+    'POST /api/review/undo': ({ session, turn }: { session: string; turn: number }) => {
+      this.#check(session, turn)
+      if (!this.#given.length) throw new Refusal(409, 'There is nothing to undo.')
       this.due.unshift(this.#given.pop()!)
       return this.#review()
     },
-    '/api/review/more': ({ count }: { count: number }) => {
+    'POST /api/review/more': ({ count }: { count: number }) => {
       this.due.push(...this.fresh.splice(0, count))
-      return this.#review()
+      return this.#open()
     },
-    '/api/review/finish': (): ReviewEnd => ({ ...this.#status(), newLeft: this.fresh.length }),
-    '/api/review/media': () => ({}),
-    '/api/ai/conversation': () => ({ conversation: null }),
-    '/api/ai/failed-sentences': () => ({ sentences: this.failedSentences }),
-    '/api/ai/sentences': ({ words, count }: GenerateRequest) => ({
+    'POST /api/review/finish': ({ session }: { session: string }): ReviewEnd => {
+      this.#check(session)
+      this.#over = true
+      return { ...this.#status(), newLeft: this.fresh.length }
+    },
+    'GET /api/review/media': () => ({}),
+    'GET /api/ai/conversation': () => ({ conversation: null }),
+    'GET /api/ai/failed-sentences': () => ({ sentences: this.failedSentences }),
+    'POST /api/ai/sentences': ({ words, count }: GenerateRequest) => ({
       sentences: Array.from({ length: count }, (_, i) => ({ ja: 'これです。', en: `This is it, ${i}.`, wordIds: [words[i % words.length].id] })),
     }),
-    '/api/ai/duel': ({ words }: DuelSentencesRequest) => ({
+    'POST /api/ai/duel': ({ words }: DuelSentencesRequest) => ({
       sentences: words.map((w) => ({ wordId: w.id, ja: `あれは<b>${w.text}</b>です。`, en: `That is the ${w.meaning}.` })),
     }),
-    '/api/sentences/answer': () => ({ ok: true }),
-    '/api/ai/check': (): CheckResult => ({ verdict: 'correct', feedback: '', missedIds: [] }),
+    'POST /api/sentences/answer': () => ({ ok: true }),
+    'POST /api/ai/check': (): CheckResult => ({ ...this.verdict, feedback: '' }),
   }
 
   /** Anki searches the app makes, by a part that tells them apart. */
@@ -177,11 +203,10 @@ export class Fake {
   #fetch = async (url: string, init?: RequestInit): Promise<Response> => {
     const path = url.split('?')[0]
     const body = init?.body ? JSON.parse(init.body as string) : undefined
-    this.requests.push({ path, url, method: init?.method ?? 'GET', body })
-    const reply = this.replies[path]
-    if (!reply) this.unknown.push(path)
-    const ok = !!reply && !this.broken.has(path)
-    const text = JSON.stringify(ok ? reply(body) : { error: `${path} is broken` })
+    const method = init?.method ?? 'GET'
+    this.requests.push({ path, url, method, body })
+    const { status, reply } = this.#answer(`${method} ${path}`, path, body)
+    const text = JSON.stringify(reply)
     const gate = this.#gates.get(path)
     if (gate) {
       gate.waiting++
@@ -189,11 +214,23 @@ export class Fake {
       gate.waiting--
     }
     // Not a real Response: reading one takes a while of its own, and then nobody could tell when the page is done.
-    return { ok, status: ok ? 200 : 500, text: async () => text, json: async () => JSON.parse(text), blob: async () => new Blob() } as Response
+    return { ok: status === 200, status, text: async () => text, json: async () => JSON.parse(text), blob: async () => new Blob() } as Response
+  }
+
+  #answer(route: string, path: string, body: unknown): { status: number; reply: unknown } {
+    const known = route in this.replies
+    if (!known) this.unknown.push(route)
+    const broken = known ? this.broken.get(path) : 404
+    if (broken) return { status: broken, reply: { error: `${path} is broken` } }
+    try {
+      return { status: 200, reply: this.replies[route](body) }
+    } catch (e) {
+      if (e instanceof Refusal) return { status: e.status, reply: { error: e.message } }
+      throw e
+    }
   }
 
   #anki(action: string, params: any): unknown {
-    if (action === 'requestPermission') return { permission: 'granted' }
     if (action === 'deckNames') return ['Kaishi']
     if (action === 'notesInfo') return (params.notes as number[]).map((id) => this.#note(CARDS.find((c) => c.id === id)!))
     if (action === 'findNotes' || action === 'findCards') {
@@ -220,10 +257,25 @@ export class Fake {
 
   #status = (): ReviewStatus => ({ deck: this.deck, counts: { new: 0, learning: 0, review: this.due.length }, syncError: null })
 
+  /** Another one, which ends the one before. */
+  #open(): ReviewState {
+    this.#session++
+    this.#over = false
+    this.#turn = 0
+    this.#given = []
+    return this.#review()
+  }
+
+  /** As server/review.ts, but an answer sent twice isn't known again. */
+  #check(session: string, turn = this.#turn): void {
+    if (this.#over || session !== `session ${this.#session}`) throw new Refusal(409, 'This review session was opened somewhere else or has ended.')
+    if (turn !== this.#turn) throw new Refusal(409, 'This page is behind: another card is up by now.')
+  }
+
   #review(): ReviewState {
     const [card] = this.due
     return {
-      session: 'session', turn: ++this.#turn, counts: this.#status().counts, canUndo: !!this.#given.length,
+      session: `session ${this.#session}`, turn: ++this.#turn, counts: this.#status().counts, canUndo: !!this.#given.length,
       card: card ? { cardId: card.id, fields: Object.entries(this.#fields(card)).map(([name, value]) => ({ name, value })), intervals: ['1m', '6m', '3d', '7d'] } : null,
     }
   }

@@ -26,8 +26,8 @@ tests with nothing skipped, the type check (`nix/checks.nix`), the Rust tests, t
 When it passes on `main`, nixdots is asked to update its `japanese-trainer` input, which opens a pull request there. That takes a `PAT_TOKEN` secret that may run workflows in nixdots.
 
 `src/App.test.ts` opens the whole app in happy-dom and goes through the day's session as you would, by the names of buttons. Only what is outside the app is
-fake: `src/testing/fake.ts` answers every request, and can hold a reply back until the test lets it go. A test fails when the app asks for something the fake
-doesn't know, so a new route needs a line in its `replies`. A new step of the session needs one in `PLAY` in `src/testing/app.ts`, which says how to get it done.
+fake: `src/testing/fake.ts` answers every request, and can hold a reply back until the test lets it go. It refuses what the server would: the wrong method, or an answer to a
+review that is over. A test fails when the app asks for something the fake doesn't know, so a new route needs a line in its `replies`. A new step of the session needs one in `PLAY` in `src/testing/app.ts`, which says how to get it done.
 
 ## Server
 
