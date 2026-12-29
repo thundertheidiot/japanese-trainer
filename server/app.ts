@@ -28,7 +28,7 @@ import type { Store } from './store.ts'
 import { MAX_REPLY, replyTo } from './story.ts'
 import { addDone } from './today.ts'
 import { cleanQuestion, type Tutor } from './tutor.ts'
-import type { AiModels, AiTask, CardImport, CheckRequest, DuelSentencesRequest, GenerateRequest, ServerConfig, ReviewEnd, ReviewStatus, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import type { AiModels, AiTask, CardImport, CheckRequest, MarkedAnswer, DuelSentencesRequest, GenerateRequest, ServerConfig, ReviewEnd, ReviewStatus, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, episodeRequests, voiceOf } from './voice-cast.ts'
 import { Abandoned } from './voice-queue.ts'
 import { VoiceBusy, VoiceError, type Voice } from './voice.ts'
@@ -158,6 +158,14 @@ function pagePolicy(html: string): string {
     "form-action 'self'",
     "frame-ancestors 'none'",
   ].join('; ')
+}
+
+function requireAnswer(body: CheckRequest): void {
+  if (!body?.sentence || typeof body.sentence.ja !== 'string' || !body.sentence.ja.trim() ||
+      typeof body.sentence.en !== 'string' || !body.sentence.en.trim() ||
+      (body.direction !== 'ja-en' && body.direction !== 'en-ja') || (body.grammar != null && typeof body.grammar !== 'string') ||
+      !Array.isArray(body.words) || !body.words.every((w) => w && [w.id, w.text, w.reading, w.meaning].every((v) => typeof v === 'string')) ||
+      typeof body.answer !== 'string' || !body.answer.trim()) throw new HttpError(400, 'Expected a sentence, direction, words and answer')
 }
 
 export function createApp(opts: AppOptions): Server {
@@ -464,15 +472,19 @@ export function createApp(opts: AppOptions): Server {
       }
       case 'POST /api/ai/check': {
         const body = await readJson<CheckRequest>(req)
-        if (!body?.sentence || typeof body.sentence.ja !== 'string' || !body.sentence.ja.trim() ||
-            typeof body.sentence.en !== 'string' || !body.sentence.en.trim() ||
-            (body.direction !== 'ja-en' && body.direction !== 'en-ja') || (body.grammar != null && typeof body.grammar !== 'string') ||
-            !Array.isArray(body.words) || !body.words.every((w) => w && [w.id, w.text, w.reading, w.meaning].every((v) => typeof v === 'string')) ||
-            typeof body.answer !== 'string' || !body.answer.trim()) throw new HttpError(400, 'Expected a sentence, direction, words and answer')
+        requireAnswer(body)
         const result = await check(requireAi(account, 'sentences'), store, body)
         // A sentence that was heard is stored as a listening answer by the app. Here it would count as read.
         if (!body.heard) store.addPractice(body, result)
         return result
+      }
+      // Without the AI, so for every account.
+      case 'POST /api/sentences/answer': {
+        const { verdict, ...body } = await readJson<MarkedAnswer>(req)
+        requireAnswer(body)
+        if (verdict !== 'correct' && verdict !== 'wrong') throw new HttpError(400, 'Expected whether it was right')
+        store.addPractice(body, { verdict, feedback: '', missedIds: [] })
+        return { ok: true }
       }
       case 'GET /api/progress':
         if (url.searchParams.has('reviewed')) learner.log.stale()

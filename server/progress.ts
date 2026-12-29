@@ -236,7 +236,7 @@ const TASKS: Task[][] = [
     { id: 'speed', text: 'Speed type 40 words', goal: 40, go: 'anki', count: (t) => sum(t, 'type') },
   ],
 ]
-/** Neither the story nor sentences work without an AI. */
+/** Instead of the story and sentences. The latter work without an AI too, but other quests would change the XP of days gone by. */
 const NO_AI: Task = { id: 'readings', text: 'Read 20 words', goal: 20, go: 'anki', count: (t) => sum(t, 'single', 'grid', 'type') }
 
 function tasksFor(day: string, ai: boolean): Task[] {

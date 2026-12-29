@@ -283,7 +283,7 @@
     {#if !count}<Choice label="How many" bind:value={s.count} options={[5, 10, 20].map((n) => ({ id: n, label: String(n) }))} />{/if}
   </div>
   {#if ready && !server.ai && s.what === 'sentence' && s.answer === 'meaning'}
-    <p class="muted small">No AI set up: you mark your own answers.</p>
+    <p class="muted small">AI checking unavailable</p>
   {/if}
   <StartBar size="{count || s.count} recordings" what="{s.what === 'word' ? 'Words' : 'Sentences'}, {s.answer === 'heard' ? 'what you heard' : 'what it means'}" disabled={!ready} onstart={start} />
 {:else if phase === 'loading'}

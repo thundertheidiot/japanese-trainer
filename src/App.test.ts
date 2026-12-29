@@ -91,7 +91,6 @@ describe('from step to step', () => {
   })
 
   it.each<[string, SessionStep, () => void]>([
-    ['sentences without an AI', 'sentences', () => void (fake.ai = null)],
     ['recordings when the cards have none', 'listen', () => void (fake.recordings = false)],
   ])("doesn't plan %s", async (_, step, without) => {
     await openApp(fake)
@@ -481,7 +480,7 @@ describe('leaving', () => {
   })
 
   it.each<[string, string, () => void]>([
-    ['recordings are fetched', '/api/anki/audio', () => void (fake.ai = null)],
+    ['recordings are fetched', '/api/anki/audio', () => void (fake.deck = null)],
     ['sentences are written', '/api/ai/sentences', () => void (fake.recordings = false)],
   ])('goes to the Garden while %s, which come to nothing', async (_, path, only) => {
     only()
@@ -577,6 +576,75 @@ describe('redoing failed sentences', () => {
     expect(button('Start 5 sentences')?.disabled).toBe(false)
     expect(fake.count(GENERATE)).toBe(0)
     expect(fake.count(CHECK)).toBe(0)
+  })
+})
+
+describe('sentences without an AI', () => {
+  const SAVE = '/api/sentences/answer'
+  const saved = () => fake.requests.filter((r) => r.path === SAVE).map((r) => (r.body as { verdict: string }).verdict)
+  const answerShown = () => text().includes('AI checking unavailable')
+
+  beforeEach(() => void (fake.ai = null))
+
+  async function open() {
+    await openApp(fake)
+    await press('Practice')
+    await press(/^文 Translate sentences/)
+  }
+
+  it('lets you mark what is not a known answer, and never asks the AI', async () => {
+    await open()
+    expect(document.body.textContent).not.toContain('Grammar')
+    await press('Start 5 sentences')
+    await type('Something else')
+    await press('Check')
+    expect(answerShown()).toBe(true)
+    expect(saved()).toEqual([])
+    await press('I was right')
+    expect(text()).toContain('2 / 5')
+    expect(answerShown()).toBe(false)
+    await type('Nonsense')
+    await press('Check')
+    await press('I was wrong')
+    expect(saved()).toEqual(['correct', 'wrong'])
+    expect(fake.requests.filter((r) => r.path.startsWith('/api/ai/'))).toEqual([])
+  })
+
+  it('says which words you have not studied, but not what they mean until asked', async () => {
+    await open()
+    await press('Start 5 sentences')
+    const [notice] = document.querySelectorAll('details.fresh')
+    expect(notice.querySelector('summary')!.textContent).toMatch(/^\d words? you haven't studied$/)
+    expect(notice.hasAttribute('open')).toBe(false)
+    await type('Something else')
+    await press('Check')
+    expect(document.querySelector('details.fresh')).toBeNull()
+  })
+
+  it('finds a known answer right by itself', async () => {
+    fake.failedSentences = [{ sentence: { ja: '駅[えき]です。', en: "It's the station.", wordIds: [] }, words: [], direction: 'ja-en', previous: { answer: 'x', verdict: 'wrong', feedback: '' } }]
+    await open()
+    await press('Redo failed sentences')
+    await type('it is a station')
+    await press('Check')
+    expect(saved()).toEqual(['correct'])
+    expect(text()).toContain('Correct')
+    expect(button('I was right')).toBeUndefined()
+    await press('Finish')
+    expect(text()).toContain('1 of 1 correct')
+  })
+
+  it('keeps the answer to try again when it cannot be saved', async () => {
+    fake.broken.add(SAVE)
+    await open()
+    await press('Start 5 sentences')
+    await type('Something else')
+    await press('Check')
+    await press('I was right')
+    expect(text()).toContain('is broken')
+    fake.broken.delete(SAVE)
+    await press('I was right')
+    expect(text()).toContain('2 / 5')
   })
 })
 

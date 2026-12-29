@@ -256,6 +256,9 @@ export interface CheckRequest {
   heard?: boolean
 }
 
+/** A translation the learner marked, or that was one of the known answers. */
+export type MarkedAnswer = Omit<CheckRequest, 'heard'> & { verdict: 'correct' | 'wrong' }
+
 export interface CheckResult {
   verdict: 'correct' | 'close' | 'wrong'
   feedback: string

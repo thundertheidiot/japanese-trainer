@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import type { CheckResult, Direction, FailedSentence, PracticeSentence } from '../../server/types'
+  import type { CheckResult, Direction, FailedSentence, PracticeSentence, StudyWord } from '../../server/types'
   import { skillId } from '../../server/schedule'
   import Prompt from '../components/Prompt.svelte'
   import StartBar from '../components/StartBar.svelte'
@@ -9,11 +9,12 @@
   import { recordAnswer } from '../lib/history.svelte'
   import { shuffle } from '../lib/quiz/shuffle'
   import type { QuizItem } from '../lib/quiz/types'
-  import { ankiUrl, checkAnswer, generateSentences, loadFailedSentences, server, serverReady, syncHistory } from '../lib/server.svelte'
+  import { ankiUrl, checkAnswer, generateSentences, loadFailedSentences, saveAnswer, server, serverReady, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
   import { parseAnkiFurigana } from '../sources/anki/notes'
   import { findWords, WINDOWS } from '../sources/anki/words'
+  import { isKnownAnswer, loadPremade, premadeSentences } from './premade'
 
   /** `autostart` skips the setup screen (used from Today); `grammar` presets the grammar point, and `count` goes before the number set there. With `both`, every other one is translated into Japanese. */
   let { grammar = '', autostart = false, count = 0, both = false, playing = $bindable(false), onfinish }: { grammar?: string; autostart?: boolean; count?: number; both?: boolean; playing?: boolean; onfinish?: () => void } = $props()
@@ -28,12 +29,14 @@
   let error = $state('')
   let empty = $state(false)
   let retrying = $state(false)
-  type Question = Omit<FailedSentence, 'previous'> & { previous?: FailedSentence['previous'] }
+  type Question = Omit<FailedSentence, 'previous'> & { previous?: FailedSentence['previous']; fresh?: StudyWord[] }
   let questions = $state.raw<Question[]>([])
   let index = $state(0)
   let answer = $state('')
   let checking = $state(false)
   let result = $state<CheckResult | null>(null)
+  /** Without an AI: the answer is shown and you say whether yours was right. */
+  let judging = $state(false)
   let log = $state<{ sentence: PracticeSentence; result: CheckResult }[]>([])
   let ready = $state(false)
   /** Changes when a round starts or is left, so a late reply can't land in the next one. */
@@ -51,6 +54,7 @@
   })
 
   const current = $derived(questions[index])
+  const shown = $derived(judging || !!result)
   const direction = $derived(current?.direction)
   const japanese = $derived(current ? parseAnkiFurigana(current.sentence.ja) : null)
 
@@ -63,6 +67,8 @@
     const mixed = both
     const useFallback = autostart
     const url = await ankiUrl()
+    const asked = (i: number): Direction => (mixed ? (i % 2 ? 'en-ja' : 'ja-en') : direction)
+    if (!server.ai) return (await premadeSentences(url, window, size)).map((q, i) => ({ ...q, direction: asked(i) }))
     let entries = await findWords(url, window)
     // From Today there may be no cards yet this week; anything studied will do.
     if (!entries.length && useFallback) entries = await findWords(url, '-is:new')
@@ -71,14 +77,14 @@
     const sentences = await generateSentences({ words, count: size, direction, grammar })
     return sentences.map((sentence, i) => ({
       sentence, words: words.filter((w) => sentence.wordIds.includes(w.id)),
-      direction: mixed ? (i % 2 ? 'en-ja' : 'ja-en') : direction, grammar,
+      direction: asked(i), grammar,
     }))
   }
 
   async function start(redo = false) {
     const mine = ++round
     retrying = redo
-    checking = false
+    checking = judging = false
     phase = 'loading'
     error = ''
     empty = false
@@ -104,8 +110,53 @@
     }
   }
 
+  function recordWords(words: StudyWord[], asked: Direction, missedIds: string[]) {
+    if (!settings.trackProgress) return
+    for (const w of words)
+      recordAnswer({ id: skillId(w.id, asked === 'ja-en' ? 'meaning' : 'production'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !missedIds.includes(w.id), { mode: 'sentences' })
+    void syncHistory()
+  }
+
+  /** Only finds out whether it's a known answer. If not, that is up to you. */
+  async function checkHere() {
+    const mine = round
+    const { sentence, direction: asked } = current
+    checking = true
+    error = ''
+    const known = isKnownAnswer(sentence, asked, answer, await loadPremade().catch(() => []))
+    if (mine !== round) return
+    checking = false
+    if (known) return mark('correct')
+    judging = true
+    if (japanese) void speak(japanese.segments)
+  }
+
+  async function mark(verdict: 'correct' | 'wrong') {
+    if (checking) return
+    const mine = round
+    const { sentence, words, direction: asked, grammar } = current
+    const judged = judging
+    checking = true
+    error = ''
+    try {
+      await saveAnswer({ sentence, words, direction: asked, answer: answer.trim(), grammar, verdict })
+      // Which word it was that went wrong, nobody knows.
+      if (verdict === 'correct') recordWords(words, asked, [])
+      if (mine !== round) return
+      result = { verdict, feedback: '', missedIds: [] }
+      log.push({ sentence, result })
+      if (judged) next()
+      else if (japanese) void speak(japanese.segments)
+    } catch (e) {
+      if (mine === round) error = e instanceof Error ? e.message : String(e)
+    } finally {
+      if (mine === round) checking = false
+    }
+  }
+
   async function check() {
-    if (!current || checking || result || !answer.trim()) return
+    if (!current || checking || shown || !answer.trim()) return
+    if (!server.ai) return checkHere()
     checking = true
     error = ''
     const mine = round
@@ -114,11 +165,7 @@
     if (japanese && settings.speak) prepare(japanese.segments)
     try {
       const r = await checkAnswer({ sentence, words, direction: asked, answer: answer.trim(), grammar })
-      if (settings.trackProgress) {
-        for (const w of words)
-          recordAnswer({ id: skillId(w.id, asked === 'ja-en' ? 'meaning' : 'production'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !r.missedIds.includes(w.id), { mode: 'sentences' })
-        void syncHistory()
-      }
+      recordWords(words, asked, r.missedIds)
       if (mine !== round) return
       result = r
       log.push({ sentence, result: r })
@@ -139,12 +186,13 @@
   function quit() {
     hush()
     round++
-    checking = false
+    checking = judging = false
     error = ''
     phase = 'setup'
   }
 
   function next() {
+    judging = false
     if (index + 1 < questions.length) {
       index++
       answer = ''
@@ -162,6 +210,7 @@
     void check()
   }
 
+  const available = $derived(server.online && !server.loginNeeded)
   const focus = (el: HTMLElement) => el.focus()
   const VERDICT = { correct: 'Correct', close: 'Almost', wrong: 'Not quite' }
   const DIRECTIONS: { id: Direction; label: string }[] = [
@@ -172,30 +221,29 @@
   serverReady.then(() => {
     if (round !== 0) return
     ready = true
-    if (autostart && server.ai) void start()
+    if (autostart && available) void start()
   })
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-{#if ready && !server.ai}
-  <p class="muted">
-    {server.member ? 'Your account has no AI.' : server.online ? 'No AI set up.' : "Can't reach the trainer's server."}
-  </p>
+{#if ready && !available}
+  <p class="muted">{server.online ? 'Log in first.' : "Can't reach the trainer's server."}</p>
 {:else if phase === 'setup'}
   <div class="lines">
     {#if !both}<Choice label="Direction" bind:value={s.direction} options={DIRECTIONS} />{/if}
     <Choice label="Words from" bind:value={s.window} options={WINDOWS} />
     {#if !count}<Choice label="How many" bind:value={s.count} options={[3, 5, 10].map((n) => ({ id: n, label: String(n) }))} />{/if}
-    <label class="line"><span class="name">Grammar</span><input bind:value={topic} placeholder="Any, or e.g. て-form, 〜たい" /></label>
+    {#if server.ai}<label class="line"><span class="name">Grammar</span><input bind:value={topic} placeholder="Any, or e.g. て-form, 〜たい" /></label>{/if}
   </div>
+  {#if ready && !server.ai}<p class="muted small">AI checking unavailable</p>{/if}
   {#if empty}<p class="muted" role="status">No failed sentences to redo.</p>{/if}
   <StartBar size="{count || s.count} sentences" what={DIRECTIONS.find((d) => d.id === s.direction)?.label} disabled={!ready} onstart={() => start()}>
     <button class="btn ghost" disabled={!ready} onclick={() => start(true)}>Redo failed sentences</button>
   </StartBar>
 {:else if phase === 'loading'}
   <div class="top">
-    <span class="muted" role="status">{retrying ? 'Loading failed sentences…' : 'Writing sentences from your words…'}</span>
+    <span class="muted" role="status">{retrying ? 'Loading failed sentences…' : server.ai ? 'Writing sentences from your words…' : 'Loading sentences…'}</span>
     <button class="link" onclick={quit}>Quit</button>
   </div>
 {:else if phase === 'ask' && japanese}
@@ -205,24 +253,32 @@
   </div>
   <div class="card">
     {#if direction === 'ja-en'}
-      <p class="sentence" class:vertical={settings.vertical}><Prompt item={asItem(japanese, s.furigana || !!result)} /></p>
+      <p class="sentence" class:vertical={settings.vertical}><Prompt item={asItem(japanese, s.furigana || shown)} /></p>
       <label class="muted small"><input type="checkbox" bind:checked={s.furigana} /> Furigana</label>
     {:else}
       <p class="sentence en">{current.sentence.en}</p>
     {/if}
+    {#if current.fresh?.length && !shown}
+      {#key index}
+        <details class="fresh">
+          <summary>{current.fresh.length === 1 ? "1 word you haven't studied" : `${current.fresh.length} words you haven't studied`}</summary>
+          <ul>{#each current.fresh as w (w.id)}<li><span class="jp">{w.text}</span> {w.reading} · {w.meaning}</li>{/each}</ul>
+        </details>
+      {/key}
+    {/if}
     {#key index}
-      <textarea rows="2" bind:value={answer} {onkeydown} readonly={!!result} use:focus
+      <textarea rows="2" bind:value={answer} {onkeydown} readonly={shown || checking} use:focus
         aria-label="Your translation" placeholder={direction === 'ja-en' ? 'In English…' : 'In Japanese (rōmaji is fine)…'}></textarea>
     {/key}
-    {#if result}
-      <div class="result" data-verdict={result.verdict} role="status">
-        <strong>{VERDICT[result.verdict]}</strong>
+    {#if shown}
+      <div class="result" data-verdict={result?.verdict} role="status">
+        <strong>{result ? VERDICT[result.verdict] : 'AI checking unavailable'}</strong>
         {#if direction === 'ja-en'}<p>{current.sentence.en}</p>{:else}<p class="answer"><Prompt item={asItem(japanese, true)} /></p>{/if}
-        {#if result.feedback}<p>{result.feedback}</p>{/if}
-        {#if current.words.length}
+        {#if result?.feedback}<p>{result.feedback}</p>{/if}
+        {#if current.words.length || current.fresh?.length}
           <ul>
-            {#each current.words as w (w.id)}
-              <li class:missed={result.missedIds.includes(w.id)}><span class="jp">{w.text}</span> {w.reading} · {w.meaning}</li>
+            {#each [...current.words, ...(current.fresh ?? [])] as w (w.id)}
+              <li class:missed={result?.missedIds.includes(w.id)}><span class="jp">{w.text}</span> {w.reading} · {w.meaning}</li>
             {/each}
           </ul>
         {/if}
@@ -235,7 +291,12 @@
       </div>
       <div class="actions">
         {#if canSpeak()}<button class="btn ghost" onclick={() => speak(japanese!.segments, { force: true })}>Listen</button>{/if}
-        <button class="btn" onclick={next} use:focus>{index + 1 < questions.length ? 'Next' : 'Finish'}</button>
+        {#if judging}
+          <button class="btn ghost" disabled={checking} onclick={() => mark('wrong')}>I was wrong</button>
+          <button class="btn" disabled={checking} onclick={() => mark('correct')}>I was right</button>
+        {:else}
+          <button class="btn" onclick={next} use:focus>{index + 1 < questions.length ? 'Next' : 'Finish'}</button>
+        {/if}
       </div>
     {:else}
       <div class="actions">
@@ -273,9 +334,12 @@
   .sentence.vertical { max-height: 46dvh; max-width: 100%; margin-left: auto; margin-right: auto; overflow-x: auto; }
   .sentence.en { font-size: 1.3rem; line-height: 1.4; }
   .answer { font-size: 1.3rem; line-height: 2; }
-  .result { margin-top: 12px; padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--verdict) 14%, var(--card)); }
-  .result strong { color: var(--verdict); }
+  .result { margin-top: 12px; padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--verdict, var(--line)) 14%, var(--card)); }
+  .result strong { color: var(--verdict, var(--fg)); }
   .result p { margin: 4px 0; }
+  .fresh { margin-top: 10px; color: var(--muted); font-size: 0.9rem; }
+  .fresh summary { cursor: pointer; }
+  .fresh ul { list-style: none; margin: 6px 0 0; padding: 0; }
   .result ul { list-style: none; margin: 8px 0 0; padding: 0; color: var(--muted); font-size: 0.9rem; }
   .result .missed { color: var(--bad); }
   .previous { margin-top: 12px; color: var(--muted); }

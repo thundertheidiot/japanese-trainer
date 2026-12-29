@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import { kanaToRomaji } from '../lib/japanese/romaji'
+import premade from '../data/practice/sentences.json'
 import * as vocab from '../sources/vocab/load'
 import { MOST, stepName, type SessionStep } from '../today/session'
 import { CARDS, Fake } from './fake'
@@ -24,6 +25,7 @@ export async function openApp(fake: Fake): Promise<void> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
   // Reading the dictionary takes longer than all the rest, and it never changes.
   vi.doMock('../sources/vocab/load', () => vocab)
+  vi.doMock('../data/practice/sentences.json', () => ({ default: premade }))
   fake.install()
   const [svelte, { default: App }] = await Promise.all([import('svelte'), import('../App.svelte')])
   flush = svelte.flushSync
@@ -183,11 +185,15 @@ async function duel(): Promise<string[]> {
   return [...asked]
 }
 
-/** Recordings and sentences, which the AI always finds right. */
+/** Recordings and sentences, which the AI, or without one you, always find right. */
 async function translate(): Promise<string[]> {
   while (document.querySelector('textarea')) {
     await type('Something')
     await press('Check')
+    if (button('I was right')) {
+      await press('I was right')
+      continue
+    }
     const [next] = ['Next', 'Finish'].filter((name) => button(name))
     await press(next)
   }

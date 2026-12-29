@@ -138,8 +138,8 @@
     review: deck ? deck.counts.new + deck.counts.learning + deck.counts.review : 0,
     drill: drill?.meaning.length ?? 0, duel: pair ? 1 : 0, readings: drill?.reading.length ?? 0, production: drill?.production.length ?? 0,
     listen: clips,
-    // As many as you like are written.
-    sentences: ankiThere && server.ai ? Infinity : 0,
+    // There are always more.
+    sentences: ankiThere && server.online ? Infinity : 0,
   }, isDone))
   const begun = $derived(begunToday(day))
 
@@ -217,8 +217,8 @@
     <button class="btn small ghost" disabled={!server.ai} onclick={() => onopen('story')}>Read</button>
   </li>
   <li>
-    <div><h2>Sentences {#if isDone('sentences')}<span class="ok">Done</span>{/if}</h2><p>{server.ai ? 'From your recent words' : noAi}<QuestNote quests={questsFor('sentences')} /></p></div>
-    <button class="btn small ghost" disabled={!server.ai} onclick={() => onsentences()}>Translate</button>
+    <div><h2>Sentences {#if isDone('sentences')}<span class="ok">Done</span>{/if}</h2><p>{server.online ? 'From your recent words' : "Can't reach the server"}<QuestNote quests={questsFor('sentences')} /></p></div>
+    <button class="btn small ghost" disabled={!server.online} onclick={() => onsentences()}>Translate</button>
   </li>
   {#if grammar.length}
     <li>

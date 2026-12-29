@@ -1,5 +1,5 @@
 import type {
-  AiModels, AiTask, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoPage, PracticeSentence, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
+  AiModels, AiTask, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, MarkedAnswer, JishoPage, PracticeSentence, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { NoRoom, switchAccount } from './account'
@@ -227,6 +227,7 @@ async function exchangeOnce(): Promise<boolean> {
 
 export const generateSentences = (req: GenerateRequest) =>
   call<{ sentences: PracticeSentence[] }>('/api/ai/sentences', req).then((r) => r.sentences)
+export const saveAnswer = (answer: MarkedAnswer) => call<{ ok: true }>('/api/sentences/answer', answer)
 export const loadFailedSentences = (count: number) =>
   call<{ sentences: FailedSentence[] }>(`/api/ai/failed-sentences?count=${count}`).then((r) => r.sentences)
 export const duelSentences = (req: DuelSentencesRequest) =>

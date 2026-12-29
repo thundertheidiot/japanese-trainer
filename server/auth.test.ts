@@ -209,6 +209,12 @@ it('keeps the AI and the tutor for the owner', async () => {
   for (const [path, body] of Object.entries(bodies)) expect((await post(path, theirs, body)).status, path).toBe(403)
   for (const path of ['/api/ai/models', '/api/ai/conversation', '/api/story/chat?day=2026-01-01']) expect((await get(path, { cookie: theirs })).status, path).toBe(403)
   expect((await get('/api/story', { cookie: theirs })).status).toBe(200)
+  // Marking your own answers takes no AI.
+  const marked = { sentence, words, direction: 'ja-en', answer: 'c' }
+  expect((await post('/api/sentences/answer', theirs, { ...marked, verdict: 'wrong' })).status).toBe(200)
+  expect((await post('/api/sentences/answer', theirs, marked)).status).toBe(400)
+  const redo = async (cookie: string) => ((await (await get('/api/ai/failed-sentences', { cookie })).json()) as { sentences: unknown[] }).sentences
+  expect([(await redo(theirs)).length, (await redo(mine)).length]).toEqual([1, 0])
 })
 
 it("takes the owner's name once, and never from somebody else afterwards", () => {

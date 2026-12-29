@@ -65,6 +65,26 @@ direction and grammar point; after you answer, you can compare with your previou
 removes it from the redo queue without deleting the attempt history. Redo doesn't need to look up words
 in Anki or generate new sentences, though it still uses the AI to check your translation.
 
+### Sentences without an AI
+
+Members, and everybody when no AI is set up, get the sentences in `src/data/practice/sentences.json` (`src/sentences/premade.ts`). An answer listed there counts as right by
+itself. For any other the page says that AI checking is unavailable, shows the translation, and you press **I was right** or **I was wrong** (`POST /api/sentences/answer`). Right counts
+for all the words in the sentence, wrong only puts the sentence among the failed ones.
+
+To add a sentence:
+
+- `ja` has its readings in brackets after every kanji run, `en` is the translation. `also` and `alsoJa` are other right answers; articles, contractions and punctuation don't matter.
+- `words` are the Kaishi 1.5k words in it, in dictionary form, as `text|reading`. Sentences are picked by them, going by what is on your cards. Meanings come from the
+  app's dictionary; a word it doesn't have, or spells differently, needs one of its own: `text|reading|meaning`.
+- `others` are the words that aren't in Kaishi, in the same form. Before you answer, the page says how many words of a sentence you haven't studied, and opens to show them.
+- `npm run check:sentences` checks them all, or `npm run check:sentences -- new.json` a file of new ones: that every word is in Kaishi and in the sentence, has a meaning, and that
+  no kanji is without furigana. It warns about words missing from `words` and `others`; with `--strict` those are errors. `--unused` lists the words no sentence has yet.
+
+The word list is read from Kaishi in your Anki (with AnkiConnect) the first time and kept in `data/kaishi-words.json`; `--refresh` reads it again. Kaishi has no licence, so the list
+isn't part of the repository.
+
+### AI services
+
 Another API works too if it has `/responses` with
 `previous_response_id`.
 

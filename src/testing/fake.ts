@@ -125,6 +125,7 @@ export class Fake {
     '/api/ai/duel': ({ words }: DuelSentencesRequest) => ({
       sentences: words.map((w) => ({ wordId: w.id, ja: `あれは<b>${w.text}</b>です。`, en: `That is the ${w.meaning}.` })),
     }),
+    '/api/sentences/answer': () => ({ ok: true }),
     '/api/ai/check': (): CheckResult => ({ verdict: 'correct', feedback: '', missedIds: [] }),
   }
 
