@@ -48,7 +48,10 @@ pkgs.testers.runNixOSTest {
       enable = true;
       clientMaxBodySize = "100m";
       virtualHosts."sync.test" = https { "/".proxyPass = "http://127.0.0.1:27701"; };
-      virtualHosts."ai.test" = https { "= /v1/responses".alias = pkgs.writeText "reply.json" aiReply; };
+      virtualHosts."ai.test" = https {
+        "= /v1/responses".alias = pkgs.writeText "reply.json" aiReply;
+        "= /deck.apkg".alias = ../cards/fixtures/scheduled.apkg;
+      };
       # Lets the static reply above answer POST requests.
       appendHttpConfig = "error_page 405 =200 $uri;";
     };
@@ -134,6 +137,12 @@ pkgs.testers.runNixOSTest {
     review = json.loads(machine.succeed("curl -sf localhost:8787/api/review/start -d '{}'"))
     answer = json.dumps({"session": review["session"], "turn": 1, "grade": 3})
     assert json.loads(machine.succeed(f"curl -sf localhost:8787/api/review/answer -d '{answer}'"))["turn"] == 2
+
+    # The same deck from a link, also by https.
+    machine.succeed("curl -sf localhost:8787/api/cards/download -d '{\"link\": \"https://ai.test/deck.apkg\"}'")
+    machine.wait_until_succeeds("curl -sf localhost:8787/api/cards/download | grep -vq '\"ended\":0'", timeout=60)
+    out = machine.succeed("curl -sf localhost:8787/api/cards/download")
+    assert (json.loads(out)["download"]["done"] or {}).get("found") == 25, out
 
     # And they go to Anki's own sync server, by https with the host's certificates.
     machine.wait_for_open_port(27701)

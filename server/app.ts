@@ -16,6 +16,7 @@ import { noteFile } from './audio.ts'
 import { LoginError, sameSecret, type Oidc } from './auth.ts'
 import { customInstructions, setCustomInstructions } from './custom.ts'
 import type { CardService } from './cards.ts'
+import { download, DownloadError, isPublic, readLink } from './download.ts'
 import { Jisho, JishoError } from './jisho.ts'
 import { stuckCards } from './learner.ts'
 import type { Learner, Learners } from './learners.ts'
@@ -28,7 +29,7 @@ import type { Store } from './store.ts'
 import { MAX_REPLY, replyTo } from './story.ts'
 import { addDone } from './today.ts'
 import { cleanQuestion, type Tutor } from './tutor.ts'
-import type { AiModels, AiTask, CardImport, CheckRequest, MarkedAnswer, DuelSentencesRequest, GenerateRequest, ServerConfig, ReviewEnd, ReviewStatus, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
+import type { AiModels, AiTask, CardDownload, CardImport, CheckRequest, MarkedAnswer, DuelSentencesRequest, GenerateRequest, ServerConfig, ReviewEnd, ReviewStatus, StoryEpisode, StoryRequest, StorySteer, SyncRequest, TutorEvent, VoiceChange, VoiceRequest, VoiceSettings, VoiceState } from './types.ts'
 import { cleanVoices, episodeRequests, voiceOf } from './voice-cast.ts'
 import { Abandoned } from './voice-queue.ts'
 import { VoiceBusy, VoiceError, type Voice } from './voice.ts'
@@ -61,6 +62,8 @@ const ANKI_ACTIONS = new Set(['version', 'deckNames', 'findNotes', 'findCards', 
 const MAX_UPLOAD = 2 * 1024 * 1024 * 1024
 /** For uploading one over a slow connection. */
 const UPLOAD_MS = 60 * 60_000
+/** How long the end of a download is told, for a page that lost its connection meanwhile. */
+const DOWNLOAD_KEPT = 10 * 60_000
 /** What the API token is good for. */
 const TOKEN_ROUTES = new Set(['GET /api/profile', 'POST /api/notes'])
 /** Card media, by file type. Nothing that a browser would run (svg, html). */
@@ -175,6 +178,8 @@ export function createApp(opts: AppOptions): Server {
   const zipped = new Map<string, Buffer>()
   /** Accounts with an import under way. */
   const importing = new Set<string>()
+  /** The last deck each account got from a link. */
+  const downloads = new Map<string, CardDownload>()
 
   /** Slow cards shouldn't hold up the rest; what they have comes with the next look. */
   const freshLog = ({ log }: Learner) => Promise.race([log.update(), new Promise((r) => setTimeout(r, 2000).unref())])
@@ -352,6 +357,10 @@ export function createApp(opts: AppOptions): Server {
         return learner.cardsState()
       case 'POST /api/cards/import':
         return importCards(account, req, url)
+      case 'POST /api/cards/download':
+        return { download: downloadCards(account, await readJson(req)) }
+      case 'GET /api/cards/download':
+        return { download: lastDownload(account) }
       case 'POST /api/cards/deck': {
         const { deck } = await readJson<{ deck?: unknown }>(req)
         if (typeof deck !== 'string' || !(await learner.reviewFrom(deck))) throw new HttpError(400, 'There is no such deck')
@@ -579,35 +588,38 @@ export function createApp(opts: AppOptions): Server {
     throw new HttpError(404, 'Not found')
   }
 
-  /** Takes in a package from Anki: a deck, which joins what is there, or with `whole` a collection, which replaces it. */
-  async function importCards(account: Account, req: IncomingMessage, url: URL): Promise<CardImport> {
+  /** Keeps the cards for an import alone, until the returned function is called. */
+  function reserve(account: Account): () => void {
     if (!opts.cards) throw new HttpError(404, 'Not found')
     if (importing.has(account.id)) throw new HttpError(409, 'Another import is still under way')
     const { sync } = learners.of(account)
     if (sync.busy) throw new HttpError(409, 'Your cards are being synced. Try again in a moment.')
     importing.add(account.id)
-    // For as long as the upload takes, too: recordings that start arriving meanwhile would get mixed up with the new ones.
+    // For as long as the file takes to arrive, too: recordings that start arriving meanwhile would get mixed up with the new ones.
     const release = sync.hold()
-    const dir = opts.cards.folder(account.id)
+    return () => {
+      importing.delete(account.id)
+      release()
+    }
+  }
+
+  /**
+   * Takes in a package from Anki, which `receive` puts at a path: a deck, which joins what is there, or with `whole` a collection,
+   * which replaces it. Only after `reserve`.
+   */
+  async function takeIn(account: Account, { whole, schedule }: { whole: boolean; schedule: boolean }, receive: (path: string) => Promise<void>): Promise<CardImport> {
+    const dir = opts.cards!.folder(account.id)
     const path = join(dir, `upload-${randomUUID()}`)
     try {
       // It holds everything about the learner.
       await mkdir(dir, { recursive: true, mode: 0o700 })
       // Left over when the server stopped in the middle of one.
       for (const name of await readdir(dir)) if (name.startsWith('upload-')) await rm(join(dir, name), { force: true })
-      let size = 0
-      const limit = new Transform({
-        transform(chunk: Buffer, _, done) {
-          size += chunk.length
-          done(size > MAX_UPLOAD ? new HttpError(413, 'That file is too large') : null, chunk)
-        },
-      })
-      await pipeline(req, limit, createWriteStream(path, { mode: 0o600 }))
+      await receive(path)
       const learner = learners.of(account)
-      const whole = url.searchParams.has('whole')
       let done: CardImport
       try {
-        done = await learner.cards.call<CardImport>(whole ? 'importCollection' : 'importPackage', { path, schedule: url.searchParams.has('schedule') })
+        done = await learner.cards.call<CardImport>(whole ? 'importCollection' : 'importPackage', { path, schedule })
       } catch (e) {
         if (e instanceof AnkiCallError && /zip archive/i.test(e.message)) throw new HttpError(400, "That isn't a file exported from Anki")
         throw e
@@ -616,10 +628,60 @@ export function createApp(opts: AppOptions): Server {
       learner.log.stale(true)
       return done
     } finally {
-      importing.delete(account.id)
-      release()
       await rm(path, { force: true })
     }
+  }
+
+  async function importCards(account: Account, req: IncomingMessage, url: URL): Promise<CardImport> {
+    const release = reserve(account)
+    try {
+      return await takeIn(account, { whole: url.searchParams.has('whole'), schedule: url.searchParams.has('schedule') }, async (path) => {
+        let size = 0
+        const limit = new Transform({
+          transform(chunk: Buffer, _, done) {
+            size += chunk.length
+            done(size > MAX_UPLOAD ? new HttpError(413, 'That file is too large') : null, chunk)
+          },
+        })
+        await pipeline(req, limit, createWriteStream(path, { mode: 0o600 }))
+      })
+    } finally {
+      release()
+    }
+  }
+
+  /** Only starts it: a proxy, or a phone on a bad connection, wouldn't wait for the end. `downloads` tells how it goes. */
+  function downloadCards(account: Account, { link, schedule }: { link?: unknown; schedule?: unknown }): CardDownload {
+    const from = readLink(link)
+    const release = reserve(account)
+    const now: CardDownload = { name: from.hostname, got: 0, total: null, adding: false, ended: 0, error: '', done: null }
+    downloads.set(account.id, now)
+    void takeIn(account, { whole: false, schedule: schedule === true }, async (path) => {
+      // As with sync servers, only the owner may look around inside the network.
+      const allowed = account.tier === 'owner' ? null : isPublic
+      await download(from, path, { allowed, max: MAX_UPLOAD, ms: UPLOAD_MS, progress: (p) => Object.assign(now, p) })
+      now.adding = true
+    })
+      .then(
+        (done) => void (now.done = done),
+        (e) => {
+          const known = e instanceof HttpError || e instanceof AnkiCallError || e instanceof DownloadError
+          if (!known) console.error(e)
+          now.error = known ? e.message : 'Something went wrong on the server'
+        },
+      )
+      .finally(() => {
+        release()
+        now.ended = Date.now()
+      })
+    return now
+  }
+
+  /** The one under way, or how the last one went, for a while. */
+  function lastDownload(account: Account): CardDownload | null {
+    const last = downloads.get(account.id)
+    if (last?.ended && Date.now() - last.ended > DOWNLOAD_KEPT) downloads.delete(account.id)
+    return downloads.get(account.id) ?? null
   }
 
   async function serveMedia(req: IncomingMessage, res: ServerResponse, name: string) {
@@ -758,7 +820,7 @@ export function createApp(opts: AppOptions): Server {
       if (req.method === 'POST' && url.pathname === '/api/voice/speak') return await serveVoice(req, res)
       await sendJson(req, res, await api(req, url))
     } catch (e) {
-      const status = e instanceof HttpError ? e.status : e instanceof ReviewConflict ? 409 : e instanceof VoiceBusy ? 429 : e instanceof AiError || e instanceof AlbedoError || e instanceof AnkiCallError || e instanceof VoiceError || e instanceof JishoError ? 502 : 500
+      const status = e instanceof HttpError ? e.status : e instanceof DownloadError ? 400 : e instanceof ReviewConflict ? 409 : e instanceof VoiceBusy ? 429 : e instanceof AiError || e instanceof AlbedoError || e instanceof AnkiCallError || e instanceof VoiceError || e instanceof JishoError ? 502 : 500
       if (status === 500) console.error(e)
       const message = status === 500 ? 'Something went wrong on the server' : (e as Error).message
       if (res.headersSent) res.destroy()

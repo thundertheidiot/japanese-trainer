@@ -1,5 +1,5 @@
 import type {
-  AiModels, AiTask, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, MarkedAnswer, JishoPage, PracticeSentence, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
+  AiModels, AiTask, CardDownload, CardImport, CardsState, DayDone, OwnPair, PairChange, PracticeConversation, CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, MarkedAnswer, JishoPage, PracticeSentence, ReviewState, ReviewEnd, ReviewStatus, ServerConfig, StoryEpisode, StoryRequest, StoryState, StorySteer, TutorChat, TutorEvent, TutorQuestion,
   ProgressState, StudyEvent, SyncRequest, SyncResponse, VoiceChange, VoiceRequest, VoiceState,
 } from '../../server/types'
 import { NoRoom, switchAccount } from './account'
@@ -273,6 +273,10 @@ export const cardsApi = {
   disconnect: () => call<CardsState>('/api/cards/sync/disconnect', {}),
   /** `replace`: the copy that gives way when the two don't match. */
   sync: (replace?: 'here' | 'there') => call<CardsState>('/api/cards/sync', { replace }),
+  /** Has the server get a deck from a link, so it doesn't go through this connection. Only starts it. */
+  download: (link: string, schedule: boolean) => call<{ download: CardDownload }>('/api/cards/download', { link, schedule }).then((r) => r.download),
+  /** The one under way or the last one, if that wasn't long ago. */
+  downloading: () => call<{ download: CardDownload | null }>('/api/cards/download').then((r) => r.download),
   /** Not `fetch`, which can't say how much has been sent. `sent` goes from 0 to 1. */
   import: (file: File, { schedule, whole }: { schedule: boolean; whole: boolean }, sent: (part: number) => void) =>
     new Promise<CardImport>((resolve, reject) => {

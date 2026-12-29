@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { skillId, type Skill } from '../../server/schedule'
-import type { CardsState, CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
+import type { CardDownload, CardsState, CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
 import type { AnkiNote } from '../lib/anki'
 
 /** Everything outside the app, for tests that open the whole of it (see app.ts): the server with its Anki and AI, and what happy-dom has no real version of. */
@@ -87,6 +87,8 @@ export class Fake {
   dictionary: JishoWord[] = [{ slug: '犬', common: true, jlpt: 5, forms: [{ text: '犬', reading: 'いぬ' }], senses: [{ meaning: 'hound', kind: 'Noun', notes: [], see: ['猫'] }] }]
   /** What the AI says about answers. */
   verdict: Omit<CheckResult, 'feedback'> = { verdict: 'correct', missedIds: [] }
+  /** What the server gets from a link. */
+  download: CardDownload | null = null
   /** Paths that only answer with an error, and its status. */
   readonly broken = new Map<string, number>()
 
@@ -144,6 +146,8 @@ export class Fake {
     },
     'GET /api/review/media': () => ({}),
     'GET /api/cards': () => this.#cards(),
+    'GET /api/cards/download': () => ({ download: this.download }),
+    'POST /api/cards/download': () => ({ download: (this.download = { name: 'example.com', got: 0, total: null, adding: false, ended: 0, error: '', done: null }) }),
     'POST /api/cards/deck': () => this.#cards(),
     'POST /api/cards/new': () => this.#cards(),
     'GET /api/ai/models': () => ({ models: ['some-model', 'other-model'], error: '', standard: 'some-model', chosen: {}, instructions: {} }),

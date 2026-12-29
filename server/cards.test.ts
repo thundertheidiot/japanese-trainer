@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import type { Server } from 'node:http'
+import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +10,7 @@ import { backUp } from './backup.ts'
 import { CardConflict, CardService } from './cards.ts'
 import { ankiReviews } from './learner.ts'
 import { Learners } from './learners.ts'
-import type { CardsState, ReviewState } from './types.ts'
+import type { CardDownload, CardsState, ReviewState } from './types.ts'
 
 const PROGRAM = process.env.CARDS_BIN || join(import.meta.dirname, '../cards/target/release/trainer-cards')
 const fixture = (name: string) => join(import.meta.dirname, '../cards/fixtures', name)
@@ -104,6 +104,23 @@ describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages m
     expect(log.byDay.reduce((n, d) => n + d.reviews, 0)).toBe(12)
     // Nothing of the upload stays.
     expect(readdirSync(service.folder(who.id)).filter((f) => f.startsWith('upload'))).toEqual([])
+  })
+
+  it('gets a deck from a link', async () => {
+    const other = createServer((_, res) => void res.end(readFileSync(fixture('scheduled.apkg'))))
+    await new Promise<void>((r) => other.listen(0, '127.0.0.1', r))
+    try {
+      await post('/api/cards/download', { link: `http://127.0.0.1:${(other.address() as AddressInfo).port}/kaishi.apkg`, schedule: true })
+      const state = async () => ((await (await fetch(`${base}/api/cards/download`)).json()) as { download: CardDownload }).download
+      await vi.waitFor(async () => expect((await state()).ended).toBeGreaterThan(0), { timeout: 10_000 })
+      expect(await state()).toMatchObject({ name: 'kaishi.apkg', error: '', done: { found: 25, added: 25, updated: 0 } })
+      expect(await cards()).toMatchObject({ decks: [{ name: DECK, cards: 25 }], reviewDeck: DECK })
+      const { call, file } = learners.of(who).cards
+      expect(await call('findNotes', { query: '-is:new' })).toHaveLength(12)
+      expect((await file('inu.mp3'))?.toString()).toBe('not really a recording')
+    } finally {
+      other.close()
+    }
   })
 
   it('leaves the schedule behind when asked to, and keeps progress when a deck is imported again', async () => {

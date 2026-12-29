@@ -248,6 +248,10 @@ collection per account and closes those nobody has used for half an hour. `CARDS
 - When everything is reviewed, **More new cards today** goes on with as many as you say. That is Anki's own custom study: it's for today only, and the number of new cards a day stays the same.
 - An answer sent twice counts once, and the device that starts reviewing last takes over. When it isn't certain that an answer was saved, the
   session ends, and starting again shows where the cards really are (`server/review.ts`).
+- **A link** to an .apkg file adds a deck without sending it through your connection: the server downloads it (`server/download.ts`), and goes on when you leave the page
+  or lose the connection. `POST /api/cards/download` only starts it, and `GET` says how far it is, or for ten minutes how it went. The link has to be the file's own, not a page
+  with a download button. A .colpkg is refused, as it would replace everything. The download comes from inside your network, so as with sync servers, links from members have to lead to a
+  public IPv4 address, after redirects too; the owner's can lead anywhere. With `allowedNetworks` set, only what is in there can be reached.
 - Uploads can be large (Kaishi 1.5k is 109 MB), so a proxy has to let them through, but only at `/api/cards/import` and without storing them
   first: nginx would otherwise fill its disk with 2 GB from anybody, before the trainer can ask for a login. See [On a NixOS server](#on-a-nixos-server) for how; elsewhere up to 10 MB is enough.
 

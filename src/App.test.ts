@@ -853,6 +853,71 @@ describe('the settings', () => {
     expect([hidden(), fake.count('/api/ai/instructions')]).toEqual([[false], tried])
   })
 
+  it('add a deck from a link, which goes on without them', async () => {
+    const reload = vi.spyOn(location, 'reload').mockReturnValue()
+    const second = async () => {
+      vi.advanceTimersByTime(1000)
+      await quiet()
+    }
+    await openApp(fake)
+    await press('Settings')
+    await press('Cards')
+    const field = () => document.querySelector<HTMLInputElement>('input[type=url]')!
+    const add = async () => {
+      field().value = 'https://example.com/kaishi.apkg'
+      field().dispatchEvent(new Event('input', { bubbles: true }))
+      await quiet()
+      await press('Add from link')
+    }
+    await add()
+    expect(fake.requests.at(-1)).toMatchObject({ path: '/api/cards/download', body: { link: 'https://example.com/kaishi.apkg', schedule: true } })
+    expect(field().disabled).toBe(true)
+    Object.assign(fake.download!, { name: 'kaishi.apkg', got: 50, total: 200 })
+    await second()
+    expect(text()).toContain('kaishi.apkg: Downloading, 25%')
+    // Without a connection it waits for one.
+    fake.broken.set('/api/cards/download', 502)
+    await second()
+    expect(text()).toContain('Downloading, 25%')
+    fake.broken.clear()
+    // Leaving is fine, and coming back shows how far it is.
+    await key('Escape')
+    expect([hidden(), reload.mock.calls.length]).toEqual([[false], 0])
+    fake.download!.got = 100
+    await press('Settings')
+    await press('Cards')
+    expect(text()).toContain('Downloading, 50%')
+    Object.assign(fake.download!, { ended: Date.now(), error: 'example.com answered 404.' })
+    await second()
+    expect(text()).toContain('kaishi.apkg: example.com answered 404.')
+    await add()
+    Object.assign(fake.download!, { ended: Date.now(), done: { found: 3, added: 3, updated: 0 } })
+    await second()
+    expect(text()).toContain('3 notes added')
+    // The app has to look the words up again.
+    await key('Escape')
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('follow a download whose start was not confirmed', async () => {
+    await openApp(fake)
+    await press('Settings')
+    await press('Cards')
+    fake.download = { name: 'kaishi.apkg', got: 1, total: 2, adding: false, ended: 0, error: '', done: null }
+    const start = fake.replies['POST /api/cards/download']
+    fake.replies['POST /api/cards/download'] = () => {
+      throw new Error('lost')
+    }
+    const field = document.querySelector<HTMLInputElement>('input[type=url]')!
+    field.value = 'https://example.com/kaishi.apkg'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await quiet()
+    await press('Add from link')
+    expect(text()).toContain('Downloading, 50%')
+    expect(document.querySelector('.page [role=alert]')).toBeNull()
+    fake.replies['POST /api/cards/download'] = start
+  })
+
   it('show what is stored again when changing the cards fails', async () => {
     fake.broken.set('/api/cards/new', 500)
     await openApp(fake)

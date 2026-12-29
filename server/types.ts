@@ -207,6 +207,24 @@ export interface CardImport {
   updated: number
 }
 
+/** A deck that the server gets from a link by itself. */
+export interface CardDownload {
+  /** Of the file, or of the server until that is known. */
+  name: string
+  /** Bytes. */
+  got: number
+  /** Null when the other server doesn't say. */
+  total: number | null
+  /** It has arrived, and Anki is taking it in. */
+  adding: boolean
+  /** When it was over, 0 before. */
+  ended: number
+  /** Why it failed, or ''. */
+  error: string
+  /** Null until it worked. */
+  done: CardImport | null
+}
+
 export interface StudyWord {
   id: string
   text: string

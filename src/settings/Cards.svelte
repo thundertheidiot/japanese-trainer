@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import type { CardImport, CardsState } from '../../server/types'
-  import { cardsApi } from '../lib/server.svelte'
+  import type { CardDownload, CardImport, CardsState } from '../../server/types'
+  import { cardsApi, ServerError } from '../lib/server.svelte'
   import { settingsPage, track } from './page.svelte'
   import Sync from './Sync.svelte'
 
@@ -18,6 +18,13 @@
   /** How much of the file has been sent, from 0 to 1. */
   let sent = $state<number | null>(null)
   let done = $state<CardImport | null>(null)
+  let link = $state('')
+  /** What the server gets from a link. It goes on when this page is left. */
+  let download = $state.raw<CardDownload | null>(null)
+  const loading = $derived(!!download && !download.ended)
+  /** Something is being added. */
+  const adding = $derived(sent !== null || loading)
+  const added = $derived(done ?? download?.done)
 
   const file = $derived(files?.[0])
   const whole = $derived(!!file && /\.colpkg$/i.test(file.name))
@@ -39,7 +46,60 @@
       error = message(e)
     }
   }
-  onMount(() => void (reviewing || load()))
+  let left = false
+  /** Only the newest look counts. */
+  let looks = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  onMount(() => {
+    if (!reviewing) void load().then(look)
+    return () => {
+      left = true
+      clearTimeout(timer)
+    }
+  })
+
+  /** Follows a download, also one that was started before this page was opened. */
+  async function look() {
+    clearTimeout(timer)
+    const mine = ++looks
+    const followed = loading
+    try {
+      const now = await cardsApi.downloading()
+      // First, so that it's tried again if this gets lost.
+      const after = now?.done ? await cardsApi.state() : cards
+      if (left || mine !== looks) return
+      download = now
+      cards = after
+      if (followed && !now) error = 'The server stopped before the deck was added. Try again.'
+      // One from before the app was loaded is in it already.
+      if (now?.done && (followed || now.ended > performance.timeOrigin)) settingsPage.changed = true
+    } catch (e) {
+      // The connection may come back, and the download doesn't need it.
+      if (e instanceof ServerError && e.status === 401) return
+    }
+    if (loading && !left && mine === looks) timer = setTimeout(look, 1000)
+  }
+
+  async function addLink(e: SubmitEvent) {
+    e.preventDefault()
+    if (waiting || adding) return
+    error = ''
+    done = null
+    looks++
+    try {
+      download = await cardsApi.download(link, schedule)
+      link = ''
+      timer = setTimeout(look, 1000)
+    } catch (e) {
+      error = message(e)
+      // It may have started, and only the reply got lost.
+      await look()
+      if (loading) error = ''
+    }
+  }
+
+  const progress = ({ got, total, adding }: CardDownload) =>
+    adding ? 'Adding the cards…' : total ? `Downloading, ${Math.floor((got / total) * 100)}%` : `Downloading, ${(got / 1e6).toFixed(1)} MB`
 
   /** Throws when it doesn't work. Leaving waits for it. */
   function write(change: () => Promise<CardsState>): Promise<void> {
@@ -70,9 +130,10 @@
   }
 
   async function add() {
-    if (!file || waiting || sent !== null) return
+    if (!file || waiting || adding) return
     error = ''
     done = null
+    download = null
     sent = 0
     settingsPage.importing = true
     try {
@@ -99,18 +160,18 @@
   {#if cards?.decks.length}
     {#key reset}
       <label class="line"><span class="name">Deck to review</span>
-        <select value={cards.reviewDeck} disabled={sent !== null} onchange={(e) => { const deck = e.currentTarget.value; void set(() => cardsApi.reviewFrom(deck)) }}>
+        <select value={cards.reviewDeck} disabled={adding} onchange={(e) => { const deck = e.currentTarget.value; void set(() => cardsApi.reviewFrom(deck)) }}>
           {#each cards.decks as d (d.name)}<option value={d.name}>{d.name.replaceAll('::', ' › ')} ({d.cards})</option>{/each}
         </select>
       </label>
       {#if current && current.newPerDay !== null}
         <label class="line new"><span class="name">New cards a day</span>
-          <input type="number" min="0" max="999" inputmode="numeric" value={current.newPerDay} disabled={sent !== null || waiting > 0} onchange={(e) => setNew(current.name, e.currentTarget)} />
+          <input type="number" min="0" max="999" inputmode="numeric" value={current.newPerDay} disabled={adding || waiting > 0} onchange={(e) => setNew(current.name, e.currentTarget)} />
         </label>
       {/if}
     {/key}
   {:else if cards}
-    <p>No cards yet. <a href="https://github.com/donkuri/Kaishi/releases" target="_blank" rel="noreferrer">Kaishi 1.5k</a> is a good first deck. Download the .apkg file and add it here.</p>
+    <p>No cards yet. <a href="https://github.com/donkuri/Kaishi/releases" target="_blank" rel="noreferrer">Kaishi 1.5k</a> is a good first deck. Copy the link of its .apkg file and paste it below.</p>
   {:else if !error}
     <p class="muted" role="status">Looking up your decks…</p>
   {/if}
@@ -119,20 +180,31 @@
   {#if cards}
     <h3>Add cards from Anki</h3>
     <p class="muted">A deck (.apkg) or your whole collection (.colpkg), exported with scheduling and media.</p>
-    <input type="file" accept=".apkg,.colpkg" aria-label="File from Anki" bind:files bind:this={input} disabled={sent !== null} />
+    <input type="file" accept=".apkg,.colpkg" aria-label="File from Anki" bind:files bind:this={input} disabled={adding} />
     {#if file && whole}
       {#if total}<p><strong>This replaces the {total} cards you have here, and their history.</strong></p>{/if}
     {:else if file}
-      <label class="check"><span>Keep the review history from Anki<small>Otherwise all cards start as new</small></span><input type="checkbox" bind:checked={schedule} disabled={sent !== null} /></label>
+      {@render keep()}
     {/if}
     {#if file}
-      <div class="buttons"><button class="btn" disabled={sent !== null || waiting > 0} onclick={add}>{sent === null ? (whole && total ? 'Replace my cards' : 'Add') : sent < 1 ? `Sending, ${Math.round(sent * 100)}%` : 'Adding the cards…'}</button></div>
+      <div class="buttons"><button class="btn" disabled={adding || waiting > 0} onclick={add}>{sent === null ? (whole && total ? 'Replace my cards' : 'Add') : sent < 1 ? `Sending, ${Math.round(sent * 100)}%` : 'Adding the cards…'}</button></div>
     {/if}
-    {#if done}<p role="status">{done.added} {done.added === 1 ? 'note' : 'notes'} added{done.updated ? `, ${done.updated} updated` : ''}.{#if cards.reviewDeck}{' '}Reviews are from {cards.reviewDeck.replaceAll('::', ' › ')}.{/if}</p>{/if}
+    <form onsubmit={addLink}>
+      <label class="field"><span>Or a link to a deck (.apkg)</span><input class="text-input" type="url" bind:value={link} placeholder="https://example.com/deck.apkg" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" required disabled={adding} /></label>
+      {#if link && (!file || whole)}{@render keep()}{/if}
+      {#if link}<div class="buttons"><button class="btn" disabled={adding || waiting > 0}>Add from link</button></div>{/if}
+    </form>
+    {#if download && loading}<p role="status">{download.name}: {progress(download)}<small>The server does this by itself, so you can leave this page.</small></p>
+    {:else if download?.error}<p class="bad" role="alert">{download.name}: {download.error}</p>{/if}
+    {#if added}<p role="status">{added.added} {added.added === 1 ? 'note' : 'notes'} added{added.updated ? `, ${added.updated} updated` : ''}.{#if cards.reviewDeck}{' '}Reviews are from {cards.reviewDeck.replaceAll('::', ' › ')}.{/if}</p>{/if}
 
-    <Sync sync={cards.sync} {total} {write} blocked={sent !== null || waiting > 0} onlook={(now) => (cards = now)} />
+    <Sync sync={cards.sync} {total} {write} blocked={adding || waiting > 0} onlook={(now) => (cards = now)} />
   {/if}
 {/if}
+
+{#snippet keep()}
+  <label class="check"><span>Keep the review history from Anki<small>Otherwise all cards start as new</small></span><input type="checkbox" bind:checked={schedule} disabled={adding} /></label>
+{/snippet}
 
 <style>
   /* Looks like the text it is on the other lines, but this one is typed in. */
