@@ -53,7 +53,7 @@ it('goes on after a reply that makes no sense', async () => {
   service.stop()
 })
 
-// Building it takes Rust; CI sets CARDS_BIN, so there it can't be forgotten.
+// Building it takes Rust; `nix flake check` sets CARDS_BIN, so there it can't be forgotten.
 describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages made by Anki itself', () => {
   let service: CardService
   let learners: Learners

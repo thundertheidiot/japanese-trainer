@@ -21,8 +21,9 @@ npm run check    # type check
 npm test         # unit tests
 ```
 
-`nix develop` gives you a shell with Node, npm, and what building `cards/` takes: Rust and protoc. GitHub runs the tests, the type check and the build on every push (`.github/workflows/check.yml`);
-`nix flake check` is only run by hand.
+`nix develop` gives you a shell with Node, npm, and what building `cards/` takes: Rust and protoc. `nix flake check -L` runs everything: all
+tests with nothing skipped, the type check (`nix/checks.nix`), the Rust tests, the build, and the VMs (`nix/test.nix`). GitHub does that on every push (`.github/workflows/check.yml`).
+When it passes on `main`, nixdots is asked to update its `japanese-trainer` input, which opens a pull request there. That takes a `PAT_TOKEN` secret that may run workflows in nixdots.
 
 `src/App.test.ts` opens the whole app in happy-dom and goes through the day's session as you would, by the names of buttons. Only what is outside the app is
 fake: `src/testing/fake.ts` answers every request, and can hold a reply back until the test lets it go. A test fails when the app asks for something the fake
@@ -285,10 +286,10 @@ In AnkiDroid it goes under **Settings › Sync › Custom sync server**.
 - After connecting to another sync server, or as another user, all recordings are compared again. `collection.media-of` says whose the last ones were.
 
 The code is in `cards/src/sync.rs`, with Anki's own client, and `server/sync.ts`. `server/sync.test.ts` tries it against the real server when `ANKI_SYNC_SERVER` names that program,
-as does the VM test.
+as `nix flake check` does.
 
 The Anki version is in `cards/Cargo.toml` and `nix/cards.nix`; change both, and the hash. The packages in `cards/fixtures/` were made by Anki itself with `make.py`, and
-`server/cards.test.ts` runs the real program on them. It's skipped when the program isn't built, except where `CARDS_BIN` is set, as on GitHub.
+`server/cards.test.ts` runs the real program on them. It's skipped when the program isn't built, except where `CARDS_BIN` is set, as in `nix flake check`.
 
 ### For AI agents
 

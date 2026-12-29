@@ -10,28 +10,43 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      # Naming it also makes the tests insist on it.
-      CARDS_BIN: ${{ github.workspace }}/cards/target/release/trainer-cards
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: npm
+          persist-credentials: false
+      # Also turns on KVM, which the VM test needs.
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      # Anki takes most of the time to build and rarely changes. Everything else comes from cache.nixos.org.
       - uses: actions/cache@v5
+        id: cards
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            cards/target
-          key: cards-${{ hashFiles('cards/Cargo.lock', 'cards/src/**') }}
-          restore-keys: cards-
-      - run: sudo apt-get install -y protobuf-compiler
-      - run: cargo build --release --locked --manifest-path cards/Cargo.toml
-      - run: cargo test --release --locked --manifest-path cards/Cargo.toml
-      - run: npm ci
-      - run: npm test
-      - run: npm run check
-      - run: npm run build
+          path: ~/cards-store
+          key: cards-nix-${{ hashFiles('flake.lock', 'nix/cards.nix', 'cards/Cargo.*', 'cards/src/**') }}
+      - name: Take the built cards program from the cache
+        if: steps.cards.outputs.cache-hit == 'true'
+        run: nix copy --no-check-sigs --from "file://$HOME/cards-store" "$(nix eval --raw .#cards.outPath)"
+      - run: nix build .#cards --no-link --print-build-logs
+      - name: Keep the built cards program
+        if: steps.cards.outputs.cache-hit != 'true'
+        run: nix copy --to "file://$HOME/cards-store" .#cards
+      - run: nix flake check --print-build-logs
+
+  # Opens a pull request there with the new version, once it builds with that nixpkgs.
+  update-nixdots:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Update japanese-trainer in nixdots
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+        run: |
+          gh workflow run build-package.yaml \
+            --repo thundertheidiot/nixdots \
+            --ref main \
+            -f package=nixosConfigurations.server2.config.services.japanese-trainer.package \
+            -f flake-input=japanese-trainer

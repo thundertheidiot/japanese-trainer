@@ -38,8 +38,6 @@ rustPlatform.buildRustPackage {
     ln -s ${anki}/proto ${anki}/ftl "$NIX_BUILD_TOP/"
     ln -s ${anki}/.version "$NIX_BUILD_TOP/cargo-vendor-dir/"
   '';
-  # server/cards.test.ts tests it, through the server.
-  doCheck = false;
   meta = {
     mainProgram = "trainer-cards";
     license = lib.licenses.agpl3Plus;

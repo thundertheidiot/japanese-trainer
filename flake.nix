@@ -19,6 +19,11 @@
         };
       });
       nixosModules.default = import ./nix/module.nix self;
-      checks = forAll (pkgs: { vm = import ./nix/test.nix { inherit self pkgs; }; });
+      checks = forAll (pkgs:
+        let packages = self.packages.${pkgs.stdenv.hostPlatform.system};
+        in {
+          tests = pkgs.callPackage ./nix/checks.nix { japanese-trainer = packages.default; trainer-cards = packages.cards; };
+          vm = import ./nix/test.nix { inherit self pkgs; };
+        });
     };
 }
