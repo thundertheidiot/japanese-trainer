@@ -47,13 +47,29 @@ it('backs up the others when one cannot be opened, and tries again an hour later
     await vi.waitFor(() => expect(copies()).toHaveLength(1))
     expect(log).toHaveBeenCalledOnce()
     rmSync(join(dir, 'good'), { recursive: true })
-    // The first round may still be ending.
-    await new Promise((r) => setTimeout(r, 20))
-    vi.advanceTimersByTime(60 * 60_000)
-    await vi.waitFor(() => expect(copies()).toHaveLength(1))
+    await vi.waitFor(() => {
+      // The first round may still be ending, and then this one does nothing.
+      vi.advanceTimersByTime(60 * 60_000)
+      expect(copies()).toHaveLength(1)
+    })
   } finally {
     vi.clearAllTimers()
     vi.useRealTimers()
     log.mockRestore()
   }
+})
+
+it('keeps two weeks', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'trainer-'))
+  const store = new Store(':memory:')
+  for (let i = 0; i < 16; i++) await backUp(store, dir, NOW + i * DAY)
+  expect(readdirSync(dir)).toHaveLength(14)
+})
+
+it("doesn't take a copy that broke off for one", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'trainer-'))
+  const full = { copyTo: async (path: string) => (writeFileSync(path, 'half'), Promise.reject(new Error('disk full'))) }
+  await expect(backUp(full, dir, NOW)).rejects.toThrow('disk full')
+  expect(readdirSync(dir).filter((f) => f.endsWith('.db'))).toEqual([])
+  expect(await backUp(new Store(':memory:'), dir, NOW)).not.toBeNull()
 })

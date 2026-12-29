@@ -230,3 +230,41 @@ it("takes the owner's name once, and never from somebody else afterwards", () =>
   // The same subject at another login server is somebody else.
   expect(accounts.login({ issuer: 'j', subject: 'u1', name: 'x' }).tier).toBe('member')
 })
+
+it('ends a login after a while', async () => {
+  const cookie = cookieOf(await logIn(), 'session')
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 400 * 24 * 3600_000 })
+  expect((await get('/api/profile', { cookie })).status).toBe(401)
+})
+
+it('takes no answers that somebody else left in this browser', async () => {
+  const cookie = cookieOf(await logIn(), 'session')
+  const account = ((await (await get('/api/config', { cookie })).json()) as ServerConfig).login!.account
+  const send = async (account: string | null) => (await fetch(`${base}/api/sync`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ rows: {}, events: [], account }) })).status
+  expect([await send(account), await send('somebody')]).toEqual([200, 409])
+})
+
+it('speaks for nobody without a login', async () => {
+  expect((await fetch(`${base}/api/voice/speak`, { method: 'POST', body: '{}' })).status).toBe(401)
+})
+
+it("doesn't let another site log you out", async () => {
+  const cookie = cookieOf(await logIn(), 'session')
+  expect((await fetch(`${base}/auth/logout`, { method: 'POST', headers: { cookie, origin: 'http://evil.example' } })).status).toBe(403)
+  expect((await get('/api/profile', { cookie })).status).toBe(200)
+})
+
+it('keeps agents out when there is a login but no token for them', async () => {
+  const at = await listen(createApp({ accounts, learners: { of: () => { throw new Error('nobody') } }, staticDir: '/nonexistent', ai: null, auth: { account: () => null } as never }))
+  expect((await fetch(`${at}/mcp`, { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"ping"}' })).status).toBe(401)
+})
+
+it('sets cookies that scripts and other hosts have nothing of', async () => {
+  const cookies = async (publicUrls: string[]) => {
+    const auth = new Oidc({ issuer, clientId: 'trainer', clientSecret: 's3cret', publicUrls }, accounts)
+    const at = await listen(createServer((req, res) => void auth.login(req, res)))
+    return (await fetch(at, { redirect: 'manual' })).headers.getSetCookie()
+  }
+  expect(await cookies(['https://trainer.example'])).toEqual([expect.stringMatching(/^__Host-trainer-login=.+; Path=\/; HttpOnly; SameSite=Lax; .*; Secure$/)])
+  expect((await logIn()).headers.getSetCookie()[0]).toMatch(/^trainer-session=.+; HttpOnly; SameSite=Lax/)
+})

@@ -153,6 +153,9 @@ pub fn media(dir: &Path, params: &Value) -> Outcome {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
     use super::*;
 
     #[test]
@@ -170,12 +173,54 @@ mod tests {
         }
     }
 
+    /// How often somebody connects while this logs in. They are only hung up on, or sent on to `to`.
+    fn visits(url: &str, listener: &TcpListener, private: bool, to: Option<&str>) -> usize {
+        listener.set_nonblocking(true).unwrap();
+        let params = json!({ "url": url, "username": "a", "password": "b", "private": private });
+        let asking = std::thread::spawn(move || login(&params).unwrap_err());
+        let mut came = 0;
+        loop {
+            let done = asking.is_finished();
+            while let Ok((mut stream, _)) = listener.accept() {
+                came += 1;
+                if let Some(to) = to {
+                    stream.set_nonblocking(false).unwrap();
+                    let _ = stream.read(&mut [0; 4096]);
+                    let _ = write!(stream, "HTTP/1.1 302 x\r\nlocation: {to}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+                }
+            }
+            if done {
+                return came;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn listen() -> (TcpListener, u16) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        (listener, port)
+    }
+
     #[test]
     fn stays_out_of_the_own_network_unless_allowed() {
-        for address in ["http://127.0.0.1:9/", "http://[::1]:9/", "http://localhost:9/", "http://2130706433:9/", "http://0x7f.1:9/", "http://[2606:4700::1111]:9/"] {
-            let params = json!({ "url": address, "username": "a", "password": "b", "private": false });
-            let e = login(&params).unwrap_err().message;
-            assert!(e.contains("public IPv4 address") || e.contains("network error"), "{address}: {e}");
+        let (listener, port) = listen();
+        for host in ["127.0.0.1", "localhost", "2130706433", "0x7f.1"] {
+            let url = format!("http://{host}:{port}/");
+            assert_eq!(visits(&url, &listener, false, None), 0, "{host}");
+            assert!(visits(&url, &listener, true, None) > 0, "{host}");
         }
+        for host in ["[::1]", "[2606:4700::1111]"] {
+            let params = json!({ "url": format!("http://{host}:9/"), "username": "a", "password": "b", "private": false });
+            assert!(login(&params).unwrap_err().message.contains("public IPv4 address"), "{host}");
+        }
+    }
+
+    #[test]
+    fn is_not_sent_on_to_somewhere_else() {
+        let ((first, port), (second, other)) = (listen(), listen());
+        second.set_nonblocking(true).unwrap();
+        assert!(visits(&format!("http://127.0.0.1:{port}/"), &first, true, Some(&format!("http://127.0.0.1:{other}/"))) > 0);
+        assert!(second.accept().is_err());
     }
 }

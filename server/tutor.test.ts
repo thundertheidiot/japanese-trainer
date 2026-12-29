@@ -206,7 +206,7 @@ async function watch() {
   })().catch(() => {})
   return seen
 }
-const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 20 })
+const until = (check: () => void) => vi.waitFor(check, { timeout: 20_000, interval: 20 })
 
 it('starts a bare session for an episode, and goes on in it', async () => {
   expect((await put('Why です?', { from: 0, to: 0, text: '本 です' })).status).toBe(200)

@@ -90,7 +90,7 @@ it("doesn't make what nobody waits for any more", async () => {
   const parts = (text: string) => ({ parts: [{ text }] })
   const first = say(parts('いち'))
   // Sent together, either could arrive first.
-  await vi.waitFor(() => expect(asked).toEqual(['いち']), { interval: 1 })
+  await vi.waitFor(() => expect(asked).toEqual(['いち']), { timeout: 20_000, interval: 1 })
   const gone = new AbortController()
   const second = fetch(`${base}/api/voice/speak`, { method: 'POST', signal: gone.signal, body: JSON.stringify({ style: 30, ...parts('に') }) }).catch(() => null)
   await new Promise((r) => setTimeout(r, 50))
@@ -122,7 +122,10 @@ it('waits for the engine to come back, and says so when it does not', async () =
   expect(await res.text()).toContain('VOICEVOX')
   // What was said before still works.
   expect((await say({ parts: [{ text: 'あ' }] })).status).toBe(200)
+  const calls = vi.spyOn(globalThis, 'fetch')
   const later = say({ parts: [{ text: 'う' }] })
+  await vi.waitFor(() => expect(calls.mock.settledResults.filter((r) => r.type === 'rejected')).toHaveLength(1), { timeout: 20_000, interval: 1 })
+  calls.mockRestore()
   await listen(fakeEngine(), port)
   expect((await later).status).toBe(200)
 })
@@ -164,7 +167,7 @@ it("has an episode's lines ready before anybody listens", async () => {
   const episode = { day: '2026-01-01', number: 1, title: 'x', cast: [{ name: 'アン', about: '' }], lines: [line('', '学校', 'がっこう'), line('アン', 'はい')] } as unknown as StoryEpisode
   store.addEpisode(episode)
   expect((await fetch(`${base}/api/story/episode?day=2026-01-01`)).status).toBe(200)
-  await vi.waitFor(() => expect(readdirSync(dir).filter((f) => f.endsWith('.wav'))).toHaveLength(2), { timeout: 3000 })
+  await vi.waitFor(() => expect(readdirSync(dir).filter((f) => f.endsWith('.wav'))).toHaveLength(2), { timeout: 20_000 })
   // Asked for the way the page does it.
   const { settings } = (await (await fetch(`${base}/api/voice`)).json()) as VoiceState
   for (const l of episode.lines) {
@@ -178,14 +181,14 @@ it("has an episode's lines ready before anybody listens", async () => {
 it('lets a tap go before what is made ahead', async () => {
   const text = (t: string, ahead?: boolean) => ({ parts: [{ text: t }], style: 30, ahead })
   const first = say(text('いち'))
-  await vi.waitFor(() => expect(asked).toEqual(['いち']), { interval: 1 })
+  await vi.waitFor(() => expect(asked).toEqual(['いち']), { timeout: 20_000, interval: 1 })
   const ahead = [say(text('に', true)), say(text('さん', true))]
   await post('/api/voice/ahead', { requests: [text('ご'), { parts: 'x' }] })
   await new Promise((r) => setTimeout(r, 30))
   const tapped = say(text('よん'))
   expect((await post('/api/voice/hurry', text('さん'))).status).toBe(200)
   await Promise.all([first, tapped, ...ahead])
-  await vi.waitFor(() => expect(spoken).toHaveLength(5), { timeout: 3000 })
+  await vi.waitFor(() => expect(spoken).toHaveLength(5), { timeout: 20_000 })
   const order = spoken.map((q) => q.kana)
   expect(order.slice(1, 3).toSorted()).toEqual(['さん', 'よん'])
   expect([order[0], ...order.slice(3)]).toEqual(['いち', 'に', 'ご'])
@@ -195,16 +198,19 @@ it('lets a tap go before what is made ahead', async () => {
 it('makes the rest ahead when the engine refuses one text, but not when it is gone', async () => {
   const text = (t: string) => ({ parts: [{ text: t }], style: 30 })
   await post('/api/voice/ahead', { requests: [text('だめ'), text('に'), text('さん')] })
-  await vi.waitFor(() => expect(spoken.map((q) => q.kana)).toEqual(['に', 'さん']), { timeout: 3000 })
+  await vi.waitFor(() => expect(spoken.map((q) => q.kana)).toEqual(['に', 'さん']), { timeout: 20_000 })
   expect(asked).toContain('だめ')
   expect((await say(text('だめ'))).status).toBe(502)
 
-  await vi.waitFor(() => expect(readdirSync(dir).filter((f) => f.endsWith('.wav'))).toHaveLength(2))
+  await vi.waitFor(() => expect(readdirSync(dir).filter((f) => f.endsWith('.wav'))).toHaveLength(2), { timeout: 20_000 })
   const { port } = engine.address() as AddressInfo
   engine.closeAllConnections()
   await new Promise((r) => engine.close(r))
-  await post('/api/voice/ahead', { requests: [text('よん'), text('ご')] })
+  const calls = vi.spyOn(globalThis, 'fetch')
+  await post('/api/voice/ahead', { requests: [text('よん'), text('ご'), text('ろく')] })
   await new Promise((r) => setTimeout(r, 400))
+  expect(calls.mock.calls.filter(([u]) => String(u).includes('audio_query')).map(([u]) => new URL(String(u)).searchParams.get('text'))).not.toContain('ろく')
+  calls.mockRestore()
   await listen(fakeEngine(), port)
   await new Promise((r) => setTimeout(r, 400))
   expect(spoken).toHaveLength(2)

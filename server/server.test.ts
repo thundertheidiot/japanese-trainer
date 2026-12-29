@@ -21,6 +21,21 @@ describe('Store', () => {
   const DAY = 24 * 60 * 60 * 1000
   const sync = (s: Store, req: Partial<Parameters<Store['sync']>[0]>) => s.sync({ resets: {}, rows: {}, events: [], ...req }).rows
 
+  it('takes over all of a sync or nothing', () => {
+    const s = new Store(':memory:')
+    sync(s, { rows: { a: { last: 1, stat: stat(1) } } })
+    const broken = event('u', { prompt: {} as string })
+    expect(() => sync(s, { resets: { a: 2 }, events: [broken] })).toThrow()
+    expect(sync(s, {}).a.stat).toEqual(stat(1))
+  })
+
+  it('believes a newer answer rather than an older "I know this"', () => {
+    const s = new Store(':memory:')
+    sync(s, { rows: { a: { last: 10, stat: stat(10) } } })
+    expect(sync(s, { known: { a: 5 } }).a.stat).toEqual(stat(10))
+    expect(sync(s, { known: { a: 15 } }).a.stat).not.toEqual(stat(10))
+  })
+
   it('adds answers from a device that had not caught up to the progress it has', () => {
     const s = new Store(':memory:')
     const old = { box: 5, due: 20 * DAY, seen: 7, misses: 1, last: DAY }
@@ -194,7 +209,9 @@ describe('HTTP', () => {
 
   it('passes only read actions on to Anki', async () => {
     expect(await (await post('/api/anki', { action: 'deckNames' })).json()).toEqual({ result: ['Deck'], error: null })
-    expect(((await (await post('/api/anki', { action: 'deleteDecks' })).json()) as { error: string }).error).toBe('unsupported action')
+    // The last ones are the cards service's own, for the server alone.
+    for (const action of ['deleteDecks', 'answer', 'undo', 'importCollection', 'importPackage', 'copyTo', 'newPerDay', 'moreNew', 'sync'])
+      expect(((await (await post('/api/anki', { action })).json()) as { error: string }).error, action).toBe('unsupported action')
     expect(ankiCalls).toEqual(['deckNames'])
   })
 

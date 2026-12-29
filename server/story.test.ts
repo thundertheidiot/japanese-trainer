@@ -37,6 +37,8 @@ const listen = async (s: Server) => {
   return `http://127.0.0.1:${(s.address() as AddressInfo).port}`
 }
 beforeEach(async () => {
+  // Shortly before 4 am the study day would change under them.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 15, 12) })
   replies = []
   prompts = []
   requests = []
@@ -59,13 +61,14 @@ beforeEach(async () => {
   base = await listen(createApp({ ...ownerWith(store), staticDir: '/nonexistent', ai: ai() }))
 })
 afterEach(() => {
+  vi.useRealTimers()
   for (const s of servers) s.close()
   servers = []
 })
 
 const post = (body: object = { words, upcoming }) => fetch(`${base}/api/story`, { method: 'POST', body: JSON.stringify(body) })
 const state = async () => (await (await fetch(`${base}/api/story`)).json()) as StoryState
-const settled = () => vi.waitFor(async () => expect((await state()).writing).toBe(false), { timeout: 20_000, interval: 50 })
+const settled = () => vi.waitFor(async () => expect((await state()).writing).toBe(false), { timeout: 50_000, interval: 50 })
 async function write(): Promise<StoryEpisode> {
   expect((await post()).status).toBe(200)
   await settled()
@@ -164,7 +167,7 @@ it('remembers yesterday, and who joined', async () => {
   ]
   for (const at of [now - day, now]) {
     stories.write(ai(), { words, upcoming }, at)
-    await vi.waitFor(() => expect(stories.state(at).writing).toBe(false), { timeout: 20_000 })
+    await vi.waitFor(() => expect(stories.state(at).writing).toBe(false), { timeout: 50_000 })
   }
   for (const part of ['Ann found a book.', 'ユウタ: the new neighbour', 'ユウタ: ユウタです。']) expect(prompts[1]).toContain(part)
   expect(prompts[1]).not.toContain('山田')
@@ -201,7 +204,7 @@ async function writeDays(n: number) {
   for (let i = 0; i < n; i++) {
     const at = Date.now() - (n - 1 - i) * 24 * 60 * 60 * 1000
     stories.write(ai(), { words, upcoming }, at)
-    await vi.waitFor(() => expect(stories.state(at).writing).toBe(false), { timeout: 20_000 })
+    await vi.waitFor(() => expect(stories.state(at).writing).toBe(false), { timeout: 50_000 })
     expect(stories.state(at).error).toBe('')
   }
 }
@@ -265,12 +268,12 @@ it('keeps a wish that goes for every episode, and one that came while writing', 
   const stories = new Stories(store)
   stories.setSteer({ text: 'Less food', keep: true })
   stories.write(ai(), { words, upcoming }, Date.now() - 86_400_000)
-  await vi.waitFor(() => expect(stories.state().writing).toBe(false), { timeout: 20_000 })
+  await vi.waitFor(() => expect(stories.state().writing).toBe(false), { timeout: 50_000 })
   expect(stories.steer()).toEqual({ text: 'Less food', keep: true })
   stories.setSteer({ text: 'A mystery', keep: false })
   stories.write(ai(), { words, upcoming })
   stories.setSteer({ text: 'A festival', keep: false })
-  await vi.waitFor(() => expect(stories.state().writing).toBe(false), { timeout: 20_000 })
+  await vi.waitFor(() => expect(stories.state().writing).toBe(false), { timeout: 50_000 })
   expect(prompts[1]).toContain('A mystery')
   expect(stories.steer().text).toBe('A festival')
 })

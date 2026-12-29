@@ -3,7 +3,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Accounts, type Account } from './accounts.ts'
 import { createApp } from './app.ts'
 import { backUp } from './backup.ts'
@@ -65,6 +65,9 @@ describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages m
   let dir: string
 
   beforeEach(async () => {
+    // Shortly before 4 am Anki's day ends, and intervals look different. For the program it's always about noon.
+    const ahead = 12 - new Date().getUTCHours()
+    vi.stubEnv('TZ', `XXX${-ahead}`)
     dir = mkdtempSync(join(tmpdir(), 'trainer-'))
     service = new CardService(PROGRAM, join(dir, 'cards'))
     learners = new Learners(dir, service)
@@ -77,6 +80,7 @@ describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages m
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   })
   afterEach(() => {
+    vi.unstubAllEnvs()
     server.close()
     service.stop()
   })
@@ -126,7 +130,14 @@ describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages m
     expect(await post('/api/cards/new', { deck: DECK, count: 5 })).toMatchObject({ decks: [{ newPerDay: 5 }] })
     expect((await post<ReviewState>('/api/review/start')).counts.new).toBe(5)
     const { call } = learners.of(who).cards
-    await expect(call('answer', { deck: DECK, cardId: 1, log: 0, grade: 3, took: 0 })).rejects.toThrow(CardConflict)
+    const answer = { deck: DECK, grade: 3, took: 0 }
+    await expect(call('answer', { ...answer, cardId: 1, log: 0 })).rejects.toThrow(CardConflict)
+    // The right card, but it was reviewed somewhere else since.
+    const { card } = await call<{ card: { cardId: number; log: number } }>('queue', { deck: DECK })
+    await expect(call('answer', { ...answer, cardId: card.cardId, log: card.log + 1 })).rejects.toThrow(CardConflict)
+    const { answered } = await call<{ answered: number }>('answer', { ...answer, ...card })
+    await expect(call('undo', { deck: DECK, cardId: card.cardId, log: answered + 1 })).rejects.toThrow(CardConflict)
+    await call('undo', { deck: DECK, cardId: card.cardId, log: answered })
   })
 
   it('has more new cards for today when asked, and leaves the limit alone', async () => {
@@ -173,6 +184,11 @@ describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages m
     await send(fixture('plain.apkg'))
     expect(await (await send(fixture('whole.colpkg'), '?whole')).json()).toMatchObject({ added: 25 })
     expect(await learners.of(who).cards.call('findCards', { query: '-is:new' })).toHaveLength(12)
+    // What was here before stays beside it.
+    const before = service.folder('before')
+    mkdirSync(before)
+    copyFileSync(join(service.folder(who.id), 'before-import.anki2'), join(before, 'collection.anki2'))
+    expect(await service.of('before').call('findCards', { query: 'is:new' })).toHaveLength(25)
     // Something that isn't one doesn't take away what is there.
     const bad = await send(fixture('make.py'), '?whole')
     expect([bad.status, await bad.json()]).toEqual([400, { error: "That isn't a file exported from Anki" }])
@@ -205,6 +221,10 @@ describe.skipIf(!process.env.CARDS_BIN && !existsSync(PROGRAM))('with packages m
     who = accounts.owner()
     // Somebody else's session is none of theirs.
     expect((await fetch(`${base}/api/review/answer`, { method: 'POST', body: JSON.stringify({ session: s.session, turn: s.turn, grade: 3 }) })).status).toBe(409)
+  })
+
+  it('keeps to its own directory', async () => {
+    for (const id of ['../owner', 'a/b', '.', '']) await expect(service.of(id).call('deckNames'), id).rejects.toThrow('Not an account')
   })
 
   it('makes a copy that opens as a collection', async () => {

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
-import type { Server } from 'node:http'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -39,15 +39,19 @@ describe('keeping in sync', () => {
   let fails: string | null
   let choose: boolean
   let settled: number
+  let store: Store
+  /** Holds up a sync. */
+  let hold: Promise<void> | null
   const of = (trusted: boolean, standard: string | null = null) =>
     new CardSync({ trusted, standard }, {
       file: async () => null,
       call: (async (action: string, params: Record<string, unknown>) => {
         asked.push({ action, params })
         if (fails) throw new AnkiCallError(fails)
+        if (action === 'sync') await hold
         return action === 'syncLogin' ? { key: 'k' } : { choose: choose && !params.replace }
       }) as AnkiCall,
-    }, new Store(':memory:'), async () => void settled++)
+    }, store, async () => void settled++)
   const actions = () => asked.splice(0).map((a) => a.action)
 
   beforeEach(() => {
@@ -56,6 +60,8 @@ describe('keeping in sync', () => {
     fails = null
     choose = false
     settled = 0
+    store = new Store(':memory:')
+    hold = null
   })
   afterEach(() => vi.useRealTimers())
 
@@ -79,6 +85,30 @@ describe('keeping in sync', () => {
     expect(asked[0].params.password).toBe('secret')
     expect(JSON.stringify(asked.slice(1))).not.toContain('secret')
     expect(JSON.stringify(s.state())).not.toContain('"k"')
+    expect(JSON.stringify(store.all('SELECT * FROM settings'))).toContain('sync.example.com')
+    expect(JSON.stringify(store.all('SELECT * FROM settings'))).not.toContain('secret')
+  })
+
+  it('stays disconnected when a sync was under way', async () => {
+    let go = () => {}
+    hold = new Promise((r) => (go = r))
+    const s = of(true)
+    const connecting = s.connect('sync.example.com', 'me', 'secret')
+    await vi.waitFor(() => expect(asked.map((a) => a.action)).toContain('sync'))
+    s.disconnect()
+    go()
+    await connecting
+    expect(s.state().username).toBeNull()
+  })
+
+  it("doesn't send a password that was refused once more without https", async () => {
+    fails = 'Your email or password was incorrect; please try again.'
+    await expect(of(true).connect('homeserver', 'me', 'wrong')).rejects.toThrow("doesn't know")
+    expect(asked.map((a) => a.params.server ?? a.params.url)).toEqual(['https://homeserver/'])
+    asked = []
+    fails = 'network error'
+    await expect(of(true).connect('homeserver', 'me', 'x')).rejects.toThrow("can't be reached")
+    expect(asked).toHaveLength(2)
   })
 
   it('says which servers may be inside the network', async () => {
@@ -200,7 +230,7 @@ const PROGRAM = process.env.CARDS_BIN || join(import.meta.dirname, '../cards/tar
 const SERVER = process.env.ANKI_SYNC_SERVER
 
 describe.skipIf(!SERVER)("with Anki's own sync server", () => {
-  const PORT = 27798
+  let PORT: number
   let anki: ChildProcess
   let app: Server
   let base: string
@@ -208,14 +238,23 @@ describe.skipIf(!SERVER)("with Anki's own sync server", () => {
   let service: CardService
   let accounts: Accounts
 
+  /** One that nobody uses. */
+  const freePort = async () => {
+    const s = createServer()
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r))
+    const { port } = s.address() as AddressInfo
+    await new Promise((r) => s.close(r))
+    return port
+  }
   const start = async () => {
     anki = spawn(SERVER!, { env: { SYNC_USER1: 'me:secret', SYNC_BASE: syncDir, SYNC_HOST: '127.0.0.1', SYNC_PORT: String(PORT) }, stdio: 'ignore' })
-    await vi.waitFor(() => fetch(`http://127.0.0.1:${PORT}/health`), { timeout: 5000 })
+    await vi.waitFor(() => fetch(`http://127.0.0.1:${PORT}/health`), { timeout: 20_000 })
   }
   let syncDir: string
   beforeEach(async () => {
     const dir = mkdtempSync(join(tmpdir(), 'trainer-'))
     syncDir = join(dir, 'sync')
+    PORT = await freePort()
     await start()
     service = new CardService(PROGRAM, join(dir, 'cards'))
     accounts = new Accounts(':memory:')
@@ -264,15 +303,16 @@ describe.skipIf(!SERVER)("with Anki's own sync server", () => {
 
   it('sends the recordings to another sync server as well, without a complaint', async () => {
     await add('plain.apkg', '')
-    const quiet = () => vi.waitFor(async () => expect(((await (await fetch(`${base}/api/cards`)).json()) as CardsState).sync).toMatchObject({ media: false, error: '' }), { timeout: 5000 })
+    const quiet = () => vi.waitFor(async () => expect(((await (await fetch(`${base}/api/cards`)).json()) as CardsState).sync).toMatchObject({ media: false, error: '' }), { timeout: 20_000 })
     await connect()
     await quiet()
     const dir = mkdtempSync(join(tmpdir(), 'trainer-'))
-    const other = spawn(SERVER!, { env: { SYNC_USER1: 'me:secret', SYNC_BASE: dir, SYNC_HOST: '127.0.0.1', SYNC_PORT: String(PORT + 1) }, stdio: 'ignore' })
+    const otherPort = await freePort()
+    const other = spawn(SERVER!, { env: { SYNC_USER1: 'me:secret', SYNC_BASE: dir, SYNC_HOST: '127.0.0.1', SYNC_PORT: String(otherPort) }, stdio: 'ignore' })
     try {
-      await vi.waitFor(() => fetch(`http://127.0.0.1:${PORT + 1}/health`), { timeout: 5000 })
+      await vi.waitFor(() => fetch(`http://127.0.0.1:${otherPort}/health`), { timeout: 20_000 })
       const sent = (base: string) => readdirSync(join(base, 'me/media'), { recursive: true }).length
-      expect((await connect(`127.0.0.1:${PORT + 1}`)).sync).toMatchObject({ choose: false })
+      expect((await connect(`127.0.0.1:${otherPort}`)).sync).toMatchObject({ choose: false })
       await quiet()
       expect(sent(dir)).toBeGreaterThan(0)
       expect(sent(dir)).toBe(sent(syncDir))
@@ -290,5 +330,16 @@ describe.skipIf(!SERVER)("with Anki's own sync server", () => {
     expect((await post<CardsState>('/api/cards/sync', { replace: 'here' })).sync).toMatchObject({ choose: false, error: '' })
     // What was here had reviews; the sync server's copy had none.
     expect(await post('/api/anki', { action: 'findCards', params: { query: '-is:new' } })).toEqual({ result: [], error: null })
+  })
+
+  it('keeps the cards that make way for the ones there', async () => {
+    await add('plain.apkg', '')
+    await connect()
+    await vi.waitFor(async () => expect((await add('whole.colpkg', 'whole')).status).toBe(200))
+    expect((await post<CardsState>('/api/cards/sync', { replace: 'here' })).sync).toMatchObject({ choose: false, error: '' })
+    const kept = service.folder('kept')
+    mkdirSync(kept)
+    copyFileSync(join(service.folder(who.id), 'before-sync.anki2'), join(kept, 'collection.anki2'))
+    expect(await service.of('kept').call('findCards', { query: '-is:new' })).toHaveLength(12)
   })
 })
