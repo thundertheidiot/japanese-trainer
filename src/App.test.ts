@@ -745,6 +745,77 @@ describe('premade sentences with an AI', () => {
   })
 })
 
+describe('listening with a voice', () => {
+  const SPEAK = '/api/voice/speak'
+  beforeEach(() => void (fake.voice = true))
+  async function open(listen: object = {}) {
+    localStorage.setItem('kana-quiz:settings:v1', JSON.stringify({ listen }))
+    await openApp(fake)
+    await press('Practice')
+    await press(/^耳 Listening/)
+  }
+  /** The sentence being asked: the first one asked for that wasn't for later. */
+  const said = () => (fake.requests.find((q) => q.path === SPEAK && !(q.body as { ahead?: boolean }).ahead)!.body as { parts: { text: string }[] }).parts.map((p) => p.text).join('')
+  const heard = () => fake.requests.filter((q) => q.path === '/api/sync').flatMap((q) => (q.body as SyncRequest).events)
+  const known = async () => (await import('./sentences/premade')).loadPremade().then((all) => all.find((p) => p.ja.replace(/\[[^\]]*\]/g, '') === said())!)
+
+  it('has premade sentences read, also for settings from before there was a choice', async () => {
+    await open({ window: 'rated:7', what: 'word', answer: 'meaning', count: 10 })
+    await press('Start 10 sentences')
+    await until(() => !!button(/Play again$/), 'the first sentence')
+    expect(fake.count('/api/anki/audio')).toBe(0)
+    expect(text()).not.toContain(said())
+    await type((await known()).en)
+    await press('Check')
+    expect(text()).toContain('Correct')
+    expect(text()).toContain((await known()).en)
+    expect(fake.count('/api/ai/check')).toBe(0)
+    await press('Next')
+    expect(text()).toContain('2 / 10')
+    await press('Quit')
+    expect(heard().length).toBeGreaterThan(0)
+    expect(heard().every((e) => e.itemId.endsWith('#listening') && e.correct && e.mode === 'listen')).toBe(true)
+  })
+
+  it('counts against the words that were missed, and against none when nobody knows which', async () => {
+    await open()
+    await press('Start 10 sentences')
+    await until(() => !!button(/Play again$/), 'the first sentence')
+    await press("I don't know")
+    await press('Next')
+    fake.verdict = { verdict: 'wrong', missedIds: [] }
+    await type('Something else')
+    await press('Check')
+    expect(fake.count('/api/ai/check')).toBe(1)
+    await press('Next')
+    await press('Quit')
+    expect(heard()).toEqual([])
+  })
+
+  it('still plays the recordings on the cards', async () => {
+    await open({ source: 'anki' })
+    await press('Start 10 recordings')
+    await until(() => !!button(/Play again$/), 'the first recording')
+    expect([fake.count('/api/anki/audio') > 0, fake.count(SPEAK)]).toEqual([true, 0])
+  })
+
+  it('says so when VOICEVOX is away, and goes on when it is back', async () => {
+    await open()
+    fake.broken.set(SPEAK, 502)
+    await press('Start 10 sentences')
+    await until(() => text().includes('is broken'), 'the error')
+    fake.broken.delete(SPEAK)
+    await press('Start 10 sentences')
+    await until(() => !!button(/Play again$/), 'the first sentence')
+  })
+
+  it('is part of the session when the cards have no recordings', async () => {
+    fake.recordings = false
+    await openApp(fake)
+    expect(planned()).toContain('listen')
+  })
+})
+
 describe('the Back button', () => {
   const tab = () => document.querySelector('nav[aria-label=Main] [aria-current=true]')?.textContent ?? null
   const depth = () => (history.state as { depth?: number } | null)?.depth ?? 0

@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import { skillId, type Skill } from '../../server/schedule'
-import type { CardDownload, CardsState, CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, Member, ServerConfig, StudyEvent, SyncRequest, SyncResponse } from '../../server/types'
+import type { CardDownload, CardsState, CheckResult, DayDone, DuelSentencesRequest, FailedSentence, GenerateRequest, HistoryRow, JishoWord, Plant, ProgressState, ReviewEnd, ReviewState, ReviewStatus, Member, ServerConfig, StudyEvent, SyncRequest, SyncResponse, VoiceState } from '../../server/types'
+import { DEFAULT_VOICES } from '../../server/voice-cast'
 import type { AnkiNote } from '../lib/anki'
 
 /** Everything outside the app, for tests that open the whole of it (see app.ts): the server with its Anki and AI, and what happy-dom has no real version of. */
@@ -61,6 +62,8 @@ export class Fake {
   ai: string | null = 'some-model'
   /** Null when no deck can be reviewed here. */
   deck: string | null = 'Kaishi'
+  /** Whether there is a VOICEVOX. */
+  voice = false
   /** Whether the cards have recordings. */
   recordings = true
   /** Who is logged in; null when the server has no login. */
@@ -108,7 +111,7 @@ export class Fake {
 
   /** What each path answers. When the app asks for something new, this is the place. */
   readonly replies: Record<string, (body: any) => unknown> = {
-    'GET /api/config': (): ServerConfig => ({ app: 'japanese-trainer', ai: this.ai, tutor: false, voice: false, reviewDeck: this.deck, login: this.login }),
+    'GET /api/config': (): ServerConfig => ({ app: 'japanese-trainer', ai: this.ai, tutor: false, voice: this.voice, reviewDeck: this.deck, login: this.login }),
     'GET /api/members': () => this.#members(),
     'POST /api/members/logout': ({ id }: { id: string }) => {
       this.members = this.members.map((m) => (m.id === id ? { ...m, logins: 0 } : m))
@@ -127,6 +130,10 @@ export class Fake {
       ANKI_ACTIONS.includes(action) ? { result: this.#anki(action, params), error: null } : { result: null, error: 'unsupported action' },
     'GET /api/anki/stuck': () => ({ cards: [] }),
     'GET /api/anki/audio': () => ({}),
+    'GET /api/voice': (): VoiceState => ({ settings: DEFAULT_VOICES, voices: [], cast: [] }),
+    'POST /api/voice/speak': () => ({}),
+    'POST /api/voice/hurry': () => ({ ok: true }),
+    'POST /api/voice/ahead': () => ({ ok: true }),
     'GET /api/review': (): ReviewStatus => this.#status(),
     'POST /api/review/start': () => this.#open(),
     'POST /api/review/answer': ({ session, turn, grade }: { session: string; turn: number; grade: number }) => {

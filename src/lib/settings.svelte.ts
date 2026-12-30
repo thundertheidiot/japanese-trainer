@@ -64,8 +64,11 @@ export interface SentenceSettings {
 }
 
 export interface ListenSettings {
-  /** Anki search for the cards to use. */
+  /** The sentences that come with the app, read by a voice, or the recordings on your cards. */
+  source: 'premade' | 'anki'
+  /** Anki search for the cards to use, or for the words that premade sentences should have. */
   window: string
+  /** Premade ones are always sentences. */
   what: 'word' | 'sentence'
   /** Type what was said, or what it means in English. */
   answer: 'heard' | 'meaning'
@@ -190,7 +193,7 @@ export const DEFAULTS: Settings = {
   },
   sentences: { window: 'rated:7', direction: 'ja-en', count: 5, furigana: false, source: 'ai', alwaysAi: false },
   story: { furigana: true, view: 'page' },
-  listen: { window: 'rated:7', what: 'sentence', answer: 'meaning', count: 10 },
+  listen: { source: 'premade', window: 'rated:7', what: 'sentence', answer: 'meaning', count: 10 },
   builder: { focus: 'next', count: 10, furigana: true },
   forms: { focus: 'next', count: 20 },
   mixups: { furigana: false },

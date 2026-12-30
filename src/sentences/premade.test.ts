@@ -39,6 +39,7 @@ it('picks sentences with the wanted words first, then ones not seen, then the on
   expect(pick(list, study(z), studied, 2).map((p) => p.ja)[0]).toBe('c')
   expect(pick(list, study(y), studied, 1).map((p) => p.ja)).toEqual(['b'])
   expect(pick([of('d', [q]), of('e', [x]), of('f', [x], [q])], study(), studied, 1).map((p) => p.ja)).toEqual(['e'])
+  expect(pick([of('g', [x]), of('h', [y]), of('i', [q])], study(x), studied, 2, (w) => w === y).map((p) => p.ja)).toEqual(['h', 'g'])
 })
 
 it('takes a word in kana and in kanji for one, but not two with different kanji', () => {

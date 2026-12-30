@@ -8,7 +8,7 @@ import { shuffle } from '../lib/quiz/shuffle'
 import { findWords } from '../sources/anki/words'
 import { loadVocab } from '../sources/vocab/load'
 
-/** Sentences that come with the app, for accounts without an AI. */
+/** Sentences that come with the app, to translate or to listen to. */
 export interface Premade {
   /** Japanese with 漢字[かんじ] furigana markup. */
   ja: string
@@ -28,9 +28,9 @@ export const loadPremade = (): Promise<Premade[]> => import('../data/practice/se
 /** How often each was picked. */
 const picks = sharedState<Record<string, number>>('japanese:premade:v1', {})
 
-/** Sentences with the wanted words first, then ones not picked yet, then those with the fewest words you don't study. */
-export function pick(all: Premade[], wanted: Studied, studied: Studied, count: number): Premade[] {
-  const rank = (p: Premade) => [Number(!p.words.some(wanted.has)), picks.state[p.ja] ?? 0, studied.size ? [...p.words, ...(p.others ?? [])].filter((w) => !studied.has(w)).length : 0]
+/** Sentences with the wanted or due words first, then ones not picked yet, then those with due words, then those with the fewest words you don't study. */
+export function pick(all: Premade[], wanted: Studied, studied: Studied, count: number, due: (word: string) => boolean = () => false): Premade[] {
+  const rank = (p: Premade) => [Number(!p.words.some((w) => wanted.has(w) || due(w))), picks.state[p.ja] ?? 0, Number(!p.words.some(due)), studied.size ? [...p.words, ...(p.others ?? [])].filter((w) => !studied.has(w)).length : 0]
   const ranked = shuffle(all).map((p) => ({ p, by: rank(p) }))
   ranked.sort((a, b) => a.by.map((n, i) => n - b.by[i]).find((d) => d) ?? 0)
   const out = ranked.slice(0, count).map((r) => r.p)
@@ -78,8 +78,8 @@ export interface PremadeQuestion {
   fresh: StudyWord[]
 }
 
-/** `window` is an Anki search for the wanted words. Works without any cards too. */
-export async function premadeSentences(url: string, window: string, count: number): Promise<PremadeQuestion[]> {
+/** `window` is an Anki search for the wanted words, and `due` tells which ids are due. Works without any cards too. */
+export async function premadeSentences(url: string, window: string, count: number, due?: (id: string) => boolean): Promise<PremadeQuestion[]> {
   const find = (query: string) => findWords(url, query).catch(() => [])
   const [all, vocab, wanted, cards] = await Promise.all([loadPremade(), loadVocab(), find(window), find('-is:new')])
   const byKey = new Map<string, VocabEntry>()
@@ -90,7 +90,7 @@ export async function premadeSentences(url: string, window: string, count: numbe
     const e = byKey.get(keyOf(w))
     return e ? [{ id: e.id, text: e.text, reading: e.reading, meaning: e.meaning }] : ownWord(w)
   })
-  return pick(all, studiedWords(wanted), studied, count).map(({ ja, en, words, others = [] }) => {
+  return pick(all, studiedWords(wanted), studied, count, due && ((w) => studied.has(w) && lookUp([w]).some((e) => due(e.id)))).map(({ ja, en, words, others = [] }) => {
     const counted = lookUp(studied.size ? words.filter(studied.has) : words)
     return { sentence: { ja, en, wordIds: counted.map((w) => w.id) }, words: counted, fresh: studied.size ? lookUp([...words, ...others].filter((w) => !studied.has(w))) : [] }
   })

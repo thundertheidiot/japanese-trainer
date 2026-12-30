@@ -462,7 +462,7 @@ src/
   jisho/                The dictionary pane
   progress/             XP pop-ups, the page with all words and badges
   voice/                Voice picker, and clips from the server
-  listen/               Listening: play a card's recording, type what it was
+  listen/               Listening: play a premade sentence or a card's recording, type what it was
   builder/              Build sentences: frames.ts (verbs and what they take), words.ts, jobs.ts (what particles do), make.ts (sentences),
                         check.ts (what is right), plan.ts (what comes next), Board.svelte (dragging)
   forms/                Verb forms: verbs.ts (verbs and their readings), forms.ts (what is asked, and why it's so)
@@ -651,17 +651,21 @@ intonation and pauses. The choice is stored on the server, for all devices. If t
 - The engine guesses readings and gets some wrong (方, 一日, 何). `server/voice.ts` compares its reading with the furigana and gives it
   only the words it got wrong in kana, so the rest keeps its melody.
 - People who join the story get a voice by their name (`server/voice-cast.ts`), so it stays the same.
-- Listening plays the recordings on your cards, not VOICEVOX.
+- Listening has the premade sentences read by the main voice, or plays the recordings on your cards. A round's sentences are made ahead once it starts.
 - The voices ask for a credit such as `VOICEVOX:No.7`, which the app shows at the bottom. Each has its own terms, linked in VOICEVOX.
 
 ### Listening
 
-**Listening** plays the word or sentence recordings on your cards and hides the text. You type what you
+**Listening** plays a sentence and hides the text. **Recordings** chooses between the premade sentences (see
+[Sentences without an AI](#sentences-without-an-ai)), read by VOICEVOX or else the browser's Japanese voice, and the word or sentence
+recordings on your cards. Without any voice there are only the cards. You type what you
 heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter slower.
 
 - Listening has its own schedule per word (`anki:<note>#listening`), also when the word was heard in its
   sentence. Due ones come first.
-- Sentence meanings are checked by the AI when there is one, otherwise you compare them yourself. They are
+- Premade sentences are picked by the words on your cards: this week's by default and those due by ear, ones you haven't had yet first,
+  translating included. Right counts for all the words you study in the sentence, wrong only for those the AI says you missed.
+- An answer listed with a premade sentence is right by itself, unless **Always do AI checking** is on. Other sentence meanings are checked by the AI when there is one, otherwise you compare them yourself. They are
   stored as `listen` answers (`dictation` when you typed what was said), not among the practice sentences, which are ones you read.
 - Recordings are found by field name ("Word Audio", "Sentence Audio"; see `noteAudio` in
   `sources/anki/notes.ts`), else in the word or sentence field itself. Cards without one are left out.

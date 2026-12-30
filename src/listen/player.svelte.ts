@@ -1,11 +1,16 @@
 import { AnkiError, invoke } from '../lib/anki'
+import type { Segment } from '../lib/japanese/furigana'
 import { ankiUrl, server, ServerError } from '../lib/server.svelte'
-import type { Clip } from './clips'
+import { hush, speak, speech } from '../lib/speech.svelte'
+import { clip as voiceClip, loadVoice, voice } from '../voice/voice.svelte'
+import type { CardClip, SpokenClip } from './clips'
 
 const TYPES: Record<string, string> = { mp3: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' }
 export const SLOW = 0.75
 /** Which file of which note. */
-type Recording = Pick<Clip, 'noteId' | 'file'>
+type Recording = Pick<CardClip, 'noteId' | 'file'>
+type Spoken = Pick<SpokenClip, 'spoken'>
+const keyOf = (spoken: Segment[]) => JSON.stringify(spoken)
 
 /** The recording's file, or null when Anki doesn't have it. */
 export async function fetchClip({ noteId, file }: Recording): Promise<Blob | null> {
@@ -38,6 +43,11 @@ export class Player {
   /** One element for all: a phone that let you start it once then lets it play by itself. */
   #audio = new Audio()
   #urls = new Map<string, Promise<string | null>>()
+  /** What VOICEVOX said, which voice/ looks after; null for what the browser has to say. */
+  #spoken = new Map<string, string | null>()
+  /** Goes up with everything played or stopped. */
+  #turn = 0
+  #inBrowser = false
 
   constructor() {
     this.#audio.preservesPitch = true
@@ -45,8 +55,9 @@ export class Player {
     this.#audio.onpause = this.#audio.onended = () => (this.playing = false)
   }
 
-  /** Fetches a recording; false when Anki doesn't have it. */
-  async load(clip: Recording): Promise<boolean> {
+  /** Fetches a recording; false when Anki doesn't have it. `ahead`: for later. */
+  async load(clip: Recording | Spoken, ahead = false): Promise<boolean> {
+    if ('spoken' in clip) return this.#loadSpoken(clip.spoken, ahead)
     const key = `${clip.noteId}/${clip.file}`
     let url = this.#urls.get(key)
     if (!url) {
@@ -58,8 +69,32 @@ export class Player {
     return !!(await url)
   }
 
-  async play(clip: Recording, rate = 1): Promise<void> {
-    const url = await this.#urls.get(`${clip.noteId}/${clip.file}`)
+  async #loadSpoken(spoken: Segment[], ahead: boolean): Promise<boolean> {
+    // After a failure it isn't asked for a while, unless somebody wants to try again.
+    if (!ahead && voice.error) await loadVoice(true)
+    let why = ''
+    const url = await voiceClip(spoken, {}, { ahead }).catch((e) => {
+      why = e instanceof Error ? e.message : String(e)
+      return null
+    })
+    if (!url && !speech.hasJapaneseVoice) throw new Error(why || voice.error || "Can't reach VOICEVOX.")
+    this.#spoken.set(keyOf(spoken), url)
+    return true
+  }
+
+  async play(clip: Recording | Spoken, rate = 1): Promise<void> {
+    this.#hush()
+    const mine = ++this.#turn
+    const url = 'spoken' in clip ? this.#spoken.get(keyOf(clip.spoken)) : await this.#urls.get(`${clip.noteId}/${clip.file}`)
+    if (mine !== this.#turn) return
+    if (url === null && 'spoken' in clip) {
+      this.#audio.pause()
+      this.problem = ''
+      this.playing = this.#inBrowser = true
+      await speak(clip.spoken, { force: true, slow: rate < 1 })
+      if (mine === this.#turn) this.playing = this.#inBrowser = false
+      return
+    }
     if (!url) return
     const audio = this.#audio
     if (audio.src !== url) audio.src = url
@@ -75,7 +110,15 @@ export class Player {
     }
   }
 
+  /** Only what is said from here. */
+  #hush(): void {
+    if (this.#inBrowser) hush()
+    this.playing = this.#inBrowser = false
+  }
+
   stop(): void {
+    this.#turn++
+    this.#hush()
     this.#audio.pause()
     this.problem = ''
   }
@@ -86,5 +129,6 @@ export class Player {
     this.#audio.removeAttribute('src')
     for (const url of this.#urls.values()) void url.then((u) => u && URL.revokeObjectURL(u), () => {})
     this.#urls.clear()
+    this.#spoken.clear()
   }
 }

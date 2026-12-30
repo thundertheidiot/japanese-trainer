@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { backLayer } from '../lib/back.svelte'
-  import type { CheckResult } from '../../server/types'
+  import { skillId } from '../../server/schedule'
+  import type { CheckResult, StudyWord } from '../../server/types'
   import AnswerDiff from '../components/AnswerDiff.svelte'
   import MistakeNote from '../components/MistakeNote.svelte'
   import Prompt from '../components/Prompt.svelte'
@@ -13,11 +14,13 @@
   import { isCorrect } from '../lib/quiz/answer'
   import { kanaToRomaji } from '../lib/japanese/romaji'
   import { gradeMeaning } from '../lib/quiz/meaning'
+  import { makeAhead } from '../voice/voice.svelte'
+  import { isKnownAnswer, loadPremade } from '../sentences/premade'
   import { ankiUrl, checkAnswer, server, serverReady, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { WINDOWS } from '../sources/anki/words'
   import { toQuizItem } from '../sources/vocab/items'
-  import { findClips, listenId, pickClips, type Clip } from './clips'
+  import { findClips, findSpoken, hasVoice, listenId, listenSource, pickClips, type Clip } from './clips'
   import { Player, SLOW } from './player.svelte'
 
   /** `autostart` skips the setup screen (used from Today), and `count` is how many to play instead of the number set there. */
@@ -30,6 +33,8 @@
     /** What counts for the schedule. */
     right: boolean
     feedback?: string
+    /** Words of a premade sentence that weren't understood; left out when nobody knows which. */
+    missedIds?: string[]
     /** Written down as heard, not translated. */
     dictated: boolean
     /** Graded without an AI, which may be too strict. */
@@ -54,6 +59,9 @@
   let log = $state.raw<Outcome[]>([])
   /** How this round is answered; the settings may change in another tab. */
   let asked = $state({ what: s.what, answer: s.answer })
+  const source = $derived(listenSource())
+  /** What is listened to with the settings as they are. */
+  const what = $derived(source === 'premade' ? 'sentence' : s.what)
   let startedAt = 0
   /** From Today there may be no cards yet this week; then anything studied will do, until you choose yourself. */
   // svelte-ignore state_referenced_locally
@@ -68,7 +76,7 @@
 
   // What went wrong was about the settings as they were.
   $effect(() => {
-    void [s.window, s.what, s.answer]
+    void [s.source, s.window, s.what, s.answer]
     error = ''
   })
 
@@ -77,6 +85,8 @@
   const itemOf = (c: Clip) => toQuizItem(c.entry, { showFurigana: true })!
   /** What was typed is romaji in one, English in the other. */
   const modeId = (o?: Outcome) => (o?.dictated ?? asked.answer === 'heard' ? 'dictation' : 'listen')
+  /** The card's word, or the ones a premade sentence counts for. */
+  const wordsOf = (c: Clip): StudyWord[] => ('spoken' in c ? c.words : c.word ? [{ id: c.word.id, text: c.word.text, reading: c.word.reading, meaning: c.word.meaning }] : [])
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
   async function start() {
@@ -86,14 +96,10 @@
     error = ''
     try {
       const url = await ankiUrl()
-      await requestPermission(url)
-      asked = { what: s.what, answer: s.answer }
-      let found = await findClips(url, s.window, asked)
-      if (!found.clips.length && fallback) found = await findClips(url, '-is:new', asked)
+      asked = { what, answer: s.answer }
+      const found = await (source === 'premade' ? spoken(url) : fromCards(url))
       if (mine !== round) return
-      if (!found.notes) throw new Error('No cards found for that choice. Pick a wider one.')
-      if (!found.clips.length) throw new Error(`None of these cards have a recording of the ${asked.what} to ask about.`)
-      clips = pickClips(found.clips, count || s.count, history)
+      clips = found
       log = []
       missing = 0
       if (!(await open(0)) || mine !== round) return
@@ -103,6 +109,21 @@
       error = message(e)
       phase = 'setup'
     }
+  }
+
+  async function spoken(url: string): Promise<Clip[]> {
+    const found = await findSpoken(url, s.window, count || s.count, history)
+    if (server.voice) void makeAhead(found.map((c) => c.spoken))
+    return found
+  }
+
+  async function fromCards(url: string): Promise<Clip[]> {
+    await requestPermission(url)
+    let found = await findClips(url, s.window, asked)
+    if (!found.clips.length && fallback) found = await findClips(url, '-is:new', asked)
+    if (!found.notes) throw new Error('No cards found for that choice. Pick a wider one.')
+    if (!found.clips.length) throw new Error(`None of these cards have a recording of the ${asked.what} to ask about.`)
+    return pickClips(found.clips, count || s.count, history)
   }
 
   /** Shows question `i` and plays it. Recordings Anki doesn't have are left out. */
@@ -140,7 +161,7 @@
     loaded = true
     phase = 'ask'
     void player.play(clips[i])
-    if (clips[i + 1]) player.load(clips[i + 1]).catch(() => {})
+    if (clips[i + 1]) player.load(clips[i + 1], true).catch(() => {})
     return true
   }
 
@@ -151,6 +172,13 @@
 
   function record(o: Outcome) {
     if (!settings.trackProgress) return
+    if ('spoken' in o.clip) {
+      // Right counts for every word. Wrong only when it's known which ones it was.
+      if (!o.right && !o.missedIds?.length) return
+      for (const w of o.clip.words)
+        recordAnswer({ id: skillId(w.id, 'listening'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !(!o.right && o.missedIds?.includes(w.id)), { mode: modeId(o) })
+      return
+    }
     const { text, reading, meaning } = o.clip.entry
     recordAnswer({ id: listenId(o.clip), prompt: text, reading, meaning }, o.right, { mode: modeId(o), wrong: !o.right && o.typed ? [o.typed] : [] })
   }
@@ -167,20 +195,28 @@
     if (!loaded || checking || shown || !typed) return
     if (asked.answer === 'heard') return grade(typed, isCorrect(itemOf(clip), kanaToRomaji(typed)))
     if (asked.what === 'word') return grade(typed, gradeMeaning(clip.entry.meaning, typed) !== 'wrong')
-    if (!server.ai) return void (judging = true)
     const mine = round
-    const { entry, word } = clip
     const current = clip
+    const { entry } = current
+    if ('spoken' in current && !(server.ai && settings.sentences.alwaysAi)) {
+      checking = true
+      const known = isKnownAnswer(current.sentence, 'ja-en', typed, await loadPremade().catch(() => []))
+      if (mine !== round) return
+      checking = false
+      if (known) return grade(typed, true)
+    }
+    if (!server.ai) return void (judging = true)
     checking = true
     try {
+      const words = wordsOf(current)
       const r = await checkAnswer({
-        sentence: { ja: (entry.segments ?? [{ text: entry.text, ruby: '' }]).map((x) => (x.ruby ? `${x.text}[${x.ruby}]` : x.text)).join(''), en: entry.meaning, wordIds: word ? [word.id] : [] },
-        words: word ? [{ id: word.id, text: word.text, reading: word.reading, meaning: word.meaning }] : [],
+        sentence: 'spoken' in current ? current.sentence : { ja: (entry.segments ?? [{ text: entry.text, ruby: '' }]).map((x) => (x.ruby ? `${x.text}[${x.ruby}]` : x.text)).join(''), en: entry.meaning, wordIds: words.map((w) => w.id) },
+        words,
         direction: 'ja-en', answer: typed, heard: true,
       })
       // "Almost" is good enough if the card's own word was understood.
       const right = r.verdict === 'correct' || (r.verdict === 'close' && !r.missedIds.length)
-      const o = { clip: current, typed, verdict: r.verdict, right, feedback: r.feedback, dictated: false }
+      const o = { clip: current, typed, verdict: r.verdict, right, feedback: r.feedback, missedIds: r.missedIds, dictated: false }
       if (mine === round) outcome = o
       else {
         record(o)
@@ -284,15 +320,16 @@
 
 {#if phase === 'setup'}
   <div class="lines">
-    <Choice label="Listen to" bind:value={s.what} options={[{ id: 'sentence', label: 'Sentences' }, { id: 'word', label: 'Words' }]} />
+    {#if hasVoice()}<Choice label="Recordings" bind:value={s.source} options={[{ id: 'premade', label: 'Premade sentences' }, { id: 'anki', label: 'My Anki cards' }]} />{/if}
+    {#if source === 'anki'}<Choice label="Listen to" bind:value={s.what} options={[{ id: 'sentence', label: 'Sentences' }, { id: 'word', label: 'Words' }]} />{/if}
     <Choice label="Type" bind:value={s.answer} options={[{ id: 'meaning', label: 'What it means' }, { id: 'heard', label: 'What you heard' }]} />
-    <Choice label="Cards" bind:value={s.window} options={WINDOWS} />
+    <Choice label={source === 'premade' ? 'Words from' : 'Cards'} bind:value={s.window} options={WINDOWS} />
     {#if !count}<Choice label="How many" bind:value={s.count} options={[5, 10, 20].map((n) => ({ id: n, label: String(n) }))} />{/if}
   </div>
-  {#if ready && !server.ai && s.what === 'sentence' && s.answer === 'meaning'}
+  {#if ready && !server.ai && what === 'sentence' && s.answer === 'meaning'}
     <p class="muted small">AI checking unavailable</p>
   {/if}
-  <StartBar size="{count || s.count} recordings" what="{s.what === 'word' ? 'Words' : 'Sentences'}, {s.answer === 'heard' ? 'what you heard' : 'what it means'}" disabled={!ready} onstart={start} />
+  <StartBar size="{count || s.count} {source === 'premade' ? 'sentences' : 'recordings'}" what="{what === 'word' ? 'Words' : 'Sentences'}, {s.answer === 'heard' ? 'what you heard' : 'what it means'}" disabled={!ready} onstart={start} />
 {:else if phase === 'loading'}
   <div class="top">
     <span class="muted" role="status">Getting the recordings…</span>
@@ -315,6 +352,8 @@
         {player.problem === 'blocked' ? 'Press Play to start.' : "Your browser can't play this recording."}
         {#if player.problem === 'broken' && !shown}<button class="link" onclick={skip}>Skip it</button>{/if}
       </p>
+    {:else if error && !loaded}
+      <p class="warn"><button class="link" onclick={skip}>Skip it</button></p>
     {/if}
     {#key clip}
       <textarea class:jp={asked.answer === 'heard'} rows={asked.what === 'word' ? 1 : 2} bind:value={answer} readonly={shown || checking} use:focus
@@ -326,8 +365,10 @@
         <strong>{outcome ? heading(outcome) : 'Did you have it?'}</strong>
         <p class="said"><Prompt item={itemOf(clip)} /></p>
         {#if clip.entry.meaning}<p>{clip.entry.meaning}</p>{/if}
-        {#if asked.what === 'sentence' && clip.word}
-          <p class="muted small"><span class="jp">{clip.word.text}{clip.word.reading === clip.word.text ? '' : ` ${clip.word.reading}`}</span> · {clip.word.meaning}</p>
+        {#if asked.what === 'sentence'}
+          {#each [...wordsOf(clip), ...('spoken' in clip ? clip.fresh : [])] as w (w.id)}
+            <p class="muted small" class:missed={outcome && !outcome.right && outcome.missedIds?.includes(w.id)}><span class="jp">{w.text}{w.reading === w.text ? '' : ` ${w.reading}`}</span> · {w.meaning}</p>
+          {/each}
         {/if}
         {#if outcome?.feedback}<p>{outcome.feedback}</p>{/if}
         {#if asked.answer === 'heard' && outcome?.typed && !outcome.right}
@@ -353,7 +394,7 @@
 {:else if phase === 'done'}
   <h2>{log.filter((o) => o.right).length} of {log.length} right</h2>
   {#if missing}<p class="muted">{missing === 1 ? '1 recording' : `${missing} recordings`} left out: no file.</p>{/if}
-  {#each log.filter((o) => o.verdict !== 'correct') as o (o.clip.noteId)}
+  {#each log.filter((o) => o.verdict !== 'correct') as o (o.clip.entry.id)}
     <div class="card review">
       <div>
         <Prompt item={itemOf(o.clip)} />
@@ -388,6 +429,7 @@
   .result strong { color: var(--verdict, var(--fg)); }
   .result p { margin: 4px 0; }
   .result .said { font-size: 1.5rem; line-height: 2; }
+  .result .missed { color: var(--bad); font-weight: 600; }
   .diff { margin-top: 10px; }
   [data-verdict='correct'] { --verdict: var(--ok); }
   [data-verdict='close'] { --verdict: var(--warn); }

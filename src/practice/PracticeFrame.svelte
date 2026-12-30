@@ -6,7 +6,7 @@
     { ids: ['sentences'], sign: '文', stage: 1, name: 'Translate sentences', text: 'Words from your cards' },
     { ids: ['builder'], sign: 'を', stage: 2, name: 'Build sentences', text: 'Particles' },
     { ids: ['forms'], sign: 'て', stage: 1, name: 'Verb forms', text: 'Polite, casual, 〜て, 〜たい' },
-    { ids: ['listen'], sign: '耳', stage: 2, name: 'Listening', text: 'Recordings from your cards' },
+    { ids: ['listen'], sign: '耳', stage: 2, name: 'Listening', text: 'Type what you hear' },
     { ids: ['mixups'], sign: 'シツ', stage: 2, name: 'Mix-ups', text: 'Pairs you confuse' },
   ]
   export const isPractice = (id: string) => ROWS.some((r) => r.ids.includes(id))

@@ -5,7 +5,7 @@
   import type { Quest, ReviewStatus } from '../../server/types'
   import type { Planted } from '../garden/Field.svelte'
   import { stageById } from '../garden/plants'
-  import { distinctClips, findClips } from '../listen/clips'
+  import { distinctClips, findClips, listenSource } from '../listen/clips'
   import { settings } from '../lib/settings.svelte'
   import { prepareForLater } from '../lib/speech.svelte'
   import { findWords } from '../sources/anki/words'
@@ -86,7 +86,7 @@
       url = null
     }
     ankiThere = !!url && !noCards
-    clips = url ? await countClips(url).catch(() => 0) : 0
+    clips = url && listenSource() === 'anki' ? await countClips(url).catch(() => 0) : 0
     if (url) void showCards(url)
     try {
       ;[drill, pair] = await Promise.all([buildDrill(url), findDuel().catch(() => null)])
@@ -137,8 +137,8 @@
   const plan = $derived(planSession({
     review: deck ? deck.counts.new + deck.counts.learning + deck.counts.review : 0,
     drill: drill?.meaning.length ?? 0, duel: pair ? 1 : 0, readings: drill?.reading.length ?? 0, production: drill?.production.length ?? 0,
-    listen: clips,
-    // There are always more.
+    // There are always more premade ones.
+    listen: listenSource() === 'premade' ? (ankiThere ? Infinity : 0) : clips,
     sentences: ankiThere && server.online ? Infinity : 0,
   }, isDone))
   const begun = $derived(begunToday(day))
@@ -206,7 +206,7 @@
     />
   {/if}
   <Bed
-    title="Listening" text={byEar.length ? `${byEar.length === SHOWN ? `${SHOWN} or more` : byEar.length} due` : 'Recordings from your cards'} done={isDone('listen')} items={byEar} quests={questsFor('listen')}
+    title="Listening" text={byEar.length ? `${byEar.length === SHOWN ? `${SHOWN} or more` : byEar.length} due` : listenSource() === 'premade' ? 'Premade sentences' : 'Recordings from your cards'} done={isDone('listen')} items={byEar} quests={questsFor('listen')}
     action={isDone('listen') ? 'Again' : 'Listen'} onclick={() => onopen('listen')}
   />
 </ul>
