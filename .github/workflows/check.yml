@@ -41,12 +41,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {}
     steps:
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
       - name: Update japanese-trainer in nixdots
         env:
-          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+          TANGLED_INTERACTIVE: never
+          TANGLED_PASSWORD: ${{ secrets.TANGLED_APP_PASSWORD }}
         run: |
-          gh workflow run build-package.yaml \
-            --repo thundertheidiot/nixdots \
-            --ref main \
-            -f package=nixosConfigurations.server2.config.services.japanese-trainer.package \
-            -f flake-input=japanese-trainer
+          tangled() { nix run github:nixos/nixpkgs/nixos-unstable#tangled-cli -- "$@"; }
+          tangled auth login thunder.meowcloud.net
+          tangled pipeline trigger \
+            --repo thunder.meowcloud.net/nixdots \
+            --revision main \
+            --workflow update-inputs.yml \
+            --input inputs=japanese-trainer \
+            --input packages=nixosConfigurations.server2.config.services.japanese-trainer.package
