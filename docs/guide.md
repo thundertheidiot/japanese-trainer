@@ -22,8 +22,8 @@ npm test         # unit tests
 ```
 
 `nix develop` gives you a shell with Node, npm, and what building `cards/` takes: Rust and protoc. `nix flake check -L` runs everything: all
-tests with nothing skipped, the type check (`nix/checks.nix`), the Rust tests, the build, and the VMs (`nix/test.nix`). GitHub does that on every push (`.github/workflows/check.yml`).
-When it passes on `main`, nixdots is asked to update its `japanese-trainer` input, which opens a pull request there. That takes a `PAT_TOKEN` secret that may run workflows in nixdots.
+tests with nothing skipped, the type check (`nix/checks.nix`), the Rust tests, the build, and the VMs (`nix/test.nix`). GitHub does that on every push (`.github/workflows/check.yml`), and Tangled on every push to `main` (`.tangled/workflows/check.yml`).
+When it passes on `main`, nixdots is asked to update its `japanese-trainer` input, which opens a pull request there. That takes a `PAT_TOKEN` secret that may run workflows in nixdots on GitHub, and `TANGLED_APP_PASSWORD` on Tangled.
 
 `src/App.test.ts` opens the whole app in happy-dom and goes through the day's session as you would, by the names of buttons. Only what is outside the app is
 fake: `src/testing/fake.ts` answers every request, and can hold a reply back until the test lets it go. It refuses what the server would: the wrong method, or an answer to a
