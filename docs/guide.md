@@ -23,7 +23,7 @@ npm test         # unit tests
 
 `nix develop` gives you a shell with Node, npm, and what building `cards/` takes: Rust and protoc. `nix flake check -L` runs everything: all
 tests with nothing skipped, the type check (`nix/checks.nix`), the Rust tests, the build, and the VMs (`nix/test.nix`). GitHub does that on every push (`.github/workflows/check.yml`).
-When it passes on `main`, nixdots is asked to update its `japanese-trainer` input, which opens a pull request there. nixdots is on Tangled, so that takes a `TANGLED_APP_PASSWORD` secret.
+The repository is on [Tangled](https://tangled.org/thunder.meowcloud.net/japanese-trainer), with a copy on GitHub. On every push to `main`, Tangled asks nixdots to update its `japanese-trainer` input (`.tangled/workflows/update-nixdots.yml`), which builds the package and opens a pull request there. It doesn't wait for GitHub's checks. It takes a `TANGLED_APP_PASSWORD` secret on Tangled.
 
 `src/App.test.ts` opens the whole app in happy-dom and goes through the day's session as you would, by the names of buttons. Only what is outside the app is
 fake: `src/testing/fake.ts` answers every request, and can hold a reply back until the test lets it go. It refuses what the server would: the wrong method, or an answer to a
@@ -371,7 +371,7 @@ The flake's module runs the trainer, with everything it needs for the cards.
 In your flake:
 
 ```nix
-inputs.japanese-trainer.url = "github:thundertheidiot/japanese-trainer";
+inputs.japanese-trainer.url = "git+https://tangled.org/thunder.meowcloud.net/japanese-trainer";
 ```
 
 In the server's configuration, with `inputs.japanese-trainer.nixosModules.default` among its modules:

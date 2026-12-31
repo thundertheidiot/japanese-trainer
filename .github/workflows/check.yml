@@ -33,25 +33,3 @@ jobs:
         if: steps.cards.outputs.cache-hit != 'true'
         run: nix copy --to "file://$HOME/cards-store" .#cards
       - run: nix flake check --print-build-logs
-
-  # Opens a pull request there with the new version, once it builds with that nixpkgs.
-  update-nixdots:
-    needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
-      - name: Update japanese-trainer in nixdots
-        env:
-          TANGLED_INTERACTIVE: never
-          TANGLED_PASSWORD: ${{ secrets.TANGLED_APP_PASSWORD }}
-        run: |
-          tangled() { nix run github:nixos/nixpkgs/nixos-unstable#tangled-cli -- "$@"; }
-          tangled auth login thunder.meowcloud.net
-          tangled pipeline trigger \
-            --repo thunder.meowcloud.net/nixdots \
-            --revision main \
-            --workflow update-inputs.yml \
-            --input inputs=japanese-trainer \
-            --input packages=nixosConfigurations.server2.config.services.japanese-trainer.package
