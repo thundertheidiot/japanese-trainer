@@ -82,6 +82,9 @@ it('shows and changes only what belongs to whoever asks', async () => {
     expect(await (await fetch(`${base}/api/today`, { method: 'POST', body: JSON.stringify({ day: today, done: [] }) })).json()).toEqual({ day: today, done: [name] })
     expect(open.get(account.id)!.store.profile().notes).toMatchObject([{ text: name }])
   }
+  // Both have an answer with this number; the friend says hers was right.
+  expect((await fetch(`${base}/api/sentences/right`, { method: 'POST', body: '{"id":1}' })).status).toBe(200)
+  expect([owner, friend].map((a) => open.get(a.id)!.store.failedSentences(5).length)).toEqual([1, 0])
 })
 
 it('never writes over an episode, except all of the new versions at once', () => {

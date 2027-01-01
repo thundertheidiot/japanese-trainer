@@ -54,7 +54,7 @@
   let step = $state<Step | null>(null)
   /** Set when Today sends you to the Sentences tab. */
   let sentences = $state<{ grammar?: string; count?: number } | null>(null)
-  /** Set when Today sends you to the Listen or Story tab. */
+  /** Set when Today sends you to a tab that begins by itself. */
   let autostart = $state(false)
   /** The day's session, when one is under way, and which of its steps this is. */
   let session = $state.raw<{ plan: Planned[]; at: number; drill: Drill; pair: Pair | null } | null>(null)
@@ -135,7 +135,7 @@
     goTo(isPractice(settings.practice) ? settings.practice : 'kana', false)
   }
 
-  function open(id: 'listen' | 'story') {
+  function open(id: 'listen' | 'story' | 'forms' | 'builder') {
     leaveFor(id)
     moves++
     step = id
@@ -180,8 +180,8 @@
     else if (what === 'production') start(drill.production.slice(0, count), 'produce')
     else {
       phase = 'setup'
-      if (what === 'listen') autostart = true
-      else sentences = { count }
+      if (what === 'sentences') sentences = { count }
+      else autostart = true
       settings.sourceId = what
     }
     step = what
@@ -215,7 +215,7 @@
     const planned = (what: Planned['step']) => plan.find((p) => p.step === what)?.count ?? 0
     const there = {
       review: 0, drill: drill.meaning.length, duel: pair ? 1 : 0, readings: drill.reading.length, production: drill.production.length,
-      listen: planned('listen'), sentences: planned('sentences'),
+      forms: planned('forms'), builder: planned('builder'), listen: planned('listen'), sentences: planned('sentences'),
     }
     session = { plan: [...plan.slice(0, at + 1), ...planSession(there, doneToday, plan[at].step)], at, drill, pair }
     advance()
@@ -397,8 +397,8 @@
       <PracticeFrame current={settings.sourceId} bind:opened solo={!!session || playing} onpick={goTo} onlist={() => toList()}>
         {#if settings.sourceId === 'sentences'}
           {#key sentences}<SentencesPage grammar={sentences?.grammar} count={sentences?.count} both={!!session} autostart={!!sentences} bind:playing onfinish={finishStep} />{/key}
-        {:else if settings.sourceId === 'builder'}<BuilderPage bind:playing />
-        {:else if settings.sourceId === 'forms'}<FormsPage bind:playing />
+        {:else if settings.sourceId === 'builder'}<BuilderPage {autostart} count={session?.plan[session.at].count} bind:playing onfinish={finishStep} />
+        {:else if settings.sourceId === 'forms'}<FormsPage {autostart} count={session?.plan[session.at].count} bind:playing onfinish={finishStep} />
         {:else if settings.sourceId === 'senses'}<SensesPage bind:playing />
         {:else if settings.sourceId === 'listen'}<ListenPage {autostart} count={session?.plan[session.at].count} bind:playing onfinish={finishStep} />
         {:else if settings.sourceId === 'mixups'}<MixupsPage bind:playing />

@@ -23,7 +23,7 @@ import type { Learner, Learners } from './learners.ts'
 import { createMcp, type McpHandler } from './mcp.ts'
 import { changePairs, mixupAnswers } from './mixups.ts'
 import { check, conversation, duelSentences, forget, generate } from './practice.ts'
-import { GOALS, progress } from './progress.ts'
+import { GOALS, progress, recount } from './progress.ts'
 import { ReviewConflict } from './review.ts'
 import type { Store } from './store.ts'
 import { MAX_REPLY, replyTo } from './story.ts'
@@ -168,7 +168,7 @@ function requireAnswer(body: CheckRequest): void {
       typeof body.sentence.en !== 'string' || !body.sentence.en.trim() ||
       (body.direction !== 'ja-en' && body.direction !== 'en-ja') || (body.grammar != null && typeof body.grammar !== 'string') ||
       !Array.isArray(body.words) || !body.words.every((w) => w && [w.id, w.text, w.reading, w.meaning].every((v) => typeof v === 'string')) ||
-      typeof body.answer !== 'string' || !body.answer.trim()) throw new HttpError(400, 'Expected a sentence, direction, words and answer')
+      typeof body.answer !== 'string' || !body.answer.trim() || (body.first != null && typeof body.first !== 'string')) throw new HttpError(400, 'Expected a sentence, direction, words and answer')
 }
 
 export function createApp(opts: AppOptions): Server {
@@ -510,8 +510,8 @@ export function createApp(opts: AppOptions): Server {
         requireAnswer(body)
         const result = await check(requireAi(account, 'sentences'), store, body)
         // A sentence that was heard is stored as a listening answer by the app. Here it would count as read.
-        if (!body.heard) store.addPractice(body, result)
-        return result
+        // And a second try, with a hint, doesn't show that it's known: the sentence stays among those to redo.
+        return body.heard || body.first ? result : { ...result, id: store.addPractice(body, result) }
       }
       // Without the AI, so for every account.
       case 'POST /api/sentences/answer': {
@@ -519,6 +519,13 @@ export function createApp(opts: AppOptions): Server {
         requireAnswer(body)
         if (verdict !== 'correct' && verdict !== 'wrong') throw new HttpError(400, 'Expected whether it was right')
         store.addPractice(body, { verdict, feedback: '', missedIds: [] })
+        return { ok: true }
+      }
+      case 'POST /api/sentences/right': {
+        const { id } = await readJson<{ id?: unknown }>(req)
+        if (!Number.isSafeInteger(id)) throw new HttpError(400, 'Expected which answer was right')
+        if (!store.overrule(id as number)) throw new HttpError(404, 'This answer is gone.')
+        recount(store)
         return { ok: true }
       }
       case 'GET /api/progress':

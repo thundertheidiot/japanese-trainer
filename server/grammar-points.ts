@@ -36,6 +36,11 @@ export const GRAMMAR_SECTIONS: { title: string; from: string }[] = [
   { title: 'Who does it to whom', from: 'passive' },
 ]
 
+/** Uses of particles practiced by building sentences, in the order they are brought in there: by how much can be said with them. */
+export const PARTICLE_POINTS = ['wa', 'o', 'ni-goal', 'de-place', 'ni-person', 'to-with', 'ni-place', 'ga', 'no', 'ni-time', 'de-means', 'ga-suki', 'mo', 'kara-from', 'made', 'to-and', 'naru']
+/** Verb forms to practice, in the order they are brought in. */
+export const FORM_POINTS = ['masu', 'masen', 'mashita', 'nai', 'te', 'ta', 'nakatta', 'tai', 'you', 'ba', 'can', 'passive', 'causative']
+
 /** Particles get one entry per job, since that's what has to be learned: に does four things here. */
 export const GRAMMAR: GrammarPoint[] = [
   // Saying what something is

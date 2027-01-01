@@ -223,7 +223,7 @@ describe('HTTP', () => {
 
     aiReply = '{"verdict": "wrong", "feedback": "学校 is school.", "missed": [1]}'
     const res = await post('/api/ai/check', { sentence: sentences[0], words, direction: 'ja-en', answer: 'It is a student.' })
-    expect(await res.json()).toEqual({ verdict: 'wrong', feedback: '学校 is school.', missedIds: ['anki:1'] })
+    expect(await res.json()).toEqual({ id: 1, verdict: 'wrong', feedback: '学校 is school.', missedIds: ['anki:1'] })
     const profile = (await (await fetch(base + '/api/profile')).json()) as Profile
     expect(profile.sentenceMistakes[0]).toMatchObject({ answer: 'It is a student.', verdict: 'wrong' })
 
@@ -283,6 +283,51 @@ describe('HTTP', () => {
       { answer: '学生でした。', verdict: 'close' }, { answer: '学校です。', verdict: 'correct' },
       { answer: req.sentence.en, verdict: 'correct' },
     ])
+  })
+
+  it('gives a hint for an almost right translation into Japanese, and names the grammar', async () => {
+    const req: CheckRequest = { sentence: { ja: '友達[ともだち]を待[ま]ちます。', en: 'I wait for my friend.', wordIds: [] }, words: [], direction: 'en-ja', answer: '友達に待ちます' }
+    const check = async (reply: object, over: Partial<CheckRequest> = {}) => {
+      aiReply = JSON.stringify({ feedback: 'F', missed: [], ...reply })
+      return (await (await post('/api/ai/check', { ...req, ...over })).json()) as CheckResult
+    }
+    const close = { verdict: 'close', grammar: ['o', 'nonsense', 'yo', 3], hint: ' Check the particle after 友達. ' }
+    const plain = { verdict: 'close', feedback: 'F', missedIds: [] }
+    expect(await check(close)).toEqual({ ...plain, missedGrammar: ['o'], hint: 'Check the particle after 友達.', id: 1 })
+    expect((aiRequests[0] as unknown as { instructions: string }).instructions).toContain('o: を, what the action is done to')
+    // A second try gets no other hint, and isn't stored.
+    expect(await check(close, { answer: '友達が待ちます', first: req.answer })).toEqual({ ...plain, missedGrammar: ['o'] })
+    expect(aiPrompt).toContain('second try, after the hint. The first was "友達に待ちます"')
+    expect(await check({ ...close, verdict: 'correct' }, { first: req.answer })).toEqual({ ...plain, verdict: 'correct' })
+    expect(store.failedSentences(5).map((s) => s.previous.answer)).toEqual([req.answer])
+    // Neither makes sense for English.
+    expect(await check(close, { direction: 'ja-en' })).toEqual({ ...plain, id: 2 })
+    // There is a second try without a hint, too.
+    expect(await check({ verdict: 'close', grammar: 'o', hint: 3 })).toEqual({ ...plain, hint: expect.stringContaining('once more'), id: 3 })
+    expect((await post('/api/ai/check', { ...req, first: 3 })).status).toBe(400)
+  })
+
+  it('never counts a word as missed in a right answer', async () => {
+    const words = [{ id: 'anki:1', text: '私', reading: 'わたし', meaning: 'I' }]
+    aiReply = '{"verdict": "correct", "feedback": "", "missed": [1]}'
+    const res = await post('/api/ai/check', { sentence: { ja: '私は学生です。', en: 'I am a student.', wordIds: ['anki:1'] }, words, direction: 'en-ja', answer: '学生です' })
+    expect(((await res.json()) as CheckResult).missedIds).toEqual([])
+  })
+
+  it('takes a grade back when you were right after all', async () => {
+    const words = [{ id: 'anki:1', text: '学校', reading: 'がっこう', meaning: 'school' }]
+    aiReply = '{"verdict": "close", "feedback": "No.", "missed": [1]}'
+    const { id } = (await (await post('/api/ai/check', { sentence: { ja: '学校です。', en: 'It is a school.', wordIds: [] }, words, direction: 'en-ja', answer: '学校だ' })).json()) as CheckResult
+    const xp = async () => ((await (await fetch(base + '/api/progress')).json()) as { xp: number }).xp
+    const before = await xp()
+    expect(store.failedSentences(5)).toHaveLength(1)
+    expect((await post('/api/sentences/right', { id })).status).toBe(200)
+    expect([store.failedSentences(5), store.profile().sentenceMistakes]).toEqual([[], []])
+    expect(store.all('SELECT answer, verdict, feedback, missed FROM practice')).toEqual([{ answer: '学校だ', verdict: 'correct', feedback: '', missed: '[]' }])
+    // It was counted already, as almost right.
+    expect(await xp()).toBeGreaterThan(before)
+    expect((await post('/api/sentences/right', { id: 99 })).status).toBe(404)
+    expect((await post('/api/sentences/right', { id: '1' })).status).toBe(400)
   })
 
   it('tells the AI which grammar it may use', async () => {

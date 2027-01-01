@@ -1,9 +1,15 @@
 import { AiError, AiForgotten, ask, type AiOptions } from './ai.ts'
 import { customInstructions, withCustom } from './custom.ts'
-import { chooseGrammar, metGrammar } from './grammar.ts'
+import { chooseGrammar, FORM_POINTS, GRAMMAR, metGrammar, PARTICLE_POINTS } from './grammar.ts'
 import { studyDay } from './schedule.ts'
 import type { Store } from './store.ts'
 import type { CheckRequest, CheckResult, DuelSentence, DuelSentencesRequest, GenerateRequest, PracticeConversation, PracticeSentence, StudyWord } from './types.ts'
+
+/** What has a drill of its own, so a mistake with it can come back there. */
+const DRILLED = GRAMMAR.filter((g) => PARTICLE_POINTS.includes(g.id) || FORM_POINTS.includes(g.id))
+const MAX_MISSED = 3
+/** When the AI gives none: the second try is there either way. */
+const NO_HINT = 'Something is still off. Read it through once more.'
 
 /** Everything that is the same for every request, so it's cached for the whole conversation. */
 const INSTRUCTIONS = `You are a patient Japanese tutor for a beginner (around JLPT N5/N4). In this conversation you write practice sentences and check the learner's answers. Reply to every message with a single JSON object and nothing else.
@@ -17,10 +23,17 @@ Asked to write sentences, write short, natural Japanese ones:
 Reply as {"sentences": [{"ja": "...", "en": "natural English translation", "words": [numbers of the listed words used]}]}
 
 Asked to check an answer, judge the meaning, not the wording: any correct translation is fine, and Japanese may be in kana, kanji or romaji. Ignore typos. Judge every answer by itself, however the earlier ones went.
+Judge Japanese as a native speaker would. Leaving out what is clear from context is natural and no mistake: 私, "you", or whose relative it is (母は元気です is right for "My mother is well"). Neither is a missing よ or ね. Before you call a word wrong, see whether the answer can be read another way: 今日本に is 今 + 日本に as well as 今日 + 本に.
 verdict: "correct"; "close" when the meaning is mostly there with a real mistake; "wrong" otherwise.
 feedback: one to three short sentences to the learner in English. For a mistake, say what was misread, or misheard, and why; if they made the same one earlier in the conversation, you may point that out. Empty string if there's nothing to add.
-missed: numbers of the studied words the answer got wrong or left out.
-Reply as {"verdict": "...", "feedback": "...", "missed": []}`
+missed: numbers of the studied words the answer got wrong, or left out although they were needed. Not ones that are left out naturally, or said with another word that fits. Empty when it's "correct".
+Only for a translation into Japanese that isn't "correct":
+grammar: ids from the list below of what the answer got wrong, at most ${MAX_MISSED}. Name what was needed there, not what was used instead: 友達に待ちます needs を, so o. Empty when only words were wrong.
+hint: only for "close", one short sentence in English that says where the mistake is without giving away the right word, particle or form: "Check the particle after 駅." The learner sees it before the feedback, and then tries again.
+Reply as {"verdict": "...", "feedback": "...", "missed": [], "grammar": [], "hint": ""}
+
+Grammar ids:
+${DRILLED.map((g) => `${g.id}: ${g.name}, ${g.short}`).join('\n')}`
 
 /** Everything is sent to the model again with each turn, cached or not, so a conversation shouldn't go on forever. */
 const MAX_TURNS = 40
@@ -163,11 +176,16 @@ Japanese: ${req.sentence.ja}
 English: ${req.sentence.en}
 Shown to the learner: ${req.heard ? 'nothing, they only heard the Japanese' : `the ${toEnglish ? 'Japanese' : 'English'}`}.
 Learner's answer: ${JSON.stringify(req.answer)}
-${req.grammar ? `Grammar point being practised: ${req.grammar}\n` : ''}
+${req.first ? `This is their second try, after the hint. The first was ${JSON.stringify(req.first)}.\n` : ''}${req.grammar ? `Grammar point being practised: ${req.grammar}\n` : ''}
 Studied words in it:
 ${listWords(req.words)}`,
   )
   const verdict = reply.verdict
   if (verdict !== 'correct' && verdict !== 'close' && verdict !== 'wrong') throw new AiError("The AI's reply wasn't in the expected format. Try again.")
-  return { verdict, feedback: typeof reply.feedback === 'string' ? reply.feedback : '', missedIds: idsOf(reply.missed, req.words) }
+  const result: CheckResult = { verdict, feedback: typeof reply.feedback === 'string' ? reply.feedback : '', missedIds: verdict === 'correct' ? [] : idsOf(reply.missed, req.words) }
+  if (toEnglish || verdict === 'correct') return result
+  const named = Array.isArray(reply.grammar) ? reply.grammar : []
+  const missedGrammar = DRILLED.filter((g) => named.includes(g.id)).map((g) => g.id).slice(0, MAX_MISSED)
+  const hint = verdict === 'close' && !req.first ? (typeof reply.hint === 'string' && reply.hint.trim()) || NO_HINT : ''
+  return { ...result, ...(missedGrammar.length && { missedGrammar }), ...(hint && { hint }) }
 }

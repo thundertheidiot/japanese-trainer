@@ -92,6 +92,9 @@ const nothing = (): Counted => ({
 /** Years of answers take a while to go through, and this is asked for after every drill. */
 const counted = new WeakMap<Store, Counted>()
 
+/** For when something that may have been counted was changed, rather than added. */
+export const recount = (store: Store): void => void counted.delete(store)
+
 function tallies(store: Store): Totals {
   const before = counted.get(store)
   // Not kept if it fails halfway.

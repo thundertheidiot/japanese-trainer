@@ -6,7 +6,7 @@ import { GRAMMAR, GRAMMAR_SECTIONS, type GrammarPoint } from './grammar-points.t
 import { KNOWN_BOX } from './schedule.ts'
 import type { ItemStat } from './types.ts'
 
-export { GRAMMAR, type GrammarPoint } from './grammar-points.ts'
+export { FORM_POINTS, GRAMMAR, PARTICLE_POINTS, type GrammarPoint } from './grammar-points.ts'
 export { findGrammar, type Token } from './grammar-find.ts'
 export { grammarQuestions, type GrammarQuestion } from './grammar-questions.ts'
 

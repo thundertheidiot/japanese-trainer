@@ -274,16 +274,24 @@ export interface CheckRequest {
   grammar?: string
   /** The Japanese was played, not shown. */
   heard?: boolean
+  /** The answer before this one, when this is the second try after a hint. Only the first try is stored. */
+  first?: string
 }
 
 /** A translation the learner marked, or that was one of the known answers. */
-export type MarkedAnswer = Omit<CheckRequest, 'heard'> & { verdict: 'correct' | 'wrong' }
+export type MarkedAnswer = Omit<CheckRequest, 'heard' | 'first'> & { verdict: 'correct' | 'wrong' }
 
 export interface CheckResult {
   verdict: 'correct' | 'close' | 'wrong'
   feedback: string
   /** Studied words the answer got wrong. */
   missedIds: string[]
+  /** Grammar points a translation into Japanese got wrong, of those that can be practiced by themselves. */
+  missedGrammar?: string[]
+  /** Where to look for the mistake, without the answer. For an almost right translation into Japanese. */
+  hint?: string
+  /** The stored answer, to say that it was right after all. */
+  id?: number
 }
 
 /** A sentence to translate again, with the most recent attempt to show after answering. */

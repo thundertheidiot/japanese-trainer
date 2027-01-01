@@ -4,10 +4,8 @@
   import StartBar from '../components/StartBar.svelte'
   import Choice from '../practice/Choice.svelte'
   import Fold from '../practice/Fold.svelte'
-  import { grammarItemId } from '../../server/grammar'
-  import { skillId } from '../../server/schedule'
   import Prompt from '../components/Prompt.svelte'
-  import { history, recordAnswer, statusOf } from '../lib/history.svelte'
+  import { recordAnswer, statusOf } from '../lib/history.svelte'
   import { alignFurigana } from '../lib/japanese/furigana'
   import { compileReading } from '../lib/japanese/romaji'
   import { queueRound } from '../lib/outbox.svelte'
@@ -18,15 +16,19 @@
   import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
   import { known, knowWords } from '../mixups/studied.svelte'
   import { isKnown } from '../story/known'
+  import { formsDue, producedId as itemId, producedStat as stat } from '../practice/grammar'
   import { FOCUS, FORMS, openForms, Plan, pointOf, reason, spoken, type Question } from './forms'
+  import { inOwnKanji, kanjiSlip, slipOf } from './slips'
   import { conjugate } from './verbs'
 
-  let { playing = $bindable(false) }: { playing?: boolean } = $props()
+  /** `autostart` skips the setup screen and asks what is due (used from Today), and `count` goes before the number set there. */
+  let { autostart = false, count = 0, playing = $bindable(false), onfinish }: { autostart?: boolean; count?: number; playing?: boolean; onfinish?: () => void } = $props()
 
   const s = settings.forms
-  /** A schedule of its own: making a form is more than recognising it in the story. */
-  const itemId = (form: string) => skillId(grammarItemId(form), 'production')
-  const stat = (form: string) => history[itemId(form)]
+  /** About what is due, until you leave the round for the choices here. The day's session has no choices. */
+  // svelte-ignore state_referenced_locally
+  let forToday = $state(autostart)
+  const size = $derived((forToday && count) || s.count)
 
   let phase = $state<'setup' | 'loading' | 'ask' | 'done'>('setup')
   let plan: Plan
@@ -36,10 +38,12 @@
   /** What was typed, once it was checked. */
   let given = $state<string | null>(null)
   let right = $state(false)
-  /** What people say, but not what was asked for. */
-  let loose = $state('')
+  /** Why it isn't counted either way, and you can type again. */
+  let again = $state('')
+  /** What was done wrong, if it's a known mistake. */
+  let slip = $state<string | null>(null)
   let correct = $state(0)
-  let missed = $state.raw<{ q: Question; given: string }[]>([])
+  let missed = $state.raw<{ q: Question; given: string; slip: string | null }[]>([])
   let startedAt = 0
   let moves = 0
 
@@ -49,7 +53,15 @@
   })
 
   const answer = $derived(question && conjugate(question.verb, question.form.make))
-  const ahead = $derived(FOCUS.find((f) => f.id === s.focus)?.forms ?? openForms(stat, isKnown))
+  const chosen = () => FOCUS.find((f) => f.id === s.focus)?.forms ?? openForms(stat, isKnown)
+  /** What the last round was about: it may all be right by now, and the day's session has nothing else to offer. */
+  let before = $state.raw<string[]>([])
+  function due(): string[] {
+    if (!forToday) return []
+    const now = formsDue()
+    return now.length ? now : before
+  }
+  const ahead = $derived(due().length ? due() : chosen())
   const names = $derived(FORMS.filter((f) => ahead.includes(f.id)).map((f) => f.name))
 
   function item(text: string, reading: string): QuizItem {
@@ -68,7 +80,8 @@
       const h = stat(id)
       return !h ? 2 : h.due <= Date.now() ? 3 : h.box < 2 ? 1.5 : 1
     }
-    plan = new Plan(ahead, (v) => words.has(v.dict), weight)
+    const now = (before = due())
+    plan = new Plan(now.length ? now : chosen(), (v) => words.has(v.dict), weight, Math.random, now.length > 0)
     index = -1
     correct = 0
     missed = []
@@ -78,12 +91,12 @@
 
   function next() {
     hush()
-    if (index + 1 >= s.count) return finish()
+    if (index + 1 >= size) return finish()
     index++
     question = plan.next()
     input = ''
-    given = null
-    loose = ''
+    given = slip = null
+    again = ''
     phase = 'ask'
     if (settings.speak) prepare(conjugate(question.verb, question.form.make).segments)
   }
@@ -94,15 +107,22 @@
     const ok = isWord(item(answer.text, answer.reading), typed)
     const said = spoken(question.verb, question.form)
     if (!ok && said && isWord(item(said.text, said.reading), typed)) {
-      loose = said.text
+      again = `${said.text} is often said, but the full form is meant here.`
       input = ''
       return
     }
+    if (!ok && isWord(item(answer.text, answer.reading), inOwnKanji(question.verb, typed))) {
+      again = kanjiSlip(question.verb, typed)
+      input = ''
+      return
+    }
+    again = ''
     given = typed
     right = ok
     if (ok) correct++
     else {
-      missed = [...missed, { q: question, given: typed }]
+      slip = typed ? slipOf(question.verb, question.form, typed) : null
+      missed = [...missed, { q: question, given: typed, slip }]
       plan.missed(question)
     }
     if (settings.trackProgress) {
@@ -114,20 +134,24 @@
 
   function finish() {
     phase = 'done'
-    if (!settings.trackProgress) return
-    const now = Date.now()
-    queueRound({ at: now, mode: 'conjugate', source: 'forms', items: s.count, correct, seconds: Math.round((now - startedAt) / 100) / 10 })
-    void syncHistory()
+    if (settings.trackProgress) {
+      const now = Date.now()
+      queueRound({ at: now, mode: 'conjugate', source: 'forms', items: size, correct, seconds: Math.round((now - startedAt) / 100) / 10 })
+      void syncHistory()
+    }
+    if (forToday) onfinish?.()
   }
 
   function quit() {
     moves++
     hush()
     void syncHistory()
+    if (!count) forToday = false
     phase = 'setup'
   }
 
-  backLayer(() => phase !== 'setup', quit)
+  // A round that began by itself leads back to where that was asked for, and not to the choices here.
+  backLayer(() => !forToday && phase !== 'setup', quit)
 
   function onkeydown(e: KeyboardEvent) {
     // Enter while composing picks an IME candidate.
@@ -144,12 +168,17 @@
   })
 
   const focus = (el: HTMLElement) => el.focus()
+
+  // svelte-ignore state_referenced_locally
+  if (autostart) void start()
 </script>
 
 {#if phase === 'setup'}
   <div class="lines">
-    <Choice label="Forms" bind:value={s.focus} options={FOCUS} />
-    <Choice label="How many" bind:value={s.count} options={[10, 20, 40].map((n) => ({ id: n, label: String(n) }))} />
+    {#if !forToday}
+      <Choice label="Forms" bind:value={s.focus} options={FOCUS} />
+      <Choice label="How many" bind:value={s.count} options={[10, 20, 40].map((n) => ({ id: n, label: String(n) }))} />
+    {/if}
     <Fold label="In this round" jp={names.length < 5} summary={names.length < 5 ? names.join('、') : `${names.length} forms`}>
       <ul class="points">
         {#each FORMS.filter((f) => ahead.includes(f.id)) as f (f.id)}
@@ -162,7 +191,7 @@
       </ul>
     </Fold>
   </div>
-  <StartBar size="{s.count} questions" what={FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
+  <StartBar size="{size} questions" what={forToday ? 'Due today' : FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
 {:else if phase === 'loading'}
   <div class="top">
     <span role="status">Looking up your words…</span>
@@ -170,7 +199,7 @@
   </div>
 {:else if phase === 'ask' && question && answer}
   <div class="top">
-    <span>{index + 1} / {s.count}</span>
+    <span>{index + 1} / {size}</span>
     <button class="link" onclick={quit}>Quit</button>
   </div>
   <div class="card">
@@ -184,11 +213,12 @@
       />
     {/key}
     <div role="status">
-      {#if loose}<p class="muted"><span class="jp" lang="ja">{loose}</span> is often said, but the full form is meant here.</p>{/if}
+      {#if again}<p class="muted">{again}</p>{/if}
       {#if given !== null}
         <div class="result" class:ok={right}>
           <strong>{right ? 'Right' : 'Not quite'}</strong>
           <p class="right"><Prompt item={item(answer.text, answer.reading)} /></p>
+          {#if slip}<p>{slip}</p>{/if}
           {#if !right}<p>{reason(question.verb, question.form)}</p>{/if}
         </div>
       {/if}
@@ -198,25 +228,25 @@
     <div class="actions" onmousedown={(e) => e.preventDefault()}>
       {#if given !== null}
         {#if canSpeak()}<button class="btn ghost" onclick={() => speak(answer!.segments, { force: true })}>Listen</button>{/if}
-        <button class="btn" onclick={next}>{index + 1 < s.count ? 'Next' : 'Finish'}</button>
+        <button class="btn" onclick={next}>{index + 1 < size ? 'Next' : 'Finish'}</button>
       {:else}
         <button class="btn" class:ghost={!input.trim()} onclick={submit}>{input.trim() ? 'Check' : "I don't know"}</button>
       {/if}
     </div>
   </div>
 {:else if phase === 'done'}
-  <h2 tabindex="-1" use:focus>{correct} of {s.count} right</h2>
-  {#each missed as { q, given }, i (i)}
+  <h2 tabindex="-1" use:focus>{correct} of {size} right</h2>
+  {#each missed as { q, given, slip }, i (i)}
     {@const a = conjugate(q.verb, q.form.make)}
     <div class="card missed">
       <p><span class="jp" lang="ja">{q.verb.dict}</span> → <span class="jp name" lang="ja">{a.text}</span> <span class="muted">{a.reading === a.text ? '' : a.reading}</span></p>
+      {#if given}<p class="muted">You wrote {given}{slip ? `. ${slip}` : ''}</p>{/if}
       <p>{reason(q.verb, q.form)}</p>
-      {#if given}<p class="muted">You wrote {given}</p>{/if}
     </div>
   {/each}
   <div class="actions left">
     <button class="btn" onclick={start}>Another round</button>
-    <button class="btn ghost" onclick={() => (phase = 'setup')}>Back</button>
+    <button class="btn ghost" onclick={quit}>Back</button>
   </div>
 {/if}
 

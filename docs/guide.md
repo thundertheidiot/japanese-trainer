@@ -67,6 +67,16 @@ direction and grammar point; after you answer, you can compare with your previou
 removes it from the redo queue without deleting the attempt history. Redo doesn't need to look up words
 in Anki or generate new sentences, though it still uses the AI to check your translation.
 
+**Almost** on a translation into Japanese comes with a hint that says where to look, such as "Check the particle after 駅", and you can correct your answer before
+you see the right one. Only the first try is stored and counted, so the sentence still comes back in a redo round. The AI checks the second try too (`first` in
+`CheckRequest`). A premade sentence you send to the AI yourself has no second try, as its answer is on the page by then.
+
+**I was right** takes back what the AI said (`POST /api/sentences/right`): the stored answer becomes a correct one, and the AI doesn't hear of it as a mistake in later conversations.
+An answer therefore only counts for its words and grammar once you go on to the next sentence, or leave, but as of when you gave it. After a second try the button is gone.
+
+The AI also names the particles and verb forms that a translation into Japanese got wrong, out of those that **Build sentences** and **Verb forms** practice (`PARTICLE_POINTS`
+and `FORM_POINTS` in `server/grammar-points.ts`). They are due again there right away, if you've met them before. Getting them right in a sentence changes nothing.
+
 ### Sentences without an AI
 
 Members, and everybody when no AI is set up, get the sentences in `src/data/practice/sentences.json` (`src/sentences/premade.ts`). An answer listed there counts as right by
@@ -359,7 +369,9 @@ connection. The code is in `src/forms/`; `server/grammar-forms.ts` does the conj
 
 - **Verbs** are picked from about 80 common ones, those on your cards first. Every kind (食べる, 飲む, 書く…) takes its turn, whatever is on the cards.
 - **Forms** come in two at a time, but the ones you know from the story's grammar list are there from the start.
-- **A mistake** is explained with the sounds of that verb, and brings the same change back with another verb of its kind.
+- **A mistake** is explained with the sounds of that verb, and brings the same change back with another verb of its kind. If it follows a pattern, the page says which
+  (`slips.ts`): the ます stem before 〜ない, 食べる changed like 作る or the other way round, 〜ている, another form, the て of other verbs.
+- **The right form with the wrong kanji**, such as 課さない for 貸さない, isn't counted: you type it again.
 - Answers are kept under ids like `grammar:te#production`, apart from what the story asks.
 
 To add a verb, put it in `LIST` in `verbs.ts`. One that looks like 食べる but changes like 作る also has to be in `LIKE_TSUKURU`.
@@ -479,7 +491,7 @@ src/
   listen/               Listening: play a premade sentence or a card's recording, type what it was
   builder/              Build sentences: frames.ts (verbs and what they take), words.ts, jobs.ts (what particles do), make.ts (sentences),
                         check.ts (what is right), plan.ts (what comes next), Board.svelte (dragging)
-  forms/                Verb forms: verbs.ts (verbs and their readings), forms.ts (what is asked, and why it's so)
+  forms/                Verb forms: verbs.ts (verbs and their readings), forms.ts (what is asked, and why it's so), slips.ts (what went wrong)
   senses/               Word meanings: senses.ts (which words, and what is asked)
   mixups/               Mix-ups: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
                         duel.ts (questions with one right answer), layout.ts (where the map puts words),
@@ -505,7 +517,7 @@ src/
     persisted.svelte.ts localStorage-backed $state
     settings.svelte.ts  User settings
   practice/             The Practice page: PracticeFrame.svelte (the list, and the chosen page next to it), and what setup pages are made of:
-                        Choice.svelte, Fold.svelte, ExerciseOptions.svelte
+                        Choice.svelte, Fold.svelte, ExerciseOptions.svelte. grammar.ts has the schedules of particles and verb forms
   sources/              What to quiz on; each source has a setup screen that emits QuizItems
     registry.ts         SOURCES
     WordsSetup.svelte   Vocabulary: the exercise and where the words come from, above the setup of vocab/ or anki/
@@ -590,11 +602,14 @@ are kept in memory. It needs the trainer's server and the internet: with `allowe
 
 ### Today's session
 
-**Start today** in the Garden leads through up to 15 reviews, 10 trouble words, a duel, 5 readings, 5 words from English, 3 recordings and 2 sentences, one of them into Japanese: about a quarter of an hour. The numbers are in
+**Start today** in the Garden leads through up to 15 reviews, 10 trouble words, a duel, 5 readings, 5 words from English, 5 verb forms, 3 sentences to build, 3 recordings and 2 sentences, one of them into Japanese: about a quarter of an hour. The numbers are in
 `src/today/session.ts`. It leaves out what isn't there or was done today, and any step can be skipped. After the reviews the drills are picked again, with what you just failed, and after the trouble words so is the duel. If you stop, **Continue today** goes on with the steps that are left.
 Reviews beyond the 15 stay due in Anki.
 
 - **The duel** is between the two words you mixed up most in the last 30 days and haven't made up for, or else a pair you added and never played.
+- **Verb forms and sentences to build** are about up to three forms and two particles: the shakiest ones that are due, and new ones if there are fewer (`src/practice/grammar.ts`). Each is asked
+  once, then mistakes come back. They are left out while none is due, so they begin after your first round under Practice, or after a translation that got one wrong. The Garden lists which
+  ones they are, and starts a longer round with them.
 - **Words from English** are the ones due, then up to five new ones: words whose meaning you got right here, or that Anki waits a week or more with.
 - What you finished is kept on the server for the day (`today-done` in the settings table), so another device goes on where you stopped.
 

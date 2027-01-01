@@ -1,5 +1,7 @@
 import { vi } from 'vitest'
 import { kanaToRomaji } from '../lib/japanese/romaji'
+import { FORMS } from '../forms/forms'
+import { conjugate, VERBS } from '../forms/verbs'
 import premade from '../data/practice/sentences.json'
 import * as vocab from '../sources/vocab/load'
 import { MOST, stepName, type SessionStep } from '../today/session'
@@ -141,6 +143,8 @@ const PLAY: Record<SessionStep, (how: Playing) => Promise<string[]>> = {
   duel,
   readings: quiz,
   production: quiz,
+  forms: conjugateAll,
+  builder: buildAll,
   listen: translate,
   sentences: translate,
 }
@@ -168,6 +172,47 @@ export async function quiz({ miss, as = 'no idea' }: Playing = {}): Promise<stri
     if (wrong) await key('Enter')
   }
   return asked
+}
+
+/** The verb and the form being asked. */
+export function formAsked(): { verb: (typeof VERBS)[number]; form: (typeof FORMS)[number] } {
+  const shown = document.querySelector('.verb')!.cloneNode(true) as HTMLElement
+  for (const rt of shown.querySelectorAll('rt, rp')) rt.remove()
+  return { verb: VERBS.find((v) => v.dict === tidy(shown.textContent))!, form: FORMS.find((f) => f.name === document.querySelector('.form .jp')!.textContent)! }
+}
+
+/** Verb forms, all right. Returns the forms. */
+async function conjugateAll(): Promise<string[]> {
+  const asked: string[] = []
+  while (document.querySelector('.verb')) {
+    const { verb, form } = formAsked()
+    asked.push(form.id)
+    await type(conjugate(verb, form.make).reading)
+    await press('Check')
+    await press(/^(Next|Finish)$/)
+  }
+  return asked
+}
+
+/** Puts all words of a sentence to build in, the verb last, with は after each other one. */
+export async function lay(): Promise<void> {
+  const words = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Words"] button:not([disabled])')].map(nameOf)
+  const verb = (w: string) => /(ます|ました|ません|でした|です)か?$/.test(w)
+  for (const w of words.sort((a, b) => Number(verb(a)) - Number(verb(b)))) {
+    await press(w)
+    if (!verb(w)) await press('は')
+  }
+}
+
+/** Sentences to build, mostly wrong. */
+async function buildAll(): Promise<string[]> {
+  while (document.querySelector('[aria-label="Words"]')) {
+    await lay()
+    await press('Check')
+    if (button('Show answer')) await press('Show answer')
+    await press(/^(Next|Finish)$/)
+  }
+  return []
 }
 
 /** Longer than a duel shows that an answer was right. */

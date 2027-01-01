@@ -205,7 +205,8 @@ export class Store {
     await backup(this.#db, path)
   }
 
-  addPractice(req: CheckRequest, result: CheckResult, now = Date.now()): void {
+  /** Returns the id of the stored answer. */
+  addPractice(req: CheckRequest, result: CheckResult, now = Date.now()): number {
     const { ja, en } = req.sentence
     const pending = result.verdict !== 'correct'
     this.#db.exec('BEGIN')
@@ -213,7 +214,7 @@ export class Store {
       // Only the latest attempt can be in the queue, but every attempt stays in the history.
       this.#db.prepare("UPDATE practice SET retry_pending = 0 WHERE retry_pending = 1 AND ja = ? AND en = ? AND direction = ? AND COALESCE(grammar, '') = ?")
         .run(ja, en, req.direction, req.grammar ?? '')
-      this.#db.prepare(`INSERT INTO practice (at, ja, en, direction, grammar, answer, verdict, feedback, words, missed, retry_pending, retry_words)
+      const { lastInsertRowid } = this.#db.prepare(`INSERT INTO practice (at, ja, en, direction, grammar, answer, verdict, feedback, words, missed, retry_pending, retry_words)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(
           now, ja, en, req.direction, req.grammar || null, req.answer, result.verdict, result.feedback,
@@ -221,10 +222,16 @@ export class Store {
           Number(pending), JSON.stringify(pending ? req.words : []),
         )
       this.#db.exec('COMMIT')
+      return Number(lastInsertRowid)
     } catch (e) {
       this.#db.exec('ROLLBACK')
       throw e
     }
+  }
+
+  /** The learner says an answer was right after all: nothing of the mistake is kept. False when there is no such answer. */
+  overrule(id: number): boolean {
+    return !!this.#db.prepare("UPDATE practice SET verdict = 'correct', feedback = '', missed = '[]', retry_pending = 0, retry_words = '[]' WHERE id = ?").run(id).changes
   }
 
   /** Oldest pending attempt first, so an unsuccessful redo goes to the back. */

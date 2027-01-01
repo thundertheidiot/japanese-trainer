@@ -84,6 +84,8 @@ export class Fake {
     { skill: 'reading', of: cards('学校', '山') },
     { skill: 'production', of: cards('川') },
   ]
+  /** Particles and verb forms practiced before, and due again. */
+  grammar = ['nai', 'o']
   /** Answers the server has, for mix-ups and the page of a word. The app's own are added. */
   answers = [wrongAnswer('犬', 'cat', 'meaning')]
   /** Steps of the day done on any device. */
@@ -176,6 +178,7 @@ export class Fake {
       sentences: words.map((w) => ({ wordId: w.id, ja: `あれは<b>${w.text}</b>です。`, en: `That is the ${w.meaning}.` })),
     }),
     'POST /api/sentences/answer': () => ({ ok: true }),
+    'POST /api/sentences/right': () => ({ ok: true }),
     'POST /api/ai/check': (): CheckResult => ({ ...this.verdict, feedback: '' }),
   }
 
@@ -315,7 +318,8 @@ export class Fake {
   }
 
   #history(): Record<string, HistoryRow> {
-    return Object.fromEntries(this.missed.flatMap(({ skill, of }) => of.map((c) => [skillId(`anki:${c.id}`, skill), { last: 1, stat: { box: 0, due: 1, seen: 1, misses: 1, last: 1 } }])))
+    const ids = [...this.missed.flatMap(({ skill, of }) => of.map((c) => skillId(`anki:${c.id}`, skill))), ...this.grammar.map((id) => skillId(`grammar:${id}`, 'production'))]
+    return Object.fromEntries(ids.map((id) => [id, { last: 1, stat: { box: 0, due: 1, seen: 1, misses: 1, last: 1 } }]))
   }
 
   /** Level 0, as every level reached is celebrated in front of everything else. */

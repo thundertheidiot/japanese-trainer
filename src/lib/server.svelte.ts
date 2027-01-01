@@ -227,6 +227,8 @@ async function exchangeOnce(): Promise<boolean> {
 
 export const generateSentences = (req: GenerateRequest) =>
   call<{ sentences: PracticeSentence[] }>('/api/ai/sentences', req).then((r) => r.sentences)
+/** What the AI graded was right after all. */
+export const overrule = (id: number) => call<{ ok: true }>('/api/sentences/right', { id })
 export const saveAnswer = (answer: MarkedAnswer) => call<{ ok: true }>('/api/sentences/answer', answer)
 export const loadFailedSentences = (count: number) =>
   call<{ sentences: FailedSentence[] }>(`/api/ai/failed-sentences?count=${count}`).then((r) => r.sentences)

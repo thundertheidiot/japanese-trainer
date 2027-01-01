@@ -14,6 +14,7 @@
   import QuestNote from './QuestNote.svelte'
   import { progress as earned, refreshProgress } from '../progress/progress.svelte'
   import { history, statusOf } from '../lib/history.svelte'
+  import { formsDue, particlesDue, pointOf } from '../practice/grammar'
   import PointCard from '../story/PointCard.svelte'
   import { ankiUrl, review, server, syncHistory } from '../lib/server.svelte'
   import { begunToday, doneToday, syncDone, type Step } from './done.svelte'
@@ -24,13 +25,15 @@
   let { onreview, ondrill, onsentences, onopen, ontab, onprogress, onsession }: {
     onsession: (plan: Planned[], drill: Drill, pair: Pair | null) => void
     ontab: (id: string) => void; onprogress: () => void
-    onreview: () => void; ondrill: (items: QuizItem[], what: 'drill' | 'readings' | 'production') => void; onsentences: (grammar?: string) => void; onopen: (tab: 'listen' | 'story') => void
+    onreview: () => void; ondrill: (items: QuizItem[], what: 'drill' | 'readings' | 'production') => void; onsentences: (grammar?: string) => void; onopen: (tab: 'listen' | 'story' | 'forms' | 'builder') => void
   } = $props()
 
   /** Where a quest without a bed of its own is done. */
   const go = (to: Quest['go']) => ontab(to === 'mixups' ? 'mixups' : 'anki')
 
   let day = $state(studyDay())
+  /** When the page last looked what is due. */
+  let now = $state(Date.now())
   let loading = $state(true)
   let ankiError = $state('')
   let due = $state<number | null>(null)
@@ -66,6 +69,7 @@
     ankiError = ''
     day = studyDay()
     await syncHistory()
+    now = Date.now()
     void refreshProgress()
     // The plan follows by itself when this arrives, so nothing waits for it.
     void syncDone()
@@ -134,9 +138,13 @@
     if (drill.trouble) parts.push(`${drill.trouble} missed here before`)
     return parts.join(', ') || "From this week's words"
   })
+  /** What goes wrong most when you use it yourself. */
+  const forms = $derived(formsDue(now))
+  const particles = $derived(particlesDue(now))
   const plan = $derived(planSession({
     review: deck ? deck.counts.new + deck.counts.learning + deck.counts.review : 0,
     drill: drill?.meaning.length ?? 0, duel: pair ? 1 : 0, readings: drill?.reading.length ?? 0, production: drill?.production.length ?? 0,
+    forms: forms.length ? Infinity : 0, builder: particles.length ? Infinity : 0,
     // There are always more premade ones.
     listen: listenSource() === 'premade' ? (ankiThere ? Infinity : 0) : clips,
     sentences: ankiThere && server.online ? Infinity : 0,
@@ -220,6 +228,14 @@
     <div><h2>Sentences {#if isDone('sentences')}<span class="ok">Done</span>{/if}</h2><p>{server.online ? 'From your recent words' : "Can't reach the server"}<QuestNote quests={questsFor('sentences')} /></p></div>
     <button class="btn small ghost" disabled={!server.online} onclick={() => onsentences()}>Translate</button>
   </li>
+  {#each [{ id: 'forms', title: 'Verb forms', points: forms }, { id: 'builder', title: 'Particles', points: particles }] as const as g (g.id)}
+    {#if g.points.length || isDone(g.id)}
+      <li>
+        <div><h2>{g.title} {#if isDone(g.id)}<span class="ok">Done</span>{/if}</h2><p>{#if g.points.length}<span class="jp" lang="ja">{g.points.map((id) => pointOf(id).name).join(', ')}</span>{:else}None due{/if}</p></div>
+        <button class="btn small ghost" onclick={() => onopen(g.id)}>{g.id === 'forms' ? 'Practice forms' : 'Build sentences'}</button>
+      </li>
+    {/if}
+  {/each}
   {#if grammar.length}
     <li>
       <div>

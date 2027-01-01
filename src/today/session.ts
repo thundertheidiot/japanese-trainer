@@ -1,13 +1,14 @@
 /** The day's session: a bit of everything, the harder kinds of practice included, in one go. */
-export type SessionStep = 'review' | 'drill' | 'duel' | 'readings' | 'production' | 'listen' | 'sentences'
+export type SessionStep = 'review' | 'drill' | 'duel' | 'readings' | 'production' | 'forms' | 'builder' | 'listen' | 'sentences'
 
 /** At most this many of each, in this order, which makes about a quarter of an hour. The beds in the garden have the rest. */
-export const MOST: Record<SessionStep, number> = { review: 15, drill: 10, duel: 1, readings: 5, production: 5, listen: 3, sentences: 2 }
+export const MOST: Record<SessionStep, number> = { review: 15, drill: 10, duel: 1, readings: 5, production: 5, forms: 5, builder: 3, listen: 3, sentences: 2 }
 /** What one takes, feedback included. */
-const SECONDS: Record<SessionStep, number> = { review: 17, drill: 10, duel: 50, readings: 10, production: 12, listen: 30, sentences: 75 }
+const SECONDS: Record<SessionStep, number> = { review: 17, drill: 10, duel: 50, readings: 10, production: 12, forms: 12, builder: 30, listen: 30, sentences: 75 }
 const NAMES: Record<SessionStep, [one: string, more: string]> = {
   review: ['review', 'reviews'], drill: ['trouble word', 'trouble words'], duel: ['duel', 'duels'], readings: ['reading', 'readings'],
-  production: ['word from English', 'words from English'], listen: ['recording', 'recordings'], sentences: ['sentence', 'sentences'],
+  production: ['word from English', 'words from English'], forms: ['verb form', 'verb forms'], builder: ['sentence to build', 'sentences to build'],
+  listen: ['recording', 'recordings'], sentences: ['sentence', 'sentences'],
 }
 const STEPS = Object.keys(MOST) as SessionStep[]
 /** These bring up new trouble words and mix-ups, so what follows them is picked again. */

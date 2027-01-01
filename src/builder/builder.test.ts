@@ -214,6 +214,37 @@ describe('the plan', () => {
     expect(made.filter((f, i) => f === made[i - 1]).length).toBeLessThan(5)
     expect(new Set(made).size).toBeGreaterThan(20)
   })
+  it('asks about just the points it is given', () => {
+    for (const p of ORDER) {
+      const plan = new Plan([p], having({ [p]: 0 }), everyWord, dice(11))
+      for (let i = 0; i < 6; i++) expect(plan.next().phrases.map((x) => JOBS[x.job].point), p).toContain(p)
+    }
+  })
+  it('first asks what a right answer counts for', () => {
+    for (const p of ORDER)
+      for (let seed = 1; seed < 15; seed++) {
+        const s = new Plan([p], having({ [p]: 0 }), everyWord, dice(seed)).next()
+        expect(check(s, build(s)).phrases.map((x) => x.point), `${p} ${answerOf(s).text}`).toContain(p)
+      }
+  })
+  it('asks about each point it is given once, before mistakes come back', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const plan = new Plan(['made', 'ni-goal'], having({ made: 0, 'ni-goal': 0 }), everyWord, dice(seed * 7919))
+      for (const p of ['made', 'ni-goal']) {
+        const s = plan.next()
+        expect(s.phrases.map((x) => JOBS[x.job].point)).toContain(p)
+        plan.learn(check(s, build(s, usual(s).map(([word]) => [word]))))
+      }
+      expect(plan.next().phrases.length).toBeGreaterThan(0)
+    }
+  })
+  it('asks about all uses of a choice', () => {
+    for (const f of FOCUS.filter((x) => x.points)) {
+      const plan = new Plan(f.id, () => undefined, everyWord, dice(12))
+      const asked = Array.from({ length: 30 }, () => plan.next()).flatMap((s) => s.phrases.map((x) => JOBS[x.job].point))
+      for (const p of f.points!) expect(asked, f.id).toContain(p)
+    }
+  })
   it('answers a mistake with the same rule in another sentence, then the rule it was taken for', () => {
     const plan = new Plan('all', () => undefined, everyWord, dice(9))
     const s = find('wait', (x) => x.phrases.some((p) => p.job === 'object' && p.piece.id === '友達'))

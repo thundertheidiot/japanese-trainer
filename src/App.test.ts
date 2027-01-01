@@ -1,8 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bar, button, closeApp, grade, key, openApp, plan, planned, play, press, quiet, quiz, text, type, until, warmUp } from './testing/app'
-import { FORMS } from './forms/forms'
-import { conjugate, VERBS } from './forms/verbs'
-import type { SyncRequest } from '../server/types'
+import { bar, button, closeApp, formAsked, grade, key, lay, openApp, plan, planned, play, press, quiet, quiz, text, type, until, warmUp } from './testing/app'
+import { conjugate } from './forms/verbs'
+import type { CheckRequest, SyncRequest } from '../server/types'
 import { cards, Fake, wrongAnswer } from './testing/fake'
 import { MOST, REPLANS, type SessionStep } from './today/session'
 import senses from './data/practice/senses.json'
@@ -169,6 +168,7 @@ describe('from step to step', () => {
   it('has every other sentence translated into Japanese', async () => {
     fake.recordings = false
     fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    fake.grammar = []
     await openApp(fake)
     expect(planned()).toEqual(['sentences'])
     await press('Start today')
@@ -194,6 +194,7 @@ describe('from step to step', () => {
 describe('words looked up in the story', () => {
   it('are asked in the trouble words, and are gone once answered', async () => {
     fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    fake.grammar = []
     const [{ id, word, reading, meaning }] = cards('雪')
     localStorage.setItem('japanese:lookups:v1', JSON.stringify({ list: [{ day: '2026-01-01', id: `anki:${id}`, at: 1, joined: 2, text: word, reading, meaning }] }))
     await openApp(fake)
@@ -510,6 +511,7 @@ describe('leaving', () => {
   ])('goes to the Garden while %s, which come to nothing', async (_, path, only) => {
     only()
     fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    fake.grammar = []
     await openApp(fake)
     const all = plan()
     expect(all).toHaveLength(1)
@@ -718,11 +720,14 @@ describe('premade sentences with an AI', () => {
     await press('Check')
     expect(text()).toContain('Not quite')
     const given = () => fake.requests.filter((q) => q.path === '/api/sync').flatMap((q) => (q.body as SyncRequest).events).map((e) => [e.itemId, e.correct])
-    expect(given()).toEqual([['anki:1#meaning', false]])
+    // Until you go on, you may say that you were right.
+    expect(given()).toEqual([])
     fake.verdict = { verdict: 'correct', missedIds: [] }
     await press('Next')
+    expect(given()).toEqual([['anki:1#meaning', false]])
     await type('Something else')
     await press('Check')
+    await press('Next')
     expect(given()).toEqual([['anki:1#meaning', false], ['anki:1#meaning', true]])
   })
 
@@ -743,6 +748,139 @@ describe('premade sentences with an AI', () => {
     await press('Check')
     expect([asked('/api/ai/sentences'), asked('/api/ai/check'), asked('/api/sentences/answer')]).toEqual([0, 1, 0])
     expect(button('I was right')).toBeUndefined()
+  })
+})
+
+describe('a translation into Japanese that is almost right', () => {
+  const RIGHT = '/api/sentences/right'
+  const checks = () => fake.requests.filter((q) => q.path === '/api/ai/check').map((q) => q.body as CheckRequest)
+  const events = () => fake.requests.filter((q) => q.path === '/api/sync').flatMap((q) => (q.body as SyncRequest).events).map((e) => [e.itemId, e.correct])
+  const answerShown = () => text().includes('これです。')
+
+  /** Gets the first one almost right. */
+  async function almost() {
+    fake.verdict = { verdict: 'close', missedIds: ['anki:1'], missedGrammar: ['o', 'passive'], hint: 'Check the particle after 駅.', id: 7 }
+    fake.failed = fake.week = cards('犬')
+    localStorage.setItem('kana-quiz:settings:v1', JSON.stringify({ sentences: { source: 'ai', direction: 'en-ja' } }))
+    await openApp(fake)
+    await press('Practice')
+    await press(/^文 Translate sentences/)
+    await press('Start 5 sentences')
+    await type('駅に待ちます')
+    await press('Check')
+  }
+
+  it('gets a hint and a second try before the answer, and counts as it was at first', async () => {
+    await almost()
+    expect(text()).toContain('Check the particle after 駅.')
+    expect(answerShown()).toBe(false)
+    expect(button('Check again')!.disabled).toBe(true)
+    await type('駅を待ちます')
+    fake.verdict = { verdict: 'correct', missedIds: [] }
+    await press('Check again')
+    expect(checks().map((c) => [c.answer, c.first])).toEqual([['駅に待ちます', undefined], ['駅を待ちます', '駅に待ちます']])
+    expect(text()).toContain('Right now')
+    expect(text()).toContain('First try: 駅に待ちます')
+    expect(answerShown()).toBe(true)
+    // The passive was never met, so it waits for its turn.
+    expect(text()).toContain('Comes back in practice: を')
+    expect(button('I was right')).toBeUndefined()
+    await press('Next')
+    expect(events()).toEqual([['grammar:o#production', false], ['anki:1#production', false]])
+    expect([text().includes('2 / 5'), document.querySelector('textarea')!.value, answerShown()]).toEqual([true, '', false])
+  })
+
+  it('shows the answer when the second try is wrong too, or when you ask for it', async () => {
+    await almost()
+    await type('駅で待ちます')
+    fake.verdict = { verdict: 'wrong', missedIds: [] }
+    await press('Check again')
+    expect([answerShown(), text().includes('Not quite'), text().includes('Almost'), !!button('Check again')]).toEqual([true, true, false, false])
+    // That would be about the first answer, which isn't the one on the page.
+    expect(button('I was right')).toBeUndefined()
+    await press('Next')
+    expect(events()).toContainEqual(['grammar:o#production', false])
+    fake.verdict = { verdict: 'close', missedIds: [], hint: 'Look at the end.', id: 8 }
+    await type('駅に待ちます')
+    await press('Check')
+    await press('Show answer')
+    expect([answerShown(), checks().length]).toEqual([true, 3])
+  })
+
+  it('counts as right, for the words and the grammar, when you say so', async () => {
+    await almost()
+    await press('I was right')
+    expect(fake.requests.findLast((q) => q.path === RIGHT)?.body).toEqual({ id: 7 })
+    expect([answerShown(), text().includes('Correct'), text().includes('Comes back')]).toEqual([true, true, false])
+    await press('Next')
+    expect(events()).toEqual([['anki:1#production', true]])
+  })
+
+  it('stays as it was when that cannot be saved', async () => {
+    fake.broken.set(RIGHT, 500)
+    await almost()
+    await press('I was right')
+    expect(text()).toContain('is broken')
+    expect(text()).toContain('Check the particle after 駅.')
+    await press('Show answer')
+    expect(button('I was right')).toBeDefined()
+    await press('Next')
+    expect(events()).toContainEqual(['anki:1#production', false])
+  })
+
+  it.each([[200, true], [500, false]])('counts once when you leave before the reply to that (%i)', async (status, right) => {
+    if (status !== 200) fake.broken.set(RIGHT, status)
+    await almost()
+    const reply = fake.hold(RIGHT)
+    await press('I was right')
+    await press('Quit')
+    expect(events()).toEqual([])
+    reply.release()
+    await quiet()
+    expect(events().filter(([id]) => id === 'anki:1#production')).toEqual([['anki:1#production', right]])
+  })
+
+  it("doesn't put a late reply over a newer answer", async () => {
+    let at = Date.now()
+    vi.spyOn(Date, 'now').mockImplementation(() => (at += 10))
+    await almost()
+    const reply = fake.hold(RIGHT)
+    await press('I was right')
+    await press('Quit')
+    await press('Start 5 sentences')
+    await type('駅に待つ')
+    await press('Check')
+    await press('Quit')
+    reply.release()
+    await quiet()
+    expect(events().filter(([id]) => id === 'anki:1#production')).toEqual([['anki:1#production', false], ['anki:1#production', true]])
+    const { history } = await import('./lib/history.svelte')
+    expect(history['anki:1#production']).toMatchObject({ box: 0, seen: 2 })
+  })
+
+  it("doesn't count grammar that was first met while the AI was busy", async () => {
+    await almost()
+    await press('Show answer')
+    await press('Next')
+    await type('駅に待つ')
+    const reply = fake.hold('/api/ai/check')
+    await press('Check')
+    await press('Quit')
+    const { markKnown } = await import('./story/known')
+    markKnown('passive')
+    reply.release()
+    await quiet()
+    expect(events().map(([id]) => id)).not.toContain('grammar:passive#production')
+    expect(events()).toHaveLength(4)
+  })
+
+  it('counts once when the page is hidden in between', async () => {
+    await almost()
+    window.dispatchEvent(new Event('pagehide'))
+    await quiet()
+    await press('Show answer')
+    await press('Next')
+    expect(events()).toHaveLength(2)
   })
 })
 
@@ -1152,15 +1290,6 @@ describe('the settings', () => {
 
 describe('building sentences', () => {
   const marked = () => [...document.querySelectorAll<HTMLElement>('[data-mark]')]
-  const tray = () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Words"] button:not([disabled])')].map((b) => b.getAttribute('aria-label')!)
-  /** Puts all words in, the verb last, with は after each. */
-  async function lay() {
-    const verb = (w: string) => /(ます|ました|ません|でした|です)か?$/.test(w)
-    for (const w of tray().sort((a, b) => Number(verb(a)) - Number(verb(b)))) {
-      await press(w)
-      if (!verb(w)) await press('は')
-    }
-  }
   async function open() {
     await openApp(fake)
     await press('Practice')
@@ -1219,14 +1348,9 @@ describe('verb forms', () => {
     const seen: string[] = []
     for (let i = 1; i <= 20; i++) {
       expect(text()).toContain(`${i} / 20`)
-      const dict = [...document.querySelectorAll('.verb')].map((e) => {
-        const copy = e.cloneNode(true) as HTMLElement
-        for (const rt of copy.querySelectorAll('rt, rp')) rt.remove()
-        return copy.textContent!.trim()
-      })[0]
-      const form = FORMS.find((f) => document.querySelector('.form .jp')!.textContent === f.name)!
+      const { verb, form } = formAsked()
       seen.push(form.id)
-      const typed = i === 1 ? 'x' : conjugate(VERBS.find((v) => v.dict === dict)!, form.make).reading
+      const typed = i === 1 ? 'x' : conjugate(verb, form.make).reading
       await type(typed)
       await press('Check')
       expect(text()).toContain(i === 1 ? 'Not quite' : 'Right')
@@ -1237,6 +1361,105 @@ describe('verb forms', () => {
     const answers = fake.answers.filter((e) => e.mode === 'conjugate')
     expect(answers.map((e) => e.itemId)).toEqual(seen.map((id) => `grammar:${id}#production`))
     expect(answers.map((e) => e.correct)).toEqual(seen.map((_, i) => i > 0))
+  })
+
+  it('says what went wrong, and does not count a wrong kanji', async () => {
+    fake.grammar = ['nai']
+    await openApp(fake)
+    await press('Practice forms')
+    const { verb, form } = formAsked()
+    const { text: right } = conjugate(verb, form.make)
+    const kanji = /^\p{Script=Han}+/u.exec(verb.dict)?.[0]
+    if (kanji) {
+      await type(`${kanji === '課' ? '貸' : '課'}${right.slice(kanji.length)}`)
+      await press('Check')
+      expect(text()).toContain(`${verb.dict} isn't written with`)
+      expect(button('Next')).toBeUndefined()
+    }
+    await type(verb.dict)
+    await press('Check')
+    expect(text()).toContain("as it's in the dictionary")
+    await press('Quit')
+    await quiet()
+    expect(fake.answers.filter((e) => e.mode === 'conjugate').map((e) => e.wrong)).toEqual([[`${verb.dict}: ${verb.dict}`]])
+  })
+
+  it('asks about what is due when it is part of the session', async () => {
+    fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    fake.grammar = ['masu', 'masen', 'mashita', 'nai', 'te']
+    await openApp(fake)
+    expect(planned()).toEqual(['forms', 'listen', 'sentences'])
+    await press('Start today')
+    expect(text()).toContain('1 / 5')
+    const asked = await play()
+    expect(asked).toHaveLength(5)
+    expect(new Set(asked).size).toBe(3)
+    expect(fake.done).toEqual(['forms'])
+  })
+
+  it.each([0, 0.5, 0.99])('asks the only one that is due, whatever the dice say (%d)', async (dice) => {
+    fake.grammar = ['nai']
+    fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    await openApp(fake)
+    vi.spyOn(Math, 'random').mockReturnValue(dice)
+    await press('Start today')
+    expect((await play())[0]).toBe('nai')
+  })
+
+  it('stays the same step of the session after Quit', async () => {
+    fake.grammar = ['nai']
+    fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    await openApp(fake)
+    await press('Start today')
+    await press('Quit')
+    expect(document.querySelectorAll('select')).toHaveLength(0)
+    await press('Start 5 questions')
+    expect(text()).toContain('1 / 5')
+    expect(formAsked().form.id).toBe('nai')
+  })
+
+  it('is still about the same after Quit when that is right by now', async () => {
+    fake.grammar = ['nai']
+    fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    // As on the server: a right answer moves it on, and nothing is due any more.
+    fake.replies['POST /api/sync'] = () => ({ rows: {}, cursor: '1' })
+    const at = Date.now()
+    localStorage.setItem('japanese:history:v1', JSON.stringify({ 'grammar:nai#production': { last: 1, seen: 1, box: 0, misses: 1, due: 1 } }))
+    localStorage.setItem('kana-quiz:settings:v1', JSON.stringify({ forms: { focus: 'voice', count: 10 } }))
+    await openApp(fake)
+    await press('Start today')
+    const { verb, form } = formAsked()
+    expect(form.id).toBe('nai')
+    await type(conjugate(verb, form.make).reading)
+    await press('Check')
+    await press('Quit')
+    const { history } = await import('./lib/history.svelte')
+    expect(history['grammar:nai#production'].due).toBeGreaterThan(at)
+    await press('Start 5 questions')
+    expect(formAsked().form.id).toBe('nai')
+  })
+
+  it('shows up in the Garden once it is due, also when that stayed open', async () => {
+    fake.grammar = []
+    const at = Date.now()
+    localStorage.setItem('japanese:history:v1', JSON.stringify({ 'grammar:nai#production': { last: at, seen: 1, box: 1, misses: 0, due: at + 1000 } }))
+    await openApp(fake)
+    expect(planned()).not.toContain('forms')
+    vi.spyOn(Date, 'now').mockReturnValue(at + 2000)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await quiet()
+    expect(planned()).toContain('forms')
+  })
+
+  it('has sentences for は when nothing else is due', async () => {
+    fake.grammar = ['wa']
+    fake.due = fake.failed = fake.week = fake.missed = fake.answers = []
+    await openApp(fake)
+    expect(planned()).toContain('builder')
+    await press('Start today')
+    await play()
+    await quiet()
+    expect(fake.answers.map((e) => e.itemId)).toContain('grammar:wa#production')
   })
 })
 

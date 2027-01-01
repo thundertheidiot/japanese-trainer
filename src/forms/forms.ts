@@ -94,10 +94,13 @@ export class Plan {
   readonly #weight: (id: string) => number
   #made: Question[] = []
   #again: { at: number; form: Form; kind: string }[] = []
+  /** Still to be asked once, before anything is left to chance. */
+  #first: Form[]
 
-  /** `studied`: whether a verb is on a card. `weight`: how much a form needs practice. */
-  constructor(forms: string[], studied: (v: Verb) => boolean, weight: (id: string) => number, random: () => number = Math.random) {
+  /** `studied`: whether a verb is on a card. `weight`: how much a form needs practice. `inOrder`: each form is asked once first, as they are listed. */
+  constructor(forms: string[], studied: (v: Verb) => boolean, weight: (id: string) => number, random: () => number = Math.random, inOrder = false) {
     this.forms = forms.map(formOf)
+    this.#first = inOrder ? [...this.forms] : []
     const mine = VERBS.filter(studied)
     // Whatever is on the cards, every kind has to be there.
     this.#verbs = [...KINDS.values()].flatMap((all) => {
@@ -112,7 +115,7 @@ export class Plan {
     const n = this.#made.length
     const due = this.#again.findIndex((a) => a.at <= n)
     const [again] = due < 0 ? [] : this.#again.splice(due, 1)
-    const form = again?.form ?? this.#pickForm()
+    const form = again?.form ?? this.#first.shift() ?? this.#pickForm()
     const q = { form, verb: this.#pickVerb(form, again?.kind) }
     this.#made.push(q)
     return q

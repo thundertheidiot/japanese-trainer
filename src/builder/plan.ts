@@ -1,3 +1,4 @@
+import { PARTICLE_POINTS } from '../../server/grammar'
 import type { ItemStat } from '../../server/types'
 import type { Check } from './check'
 import { FRAMES } from './frames'
@@ -5,8 +6,8 @@ import { JOBS } from './jobs'
 import { ALWAYS, makeSentence, type Sentence, type Wish } from './make'
 import { NOUNS } from './words'
 
-/** In the order they are brought in, by how much can be said with them. */
-export const ORDER = ['wa', 'o', 'ni-goal', 'de-place', 'ni-person', 'to-with', 'ni-place', 'ga', 'no', 'ni-time', 'de-means', 'ga-suki', 'mo', 'kara-from', 'made', 'to-and', 'naru']
+/** In the order they are brought in. */
+export const ORDER = PARTICLE_POINTS
 
 /** What can be practiced. The pairs are uses that are easily mixed up, side by side. */
 export const FOCUS: { id: string; label: string; points: string[] | null }[] = [
@@ -19,6 +20,9 @@ export const FOCUS: { id: string; label: string; points: string[] | null }[] = [
   { id: 'to-no', label: 'と, の and も', points: ['to-with', 'no', 'to-and', 'mo'] },
   { id: 'kara', label: 'から and まで', points: ['kara-from', 'made'] },
 ]
+
+/** What the sentences for a point have besides it: "there is" says where, and "until" goes with "from". */
+const BESIDES: Record<string, string> = { [ALWAYS]: 'ni-place', ga: 'ni-place', made: 'kara-from' }
 
 /** There from the start: enough for real sentences, and を, に and で to choose between. */
 const FIRST = 4
@@ -47,32 +51,38 @@ export class Plan {
   readonly targets: string[]
   /** Sentences so far. */
   readonly made: Sentence[] = []
+  /** Points still to be asked about once, before mistakes come back. */
+  #first: string[]
   #queue: { target: string; noun?: string }[] = []
   #asked = new Map<string, number>()
   readonly #stat: (point: string) => ItemStat | undefined
   readonly #known: Wish['known']
   readonly #random: () => number
 
-  constructor(focus: string, stat: (point: string) => ItemStat | undefined, known: Wish['known'], random: () => number = Math.random) {
-    const points = FOCUS.find((f) => f.id === focus)?.points ?? null
+  /** `focus` is the id of a choice, or the very points to ask about, each once first. */
+  constructor(focus: string | string[], stat: (point: string) => ItemStat | undefined, known: Wish['known'], random: () => number = Math.random) {
+    const points = Array.isArray(focus) ? focus : (FOCUS.find((f) => f.id === focus)?.points ?? null)
     const open = points ?? openPoints(stat)
     this.targets = open.filter((p) => points || p !== ALWAYS)
+    this.#first = Array.isArray(focus) ? [...focus] : []
     // Sentences need a topic and mostly an object, whatever they are for.
-    this.open = new Set([ALWAYS, 'o', ...open])
+    this.open = new Set([ALWAYS, 'o', ...open, ...(Array.isArray(focus) ? openPoints(stat) : []), ...this.targets.flatMap((p) => BESIDES[p] ?? [])])
     this.#stat = stat
     this.#known = known
     this.#random = random
   }
 
   next(now = Date.now()): Sentence {
-    const queued = this.#queue.shift()
+    const first = this.#first.shift()
+    const queued: { target: string; noun?: string } | undefined = first ? { target: first } : this.#queue.shift()
     const last = this.made.at(-1)
     // Now and then the last noun again with another particle: it isn't the noun that decides.
     const noun = queued?.noun ?? (last && this.#random() < 0.35 ? last.nouns[Math.floor(this.#random() * last.nouns.length)] : undefined)
     const wish = { open: this.open, known: this.#known, recent: this.made, random: this.#random, noun }
-    const tries = [queued?.target, this.#pick(now), ...this.targets].filter((t): t is string => !!t)
+    // When nothing is left to say about those, anything else will do.
+    const tries = [queued?.target, this.#pick(now), ...this.targets, ...this.open].filter((t): t is string => !!t)
     for (const target of tries) {
-      const s = makeSentence({ ...wish, target })
+      const s = makeSentence({ ...wish, target, counts: target === first })
       if (!s) continue
       this.made.push(s)
       this.#asked.set(target, (this.#asked.get(target) ?? 0) + 1)

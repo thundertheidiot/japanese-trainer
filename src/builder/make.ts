@@ -44,6 +44,8 @@ export interface Wish {
   known: (word: string) => boolean
   /** Lately used sentences, newest last. */
   recent?: Sentence[]
+  /** Getting it right has to show that you know the point: a time without a particle doesn't for に. */
+  counts?: boolean
   /** A noun to use again, in another role. */
   noun?: string
   random?: () => number
@@ -98,7 +100,7 @@ function attempt(frame: Frame, { open, target, known, noun: wanted, random = Mat
   }
   const tense: Tense = frame.lasting || (!frame.who && !chance(0.3)) ? 'now' : (when?.tense ?? (chance(0.5) ? 'past' : frame.once ? 'future' : 'now'))
 
-  const too = !!subject && isOpen('too') && (target === 'mo' || chance(0.1))
+  const too = !!subject && isOpen('too') && target !== ALWAYS && (target === 'mo' || chance(0.1))
   if (target === 'mo' && !too) return null
   const self = subject?.id === '私'
   let mood: Mood = 'yes'
@@ -266,6 +268,7 @@ export function makeSentence(wish: Wish): Sentence | null {
     const frame = could[Math.floor(random() * could.length)]
     const s = frame && attempt(frame, { ...wish, known })
     if (!s || before.has(answerOf(s).text)) continue
+    if (wish.counts && !s.phrases.some((p) => JOBS[p.job].point === target && JOBS[p.job].particle)) continue
     const fresh = [...s.phrases.map((p) => p.piece), s.end].filter((p) => p.isNew).length
     const words = s.phrases.length + 1
     const ago = recent.length - 1 - recent.findLastIndex((r) => r.frame === s.frame)

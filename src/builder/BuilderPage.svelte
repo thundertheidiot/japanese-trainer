@@ -4,9 +4,7 @@
   import StartBar from '../components/StartBar.svelte'
   import Choice from '../practice/Choice.svelte'
   import Fold from '../practice/Fold.svelte'
-  import { GRAMMAR, grammarItemId } from '../../server/grammar'
-  import { skillId } from '../../server/schedule'
-  import { history, recordAnswer, statusOf } from '../lib/history.svelte'
+  import { recordAnswer, statusOf } from '../lib/history.svelte'
   import { queueRound } from '../lib/outbox.svelte'
   import { shuffle } from '../lib/quiz/shuffle'
   import { syncHistory } from '../lib/server.svelte'
@@ -14,18 +12,21 @@
   import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
   import { isKana } from '../mixups/words'
   import { known, knowWords } from '../mixups/studied.svelte'
+  import { particlesDue, pointOf, producedId as itemId, producedStat as stat } from '../practice/grammar'
   import Board, { type Tile } from './Board.svelte'
   import { check, type Check } from './check'
   import { JOBS, type Job, type JobId } from './jobs'
   import { answerOf, type Piece, type Sentence } from './make'
   import { FOCUS, openPoints, ORDER, Plan } from './plan'
 
-  let { playing = $bindable(false) }: { playing?: boolean } = $props()
+  /** `autostart` skips the setup screen and asks what is due (used from Today), and `count` goes before the number set there. */
+  let { autostart = false, count = 0, playing = $bindable(false), onfinish }: { autostart?: boolean; count?: number; playing?: boolean; onfinish?: () => void } = $props()
 
   const s = settings.builder
-  const pointOf = (id: string) => GRAMMAR.find((g) => g.id === id)!
-  const itemId = (point: string) => skillId(grammarItemId(point), 'production')
-  const stat = (point: string) => history[itemId(point)]
+  /** About what is due, until you leave the round for the choices here. The day's session has no choices. */
+  // svelte-ignore state_referenced_locally
+  let forToday = $state(autostart)
+  const size = $derived((forToday && count) || s.count)
 
   let phase = $state<'setup' | 'loading' | 'ask' | 'done'>('setup')
   let plan: Plan
@@ -62,7 +63,14 @@
     return !!sentence?.phrases.some((p, i) => p.piece.id !== mine[i])
   })
   const marks = $derived(Object.fromEntries(solved ? [] : problems.map((p) => [p.phrase.piece.id, p.state])))
-  const ahead = $derived(FOCUS.find((f) => f.id === s.focus)?.points ?? openPoints(stat))
+  /** What the last round was about: it may all be right by now, and the day's session has nothing else to offer. */
+  let before = $state.raw<string[]>([])
+  function due(): string[] {
+    if (!forToday) return []
+    const now = particlesDue()
+    return now.length ? now : before
+  }
+  const ahead = $derived(due().length ? due() : (FOCUS.find((f) => f.id === s.focus)?.points ?? openPoints(stat)))
   const names = $derived(ORDER.filter((p) => ahead.includes(p)).map((p) => pointOf(p).name))
 
   async function start() {
@@ -72,7 +80,8 @@
     await knowWords()
     if (mine !== moves) return
     const words = new Set(known.words.filter((w) => !isKana(w)).flatMap((w) => [w.prompt, w.reading ?? w.prompt]))
-    plan = new Plan(s.focus, stat, (w) => words.has(w))
+    const now = (before = due())
+    plan = new Plan(now.length ? now : s.focus, stat, (w) => words.has(w))
     index = -1
     firstTry = 0
     missed = []
@@ -83,7 +92,7 @@
 
   function next() {
     hush()
-    if (index + 1 >= s.count) return finish()
+    if (index + 1 >= size) return finish()
     index++
     const made = plan.next()
     sentence = made
@@ -143,20 +152,24 @@
 
   function finish() {
     phase = 'done'
-    if (!settings.trackProgress) return
-    const now = Date.now()
-    queueRound({ at: now, mode: 'build', source: 'builder', items: s.count, correct: firstTry, seconds: Math.round((now - startedAt) / 100) / 10 })
-    void syncHistory()
+    if (settings.trackProgress) {
+      const now = Date.now()
+      queueRound({ at: now, mode: 'build', source: 'builder', items: size, correct: firstTry, seconds: Math.round((now - startedAt) / 100) / 10 })
+      void syncHistory()
+    }
+    if (forToday) onfinish?.()
   }
 
   function quit() {
     moves++
     hush()
     void syncHistory()
+    if (!count) forToday = false
     phase = 'setup'
   }
 
-  backLayer(() => phase !== 'setup', quit)
+  // A round that began by itself leads back to where that was asked for, and not to the choices here.
+  backLayer(() => !forToday && phase !== 'setup', quit)
 
   function onkeydown(e: KeyboardEvent) {
     // On a button, Enter presses that button.
@@ -181,6 +194,9 @@
       .map((point) => ({ point: pointOf(point), sentence: missed.find((m) => m.point === point)!.sentence, times: missed.filter((m) => m.point === point).length }))
       .sort((a, b) => b.times - a.times),
   )
+
+  // svelte-ignore state_referenced_locally
+  if (autostart) void start()
 </script>
 
 <svelte:window {onkeydown} />
@@ -191,8 +207,10 @@
 
 {#if phase === 'setup'}
   <div class="lines">
-    <Choice label="Particles" bind:value={s.focus} options={FOCUS} />
-    <Choice label="How many" bind:value={s.count} options={[5, 10, 20].map((n) => ({ id: n, label: String(n) }))} />
+    {#if !forToday}
+      <Choice label="Particles" bind:value={s.focus} options={FOCUS} />
+      <Choice label="How many" bind:value={s.count} options={[5, 10, 20].map((n) => ({ id: n, label: String(n) }))} />
+    {/if}
     <Fold label="In this round" jp={names.length < 5} summary={names.length < 5 ? names.join('、') : `${names.length} uses`}>
       <ul class="points">
         {#each ORDER.filter((p) => ahead.includes(p)) as id (id)}
@@ -206,7 +224,7 @@
       </ul>
     </Fold>
   </div>
-  <StartBar size="{s.count} sentences" what={FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
+  <StartBar size="{size} sentences" what={forToday ? 'Due today' : FOCUS.find((f) => f.id === s.focus)?.label} onstart={start} />
 {:else if phase === 'loading'}
   <div class="top">
     <span role="status">Looking up your words…</span>
@@ -214,7 +232,7 @@
   </div>
 {:else if phase === 'ask' && sentence}
   <div class="top">
-    <span>{index + 1} / {s.count}</span>
+    <span>{index + 1} / {size}</span>
     <label><input type="checkbox" bind:checked={s.furigana} /> Furigana</label>
     <button class="link" onclick={quit}>Quit</button>
   </div>
@@ -263,7 +281,7 @@
   <div class="actions">
     {#if solved}
       {#if canSpeak()}<button class="btn ghost" onclick={() => speak(answer!.segments, { force: true })}>Listen</button>{/if}
-      <button class="btn" onclick={next} use:focus>{index + 1 < s.count ? 'Next' : 'Finish'}</button>
+      <button class="btn" onclick={next} use:focus>{index + 1 < size ? 'Next' : 'Finish'}</button>
     {:else}
       {#if tries}<button class="btn ghost" onclick={showAnswer}>Show answer</button>{/if}
       <button class="btn" disabled={!complete} onclick={submit}>Check</button>
@@ -271,7 +289,7 @@
   </div>
   {#if !solved}<p class="muted small keys">1 to 0 and -: particles. Arrows: move. Backspace: remove. Enter: check.</p>{/if}
 {:else if phase === 'done'}
-  <h2 tabindex="-1" use:focus>{firstTry} of {s.count} right the first time</h2>
+  <h2 tabindex="-1" use:focus>{firstTry} of {size} right the first time</h2>
   {#if lessons.length}
     <p class="muted">Missed</p>
     {#each lessons as l (l.point.id)}
@@ -285,7 +303,7 @@
   {/if}
   <div class="actions left">
     <button class="btn" onclick={start}>More sentences</button>
-    <button class="btn ghost" onclick={() => (phase = 'setup')}>Back</button>
+    <button class="btn ghost" onclick={quit}>Back</button>
   </div>
 {/if}
 

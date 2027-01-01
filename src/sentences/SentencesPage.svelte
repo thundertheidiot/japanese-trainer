@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import { backLayer } from '../lib/back.svelte'
   import type { CheckResult, Direction, FailedSentence, PracticeSentence, StudyWord } from '../../server/types'
   import { skillId } from '../../server/schedule'
@@ -10,9 +10,10 @@
   import { recordAnswer } from '../lib/history.svelte'
   import { shuffle } from '../lib/quiz/shuffle'
   import type { QuizItem } from '../lib/quiz/types'
-  import { ankiUrl, checkAnswer, generateSentences, loadFailedSentences, saveAnswer, server, serverReady, syncHistory } from '../lib/server.svelte'
+  import { ankiUrl, checkAnswer, generateSentences, loadFailedSentences, overrule, saveAnswer, server, serverReady, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { canSpeak, hush, prepare, speak } from '../lib/speech.svelte'
+  import { metOf, pointOf, recordMissed } from '../practice/grammar'
   import { parseAnkiFurigana } from '../sources/anki/notes'
   import { findWords, WINDOWS } from '../sources/anki/words'
   import { isKnownAnswer, loadPremade, premadeSentences } from './premade'
@@ -36,6 +37,15 @@
   let answer = $state('')
   let checking = $state(false)
   let result = $state<CheckResult | null>(null)
+  /** What the AI said isn't counted yet: you may say that you were right, until you move on. */
+  let open = $state(false)
+  /** Almost right: you get a hint, and can correct your answer before seeing the right one. */
+  let fixing = $state(false)
+  /** The answer before that, when it was given, and what came of the second. Only the first counts. */
+  let first = $state('')
+  let firstAt = 0
+  let field = $state<HTMLTextAreaElement>()
+  let second = $state.raw<CheckResult | null>(null)
   /** Without an AI: the answer is shown and you say whether yours was right. */
   let judging = $state(false)
   let log = $state<{ sentence: PracticeSentence; result: CheckResult }[]>([])
@@ -55,7 +65,7 @@
   })
 
   const current = $derived(questions[index])
-  const shown = $derived(judging || !!result)
+  const shown = $derived(judging || (!!result && !fixing))
   /** Premade sentences can't be about a grammar point, so one that was asked for is always written. */
   const written = $derived(!!server.ai && (s.source === 'ai' || !!grammar))
   const byAi = $derived(!!server.ai && (!current?.premade || s.alwaysAi))
@@ -110,8 +120,7 @@
       questions = found
       index = 0
       log = []
-      answer = ''
-      result = null
+      clear()
       phase = 'ask'
     } catch (e) {
       if (mine !== round) return
@@ -120,10 +129,30 @@
     }
   }
 
-  function recordWords(words: StudyWord[], asked: Direction, missedIds: string[]) {
+  function clear() {
+    answer = first = ''
+    result = second = null
+    open = fixing = false
+  }
+
+  /** Counts what the AI said, as of when it was answered: a reply may come late, after newer answers. */
+  function settle() {
+    if (!open || !result) return
+    open = false
+    const { sentence, words, direction: asked } = current
+    log.push({ sentence, result })
+    keep(words, asked, result, first, firstAt)
+  }
+
+  function keep(words: StudyWord[], asked: Direction, r: CheckResult, given: string, at: number) {
+    if (settings.trackProgress) recordMissed(r.missedGrammar ?? [], given, at)
+    recordWords(words, asked, r.missedIds, at)
+  }
+
+  function recordWords(words: StudyWord[], asked: Direction, missedIds: string[], now = Date.now()) {
     if (!settings.trackProgress) return
     for (const w of words)
-      recordAnswer({ id: skillId(w.id, asked === 'ja-en' ? 'meaning' : 'production'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !missedIds.includes(w.id), { mode: 'sentences' })
+      recordAnswer({ id: skillId(w.id, asked === 'ja-en' ? 'meaning' : 'production'), prompt: w.text, reading: w.reading, meaning: w.meaning }, !missedIds.includes(w.id), { now, mode: 'sentences' })
     void syncHistory()
   }
 
@@ -166,6 +195,7 @@
 
   async function check() {
     if (!current || checking || shown || !answer.trim()) return
+    if (fixing) return tryAgain()
     return byAi ? askAi() : checkHere()
   }
 
@@ -178,14 +208,23 @@
     // Made while the answer is checked.
     if (japanese && settings.speak) prepare(japanese.segments)
     try {
-      const r = await checkAnswer({ sentence, words, direction: asked, answer: answer.trim(), grammar })
-      recordWords(words, asked, r.missedIds)
-      if (mine !== round) return
-      const heard = judging
+      const given = answer.trim()
+      const at = Date.now()
+      // A point first met while the AI was busy wasn't missed in this answer.
+      const met = metOf()
+      const reply = await checkAnswer({ sentence, words, direction: asked, answer: given, grammar })
+      const r = { ...reply, missedGrammar: reply.missedGrammar?.filter((id) => met.includes(id)) }
+      if (mine !== round) return keep(words, asked, r, given, at)
+      const seen = judging
       judging = false
       result = r
-      log.push({ sentence, result: r })
-      if (japanese && !heard) void speak(japanese.segments)
+      open = true
+      first = given
+      firstAt = at
+      // Once the right answer was there, it would only have to be copied.
+      fixing = !!r.hint && !seen
+      if (japanese && !seen && !fixing) void speak(japanese.segments)
+      if (fixing) void tick().then(() => field?.focus())
     } catch (e) {
       if (mine === round) error = e instanceof Error ? e.message : String(e)
     } finally {
@@ -193,13 +232,66 @@
     }
   }
 
+  async function tryAgain() {
+    if (!changed) return
+    checking = true
+    error = ''
+    const mine = round
+    const { sentence, words, direction: asked, grammar } = current
+    try {
+      const r = await checkAnswer({ sentence, words, direction: asked, answer: answer.trim(), grammar, first })
+      if (mine !== round) return
+      second = r
+      reveal()
+    } catch (e) {
+      if (mine === round) error = e instanceof Error ? e.message : String(e)
+    } finally {
+      if (mine === round) checking = false
+    }
+  }
+
+  function reveal() {
+    fixing = false
+    if (japanese) void speak(japanese.segments)
+  }
+
+  /** The AI was too strict. */
+  async function wasRight() {
+    const graded = result
+    if (checking || !open || graded?.id === undefined) return
+    checking = true
+    // Leaving meanwhile shouldn't count it as it was: that is up to the reply.
+    open = false
+    error = ''
+    const mine = round
+    const { words, direction: asked } = current
+    const [given, at] = [first, firstAt]
+    const right: CheckResult = { verdict: 'correct', feedback: '', missedIds: [] }
+    try {
+      await overrule(graded.id)
+      if (mine !== round) return keep(words, asked, right, given, at)
+      open = true
+      result = right
+      answer = first
+      if (fixing) reveal()
+    } catch (e) {
+      if (mine !== round) return keep(words, asked, graded, given, at)
+      open = true
+      error = e instanceof Error ? e.message : String(e)
+    } finally {
+      if (mine === round) checking = false
+    }
+  }
+
   // A late answer shouldn't be read out on another page.
   onDestroy(() => {
+    settle()
     round++
     hush()
   })
 
   function quit() {
+    settle()
     hush()
     round++
     checking = judging = false
@@ -214,11 +306,11 @@
   backLayer(() => chosen && phase !== 'setup', quit)
 
   function next() {
+    settle()
     judging = false
     if (index + 1 < questions.length) {
       index++
-      answer = ''
-      result = null
+      clear()
     } else {
       phase = 'done'
       if (!retrying) onfinish?.()
@@ -232,6 +324,12 @@
     void check()
   }
 
+  /** Only the answer on the page: after a second try that is another one, which doesn't count anyway. */
+  const disputable = $derived(open && result?.id !== undefined && result.verdict !== 'correct' && !second)
+  const changed = $derived(answer.trim() !== first)
+  /** What is said about the answer on the page. */
+  const last = $derived(second ?? result)
+  const comesBack = $derived(settings.trackProgress ? metOf(result?.missedGrammar ?? []).map((id) => pointOf(id).name) : [])
   const available = $derived(server.online && !server.loginNeeded)
   const focus = (el: HTMLElement) => el.focus()
   const VERDICT = { correct: 'Correct', close: 'Almost', wrong: 'Not quite' }
@@ -250,6 +348,8 @@
     if (autostart && available) void start()
   })
 </script>
+
+<svelte:window onpagehide={settle} />
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -294,14 +394,26 @@
       {/key}
     {/if}
     {#key index}
-      <textarea rows="2" bind:value={answer} {onkeydown} readonly={shown || checking} use:focus
+      <textarea rows="2" bind:value={answer} {onkeydown} readonly={shown || checking} bind:this={field} use:focus
         aria-label="Your translation" placeholder={direction === 'ja-en' ? 'In English…' : 'In Japanese (rōmaji is fine)…'}></textarea>
     {/key}
-    {#if shown}
+    {#if fixing}
       <div class="result" data-verdict={result?.verdict} role="status">
-        <strong>{result ? VERDICT[result.verdict] : server.ai ? 'Were you right?' : 'AI checking unavailable'}</strong>
+        <strong>Almost</strong>
+        <p>{result?.hint}</p>
+      </div>
+      <div class="actions">
+        {#if disputable}<button class="btn ghost" disabled={checking} onclick={wasRight}>I was right</button>{/if}
+        <button class="btn ghost" disabled={checking} onclick={() => { answer = first; reveal() }}>Show answer</button>
+        <button class="btn" disabled={checking || !answer.trim() || !changed} onclick={check}>{checking ? 'Checking…' : 'Check again'}</button>
+      </div>
+    {:else if shown}
+      <div class="result" data-verdict={last?.verdict} role="status">
+        <strong>{second?.verdict === 'correct' ? 'Right now' : last ? VERDICT[last.verdict] : server.ai ? 'Were you right?' : 'AI checking unavailable'}</strong>
         {#if direction === 'ja-en'}<p>{current.sentence.en}</p>{:else}<p class="answer"><Prompt item={asItem(japanese, true)} /></p>{/if}
-        {#if result?.feedback}<p>{result.feedback}</p>{/if}
+        {#if last?.feedback}<p>{last.feedback}</p>{/if}
+        {#if second}<p class="muted">First try: {first}{#if second.verdict === 'correct' && result?.feedback}<br />{result.feedback}{/if}</p>{/if}
+        {#if comesBack.length}<p class="muted">Comes back in practice: {comesBack.join(', ')}</p>{/if}
         {#if current.words.length || current.fresh?.length}
           <ul>
             {#each [...current.words, ...(current.fresh ?? [])] as w (w.id)}
@@ -323,7 +435,8 @@
           <button class="btn ghost" disabled={checking} onclick={() => mark('wrong')}>I was wrong</button>
           <button class="btn" disabled={checking} onclick={() => mark('correct')}>I was right</button>
         {:else}
-          <button class="btn" onclick={next} use:focus>{index + 1 < questions.length ? 'Next' : 'Finish'}</button>
+          {#if disputable}<button class="btn ghost" disabled={checking} onclick={wasRight}>I was right</button>{/if}
+          <button class="btn" disabled={checking} onclick={next} use:focus>{index + 1 < questions.length ? 'Next' : 'Finish'}</button>
         {/if}
       </div>
     {:else}
@@ -347,7 +460,7 @@
     <button class="btn ghost" onclick={() => (phase = 'setup')}>Back</button>
   </div>
 {/if}
-{#if ready && (written || (server.ai && s.alwaysAi)) && phase !== 'loading'}<Conversation after={result} />{/if}
+{#if ready && (written || (server.ai && s.alwaysAi)) && phase !== 'loading'}<Conversation after={last} />{/if}
 
 <style>
   .small { font-size: 0.85rem; }
