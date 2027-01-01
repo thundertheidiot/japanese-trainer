@@ -317,12 +317,22 @@
     hush()
   })
 
-  /** Ctrl+K looks up what is selected, or else goes to the search field. */
-  async function onkeydown(e: KeyboardEvent) {
-    if (e.key !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !canLookUp() || document.querySelector('dialog[open]')) return
-    e.preventDefault()
+  function lookUpSelected() {
     const text = selectedText()
-    lookUp(text)
+    lookUp(text, text)
+  }
+  /** Ctrl+K opens and closes the dictionary. While it's open, something newly selected is looked up instead. */
+  async function onkeydown(e: KeyboardEvent) {
+    if (e.key !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !canLookUp() || inSettings || document.querySelector('dialog[open]')) return
+    e.preventDefault()
+    // Held down, it would open and close all the time.
+    if (e.repeat) return
+    const text = selectedText()
+    if (jisho.open && (!text || text === jisho.selected)) {
+      jisho.open = false
+      return
+    }
+    lookUpSelected()
     if (text) return
     await tick()
     document.querySelector<HTMLInputElement>('input[aria-label="Search Jisho"]')?.select()
@@ -368,7 +378,7 @@
         <button aria-current={settings.sourceId === 'story'} onclick={() => goTo('story')}>Read</button>
       </nav>
       <div class="right">
-        {#if canLookUp()}<button aria-expanded={jisho.open} onclick={() => (jisho.open ? (jisho.open = false) : lookUp(selectedText()))}>Jisho</button>{/if}
+        {#if canLookUp()}<button aria-label="Jisho" aria-keyshortcuts="Control+K" aria-expanded={jisho.open} onclick={() => (jisho.open ? (jisho.open = false) : lookUpSelected())}>Jisho <kbd class="keys">Ctrl+K</kbd></button>{/if}
         <button onclick={() => openSettings('general', place()!)}>Settings</button>
       </div>
     </header>
@@ -427,6 +437,7 @@
   .right { display: flex; margin-left: auto; gap: clamp(12px, 3vw, 24px); }
   .right > button { min-height: 44px; padding: 0; font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer; }
   .right > button:hover, .right > button[aria-expanded='true'] { color: var(--fg); }
+  .right kbd { margin-left: 4px; font: inherit; font-size: 0.8rem; color: var(--muted); }
   nav { display: flex; gap: clamp(16px, 4vw, 28px); min-width: 0; }
   nav button { flex: none; min-height: 44px; padding: 0; font: inherit; font-size: 1.05rem; color: var(--muted); background: none; border: 0; white-space: nowrap; cursor: pointer; }
   nav button:hover { color: var(--fg); }

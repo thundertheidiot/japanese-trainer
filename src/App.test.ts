@@ -921,7 +921,7 @@ describe('the Back button', () => {
     await press('Practice')
     await press('Jisho')
     await back()
-    expect([!!document.querySelector('[aria-label=Jisho]'), tab()]).toEqual([false, 'Practice'])
+    expect([!!document.querySelector('aside[aria-label=Jisho]'), tab()]).toEqual([false, 'Practice'])
   })
 })
 
@@ -1468,10 +1468,45 @@ describe('the dictionary', () => {
     expect(fake.requests.some((r) => r.path === '/api/review/answer')).toBe(false)
   })
 
-  it('opens with Ctrl+K', async () => {
-    await openApp(fake)
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+  const ctrlK = async (repeat = false) => {
+    ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, repeat, bubbles: true, cancelable: true }))
     await quiet()
+  }
+
+  it('opens and closes with Ctrl+K', async () => {
+    await openApp(fake)
+    await ctrlK()
     expect(document.activeElement).toBe(field())
+    await ctrlK(true)
+    expect(field()).not.toBeNull()
+    await ctrlK()
+    expect(field()).toBeNull()
+  })
+
+  it('looks up something newly selected with Ctrl+K instead of closing', async () => {
+    await openApp(fake)
+    const words = document.body.appendChild(document.createElement('p'))
+    words.innerHTML = '<span>犬</span><span>猫</span>'
+    const select = (i: number) => getSelection()!.selectAllChildren(words.children[i])
+    try {
+      select(0)
+      await ctrlK()
+      select(1)
+      await ctrlK()
+      expect(searched()).toEqual(['犬', '猫'])
+      // Still selected.
+      await ctrlK()
+      expect([field(), searched().length]).toEqual([null, 2])
+    } finally {
+      getSelection()!.removeAllRanges()
+      words.remove()
+    }
+  })
+
+  it('leaves Ctrl+K alone in the settings, which lie over it', async () => {
+    await openApp(fake)
+    await press('Settings')
+    await ctrlK()
+    expect(field()).toBeNull()
   })
 })

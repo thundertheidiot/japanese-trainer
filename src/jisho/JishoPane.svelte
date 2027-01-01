@@ -50,7 +50,7 @@
   <form role="search" {onsubmit}>
     <input bind:this={input} bind:value={jisho.text} class="text-input" type="search" enterkeyhint="search" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search Jisho" placeholder="Japanese or English" />
     <button class="btn small">Search</button>
-    <button type="button" class="link" onclick={() => (jisho.open = false)}>Close</button>
+    <button type="button" class="link" aria-label="Close" aria-keyshortcuts="Control+K" onclick={() => (jisho.open = false)}>Close<kbd class="keys">Ctrl+K</kbd></button>
   </form>
   <div class="list" bind:this={list} aria-busy={jisho.busy}>
     {#each jisho.words as w, i (i)}
@@ -87,6 +87,10 @@
   form { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   /* 16px: iPhones zoom in on anything smaller. */
   input { flex: 1; min-width: 0; font-size: 1rem; }
+  form .link { flex: none; line-height: 1.2; }
+  /* Under the word, to leave the field its width. */
+  @media (min-width: 560.02px) and (not (pointer: coarse)) { kbd { display: block; } }
+  kbd { font: inherit; font-size: 0.75rem; white-space: nowrap; color: var(--muted); }
   .list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px max(16px, env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
   article { padding: 12px 0; border-bottom: 1px solid var(--line); }
   .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }

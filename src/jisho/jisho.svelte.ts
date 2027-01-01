@@ -6,6 +6,8 @@ export const jisho = $state({
   open: false,
   /** In the search field. */
   text: '',
+  /** What was selected on the page when it was looked up. It often still is. */
+  selected: '',
   /** What the words below were found for. */
   found: '',
   page: 1,
@@ -18,8 +20,9 @@ export const jisho = $state({
 export const canLookUp = (): boolean => server.online && !server.loginNeeded && !server.noRoom
 
 /** Opens the pane, and searches when there is something to search for. */
-export function lookUp(text = ''): void {
+export function lookUp(text = '', selected = ''): void {
   jisho.open = true
+  jisho.selected = selected
   if (!text.trim()) return
   jisho.text = text
   void search()

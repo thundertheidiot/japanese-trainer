@@ -566,7 +566,8 @@ answered instead, your other words with the same kanji, and sentences: the card'
 ### Jisho
 
 **Jisho** at the top opens a search of [jisho.org](https://jisho.org) next to the page, or over its bottom half on smaller screens. It takes Japanese in any form, romaji, English,
-and tags such as `#jlpt-n5`. Ctrl+K opens it anywhere, a drill or a review too, with what is selected. A tapped word in the story, the page of a word and a card
+and tags such as `#jlpt-n5`. Ctrl+K opens it, with what is selected, and closes it again, in a drill or a review too. With something new selected while it is open,
+Ctrl+K looks that up instead. A tapped word in the story, the page of a word and a card
 whose answer is shown have a **Jisho** button that looks up the word, in the story by its plain form.
 
 The browser asks `GET /api/jisho?keyword=…&page=…`, and `server/jisho.ts` asks Jisho's API, which refuses requests without a user agent of their own. The last 500 searches
