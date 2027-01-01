@@ -24,12 +24,14 @@ const DAY = 24 * 60 * 60 * 1000
 export const DRILL_SIZE = 15
 export { studyDay } from '../../server/schedule'
 
+/** Grammar belongs to the story and the Build tab, and the meanings a word can have to Word meanings; these drills are for words. */
+const isItem = (id: string) => !/^(grammar|sense):/.test(id)
+
 /** Ids (without the skill) missed in the trainer that are due again for this skill, most missed first. */
 export function troubleIds(stats: typeof history, now = Date.now(), skill: Skill = 'reading'): string[] {
   return Object.entries(stats)
     .map(([key, s]) => ({ s, ...splitSkill(key) }))
-    // Grammar belongs to the story and the Build tab; these drills are for words.
-    .filter((x) => x.skill === skill && x.s.misses > 0 && x.s.due <= now && !x.id.startsWith('grammar:'))
+    .filter((x) => x.skill === skill && x.s.misses > 0 && x.s.due <= now && isItem(x.id))
     .sort((a, b) => b.s.misses - a.s.misses)
     .map((x) => x.id)
 }
@@ -38,7 +40,7 @@ export function troubleIds(stats: typeof history, now = Date.now(), skill: Skill
 export function dueIds(stats: typeof history, skill: Skill, now = Date.now()): string[] {
   return Object.entries(stats)
     .map(([key, s]) => ({ s, ...splitSkill(key) }))
-    .filter((x) => x.skill === skill && x.s.due <= now && !x.id.startsWith('grammar:'))
+    .filter((x) => x.skill === skill && x.s.due <= now && isItem(x.id))
     .sort((a, b) => a.s.due - b.s.due)
     .map((x) => x.id)
 }
@@ -55,7 +57,7 @@ async function newToRecall(url: string | null, max: number, skip: Set<string>): 
   const ids = Object.entries(history)
     .map(([key, s]) => ({ s, ...splitSkill(key) }))
     // A miss takes the first steps back to 0.
-    .filter((x) => x.skill === 'meaning' && x.s.box > 0 && fresh(x.id))
+    .filter((x) => x.skill === 'meaning' && x.s.box > 0 && isItem(x.id) && fresh(x.id))
     .sort((a, b) => b.s.box - a.s.box || a.s.misses - b.s.misses || b.s.last - a.s.last)
     .map((x) => x.id)
     .slice(0, 4 * max)

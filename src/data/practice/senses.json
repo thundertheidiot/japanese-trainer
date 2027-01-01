@@ -1,0 +1,830 @@
+{"words": [
+  {"word": "もう", "reading": "もう", "senses": [
+    {"id": "already", "en": "already, yet", "why": "Something has happened by now, or a time has come (もう十時). In questions English often says \"yet\".", "sentences": [
+      {"ja": "<b>もう</b>食[た]べました。", "en": "I've already eaten."},
+      {"ja": "<b>もう</b>十時[じゅうじ]です。寝[ね]ましょう。", "en": "It's already ten. Let's go to bed."},
+      {"ja": "宿題[しゅくだい]は<b>もう</b>終[お]わりましたか。", "en": "Is your homework done yet?"},
+      {"ja": "電車[でんしゃ]は<b>もう</b>行[い]きました。", "en": "The train has already left."},
+      {"ja": "この本[ほん]は<b>もう</b>読[よ]みましたか。", "en": "Have you read this book yet?"},
+      {"ja": "彼[かれ]は<b>もう</b>家[いえ]に帰[かえ]りました。", "en": "He has already gone home."},
+      {"ja": "外[そと]は<b>もう</b>暗[くら]いです。", "en": "It's already dark outside."}
+    ]},
+    {"id": "anymore", "en": "not any more", "why": "With a negative later on (ない, ません): it was so before, and now it isn't.", "sentences": [
+      {"ja": "<b>もう</b>食[た]べられません。", "en": "I can't eat any more."},
+      {"ja": "彼[かれ]は<b>もう</b>ここに住[す]んでいません。", "en": "He doesn't live here any more."},
+      {"ja": "<b>もう</b>時間[じかん]がありません。", "en": "There's no time left."},
+      {"ja": "私[わたし]は<b>もう</b>子供[こども]じゃありません。", "en": "I'm not a child any more."},
+      {"ja": "雨[あめ]は<b>もう</b>降[ふ]っていません。", "en": "It isn't raining any more."},
+      {"ja": "<b>もう</b>お酒[さけ]は飲[の]みません。", "en": "I won't drink alcohol any more."},
+      {"ja": "<b>もう</b>彼[かれ]に会[あ]いたくないです。", "en": "I don't want to see him any more."}
+    ]},
+    {"id": "more", "en": "one more (another, again)", "why": "Right before an amount (一つ, 一杯, 少し): that much more, also when the sentence ends in ませんか. もう一度 is one more time, so \"again\".", "sentences": [
+      {"ja": "<b>もう</b>一度[いちど]言[い]ってください。", "en": "Please say it again."},
+      {"ja": "<b>もう</b>一[ひと]つください。", "en": "One more, please."},
+      {"ja": "コーヒーを<b>もう</b>一杯[いっぱい]飲[の]みませんか。", "en": "Won't you have another cup of coffee?"},
+      {"ja": "<b>もう</b>少[すこ]し待[ま]ってください。", "en": "Please wait a little longer."},
+      {"ja": "<b>もう</b>一人[ひとり]来[き]ます。", "en": "One more person is coming."},
+      {"ja": "<b>もう</b>一回[いっかい]やりましょう。", "en": "Let's do it again."},
+      {"ja": "水[みず]を<b>もう</b>一本[いっぽん]買[か]いました。", "en": "I bought another bottle of water."}
+    ]}
+  ]},
+  {"word": "また", "reading": "また", "senses": [
+    {"id": "again", "en": "again", "why": "Something happens once more, as it did before.", "sentences": [
+      {"ja": "<b>また</b>雨[あめ]です。", "en": "It's raining again."},
+      {"ja": "<b>また</b>負[ま]けました。", "en": "I lost again."},
+      {"ja": "彼[かれ]は<b>また</b>遅[おく]れました。", "en": "He was late again."},
+      {"ja": "<b>また</b>同[おな]じ店[みせ]に行[い]きました。", "en": "I went to the same shop again."},
+      {"ja": "<b>また</b>忘[わす]れたんですか。", "en": "Did you forget again?"}
+    ]},
+    {"id": "later", "en": "see you, another time", "why": "Said when you part or put something off: it's left for the next time.", "sentences": [
+      {"ja": "じゃあ、<b>また</b>ね。", "en": "See you, then."},
+      {"ja": "今日[きょう]はありがとう。<b>また</b>明日[あした]！", "en": "Thanks for today. See you tomorrow!"},
+      {"ja": "「ご飯[はん]に行[い]きませんか。」「ごめんなさい、<b>また</b>今度[こんど]。」", "en": "\"Shall we go and eat?\" \"Sorry, another time.\""},
+      {"ja": "忙[いそが]しいので、その話[はなし]は<b>また</b>今度[こんど]にしましょう。", "en": "I'm busy, so let's talk about that another time."},
+      {"ja": "それじゃ、<b>また</b>来週[らいしゅう]。", "en": "Well then, see you next week."}
+    ]},
+    {"id": "also", "en": "also, and", "why": "Between two facts about the same thing, mostly in writing: it adds the second one.", "sentences": [
+      {"ja": "彼女[かのじょ]は医者[いしゃ]で、<b>また</b>母[はは]でもあります。", "en": "She is a doctor, and also a mother."},
+      {"ja": "この町[まち]は静[しず]かで、<b>また</b>空気[くうき]もきれいです。", "en": "This town is quiet, and the air is clean too."},
+      {"ja": "この店[みせ]は安[やす]く、<b>また</b>味[あじ]もいいです。", "en": "This place is cheap, and the food is good too."},
+      {"ja": "彼[かれ]は先生[せんせい]で、<b>また</b>作家[さっか]でもあります。", "en": "He is a teacher, and also a writer."}
+    ]}
+  ]},
+  {"word": "まだ", "reading": "まだ", "senses": [
+    {"id": "still", "en": "still (it goes on)", "why": "Nothing has changed since before. With an age or a time: still only.", "sentences": [
+      {"ja": "弟[おとうと]は<b>まだ</b>寝[ね]ています。", "en": "My little brother is still asleep."},
+      {"ja": "<b>まだ</b>時間[じかん]があります。", "en": "There's still time."},
+      {"ja": "父[ちち]は<b>まだ</b>仕事[しごと]をしています。", "en": "My father is still working."},
+      {"ja": "妹[いもうと]は<b>まだ</b>五歳[ごさい]です。", "en": "My little sister is still only five."},
+      {"ja": "<b>まだ</b>雨[あめ]が降[ふ]っています。", "en": "It's still raining."}
+    ]},
+    {"id": "notyet", "en": "not yet (it hasn't happened)", "why": "With ていません, or short as まだです: it's still to come.", "sentences": [
+      {"ja": "<b>まだ</b>食[た]べていません。", "en": "I haven't eaten yet."},
+      {"ja": "「宿題[しゅくだい]は終[お]わりましたか。」「いいえ、<b>まだ</b>です。」", "en": "\"Is your homework done?\" \"No, not yet.\""},
+      {"ja": "友達[ともだち]は<b>まだ</b>来[き]ていません。", "en": "My friend isn't here yet."},
+      {"ja": "この漢字[かんじ]は<b>まだ</b>習[なら]っていません。", "en": "I haven't learned this kanji yet."},
+      {"ja": "どこに行[い]くか、<b>まだ</b>決[き]めていません。", "en": "I haven't decided where to go yet."}
+    ]}
+  ]},
+  {"word": "いる", "reading": "いる", "senses": [
+    {"id": "be", "en": "there is, have (people, animals)", "why": "With が or に, about people and animals.", "sentences": [
+      {"ja": "公園[こうえん]に犬[いぬ]が<b>います</b>。", "en": "There's a dog in the park."},
+      {"ja": "今[いま]、どこに<b>います</b>か。", "en": "Where are you now?"},
+      {"ja": "母[はは]は台所[だいどころ]に<b>います</b>。", "en": "My mother is in the kitchen."},
+      {"ja": "兄[あに]が二人[ふたり]<b>います</b>。", "en": "I have two older brothers."},
+      {"ja": "教室[きょうしつ]に誰[だれ]も<b>いません</b>。", "en": "There's nobody in the classroom."}
+    ]},
+    {"id": "need", "en": "need", "why": "With が or は, mostly about things. This one is 要る: いります, いらない.", "sentences": [
+      {"ja": "旅行[りょこう]にはお金[かね]が<b>いります</b>。", "en": "You need money for a trip."},
+      {"ja": "今日[きょう]は傘[かさ]は<b>いりません</b>。", "en": "You don't need an umbrella today."},
+      {"ja": "新[あたら]しいかばんが<b>いる</b>。", "en": "I need a new bag."},
+      {"ja": "「袋[ふくろ]は<b>いります</b>か。」「はい、お願[ねが]いします。」", "en": "\"Do you need a bag?\" \"Yes, please.\""},
+      {"ja": "この仕事[しごと]には時間[じかん]が<b>いります</b>。", "en": "This job needs time."}
+    ]},
+    {"id": "doing", "en": "is doing, is (after て)", "why": "Right after a て form: it's going on, or it's how things are.", "sentences": [
+      {"ja": "今[いま]、本[ほん]を読[よ]んで<b>います</b>。", "en": "I'm reading a book now."},
+      {"ja": "雪[ゆき]が降[ふ]って<b>いる</b>。", "en": "It's snowing."},
+      {"ja": "家族[かぞく]は東京[とうきょう]に住[す]んで<b>います</b>。", "en": "My family lives in Tokyo."},
+      {"ja": "窓[まど]が開[あ]いて<b>います</b>。", "en": "The window is open."},
+      {"ja": "駅[えき]で友達[ともだち]を待[ま]って<b>います</b>。", "en": "I'm waiting for a friend at the station."}
+    ]}
+  ]},
+  {"word": "ある", "reading": "ある", "senses": [
+    {"id": "there", "en": "there is, have", "why": "With が, about things, time, questions and plans.", "sentences": [
+      {"ja": "駅[えき]の前[まえ]に銀行[ぎんこう]が<b>あります</b>。", "en": "There's a bank in front of the station."},
+      {"ja": "質問[しつもん]が<b>あります</b>。", "en": "I have a question."},
+      {"ja": "机[つくえ]の上[うえ]に鍵[かぎ]が<b>あります</b>。", "en": "There's a key on the desk."},
+      {"ja": "今日[きょう]は時間[じかん]が<b>あります</b>か。", "en": "Do you have time today?"},
+      {"ja": "お金[かね]があまり<b>ありません</b>。", "en": "I don't have much money."}
+    ]},
+    {"id": "ever", "en": "have done it before", "why": "After the past and こと: 行ったことがある, at least once in your life. With ありません, never.", "sentences": [
+      {"ja": "日本[にほん]に行[い]ったことが<b>あります</b>。", "en": "I've been to Japan."},
+      {"ja": "寿司[すし]を食[た]べたことが<b>あります</b>か。", "en": "Have you ever eaten sushi?"},
+      {"ja": "この映画[えいが]は見[み]たことが<b>あります</b>。", "en": "I've seen this film before."},
+      {"ja": "馬[うま]に乗[の]ったことが<b>ありません</b>。", "en": "I've never ridden a horse."},
+      {"ja": "彼[かれ]に会[あ]ったことが<b>あります</b>か。", "en": "Have you ever met him?"}
+    ]},
+    {"id": "sometimes", "en": "sometimes happens", "why": "After a form that isn't past (行く, 行かない) and こと: now and then it's so.", "sentences": [
+      {"ja": "朝[あさ]ご飯[はん]を食[た]べないことが<b>あります</b>。", "en": "Sometimes I don't eat breakfast."},
+      {"ja": "電車[でんしゃ]が遅[おく]れることが<b>あります</b>。", "en": "The train is sometimes late."},
+      {"ja": "一人[ひとり]で映画[えいが]を見[み]ることが<b>あります</b>。", "en": "I sometimes watch films by myself."},
+      {"ja": "ここは四月[しがつ]に雪[ゆき]が降[ふ]ることが<b>あります</b>。", "en": "It sometimes snows here in April."}
+    ]}
+  ]},
+  {"word": "よく", "reading": "よく", "senses": [
+    {"id": "often", "en": "often", "why": "With something that is done again and again.", "sentences": [
+      {"ja": "<b>よく</b>図書館[としょかん]に行[い]きます。", "en": "I often go to the library."},
+      {"ja": "子供[こども]の時[とき]、<b>よく</b>ここで遊[あそ]びました。", "en": "I often played here as a child."},
+      {"ja": "彼[かれ]は<b>よく</b>学校[がっこう]を休[やす]みます。", "en": "He is often absent from school."},
+      {"ja": "母[はは]と<b>よく</b>電話[でんわ]で話[はな]します。", "en": "I often talk with my mother on the phone."},
+      {"ja": "日本[にほん]は<b>よく</b>地震[じしん]があります。", "en": "There are often earthquakes in Japan."}
+    ]},
+    {"id": "well", "en": "well, carefully", "why": "With seeing, listening, knowing, sleeping, thinking: properly.", "sentences": [
+      {"ja": "昨日[きのう]は<b>よく</b>眠[ねむ]れました。", "en": "I slept well last night."},
+      {"ja": "先生[せんせい]の話[はなし]を<b>よく</b>聞[き]いてください。", "en": "Listen carefully to what the teacher says."},
+      {"ja": "彼[かれ]のことは<b>よく</b>知[し]っています。", "en": "I know him well."},
+      {"ja": "この言葉[ことば]の意味[いみ]が<b>よく</b>分[わ]かりません。", "en": "I don't really understand what this word means."},
+      {"ja": "<b>よく</b>考[かんが]えてから答[こた]えてください。", "en": "Think carefully before you answer."}
+    ]},
+    {"id": "good", "en": "good, better (from いい)", "why": "In よくない, よくなかった and よくなる it's a form of いい.", "sentences": [
+      {"ja": "今日[きょう]は天気[てんき]が<b>よく</b>ないです。", "en": "The weather isn't good today."},
+      {"ja": "薬[くすり]を飲[の]んで、<b>よく</b>なりました。", "en": "I took some medicine and got better."},
+      {"ja": "明日[あした]は天気[てんき]が<b>よく</b>なります。", "en": "The weather will get better tomorrow."},
+      {"ja": "あの店[みせ]はあまり<b>よく</b>なかったです。", "en": "That shop wasn't very good."}
+    ]}
+  ]},
+  {"word": "高い", "reading": "たかい", "senses": [
+    {"id": "expensive", "en": "expensive", "why": "Things you buy.", "sentences": [
+      {"ja": "この肉[にく]は<b>高[たか]い</b>ですね。", "en": "This meat is expensive, isn't it?"},
+      {"ja": "<b>高[たか]い</b>から、買[か]いません。", "en": "It's expensive, so I won't buy it."},
+      {"ja": "このレストランは<b>高[たか]い</b>ですが、おいしいです。", "en": "This restaurant is expensive, but it's good."},
+      {"ja": "最近[さいきん]、野菜[やさい]が<b>高[たか]く</b>なりました。", "en": "Vegetables have become expensive lately."}
+    ]},
+    {"id": "tall", "en": "tall, high up", "why": "Mountains, buildings, things far up. 背が高い is \"tall\" for people.", "sentences": [
+      {"ja": "富士山[ふじさん]は日本[にほん]で一番[いちばん]<b>高[たか]い</b>山[やま]です。", "en": "Mt. Fuji is the highest mountain in Japan."},
+      {"ja": "弟[おとうと]は私[わたし]より背[せ]が<b>高[たか]い</b>です。", "en": "My little brother is taller than me."},
+      {"ja": "鳥[とり]が空[そら]を<b>高[たか]く</b>飛[と]んでいます。", "en": "A bird is flying high in the sky."},
+      {"ja": "棚[たな]が<b>高[たか]くて</b>、手[て]が届[とど]きません。", "en": "The shelf is so high that I can't reach it."}
+    ]},
+    {"id": "level", "en": "high (a number, a voice)", "why": "Temperature, fever, marks, sounds.", "sentences": [
+      {"ja": "昨日[きのう]は熱[ねつ]が<b>高[たか]かった</b>です。", "en": "I had a high fever yesterday."},
+      {"ja": "彼女[かのじょ]は声[こえ]が<b>高[たか]い</b>です。", "en": "She has a high voice."},
+      {"ja": "今日[きょう]は気温[きおん]が<b>高[たか]い</b>です。", "en": "The temperature is high today."},
+      {"ja": "この音[おと]はもう少[すこ]し<b>高[たか]い</b>です。", "en": "This note is a little higher."}
+    ]}
+  ]},
+  {"word": "ちょっと", "reading": "ちょっと", "senses": [
+    {"id": "little", "en": "a little, a moment", "why": "Before what you do or how it is: a small amount, or a short time.", "sentences": [
+      {"ja": "<b>ちょっと</b>待[ま]ってください。", "en": "Wait a moment, please."},
+      {"ja": "<b>ちょっと</b>疲[つか]れました。", "en": "I'm a little tired."},
+      {"ja": "このスープは<b>ちょっと</b>辛[から]いです。", "en": "This soup is a little spicy."},
+      {"ja": "<b>ちょっと</b>休[やす]みましょう。", "en": "Let's rest for a moment."},
+      {"ja": "日本語[にほんご]が<b>ちょっと</b>話[はな]せます。", "en": "I can speak a little Japanese."}
+    ]},
+    {"id": "no", "en": "a polite no", "why": "The sentence stops after it. What isn't said is \"it's difficult\".", "sentences": [
+      {"ja": "「明日[あした]、映画[えいが]に行[い]きませんか。」「明日[あした]は<b>ちょっと</b>…。」", "en": "\"Shall we go to a film tomorrow?\" \"Tomorrow isn't good, I'm afraid.\""},
+      {"ja": "「納豆[なっとう]は好[す]きですか。」「納豆[なっとう]は<b>ちょっと</b>…。」", "en": "\"Do you like nattō?\" \"Nattō, not really…\""},
+      {"ja": "「今夜[こんや]、飲[の]みに行[い]きましょう。」「すみません、今夜[こんや]は<b>ちょっと</b>…。」", "en": "\"Let's go for a drink tonight.\" \"Sorry, I can't tonight.\""},
+      {"ja": "「写真[しゃしん]を撮[と]ってもいいですか。」「すみません、ここでは<b>ちょっと</b>…。」", "en": "\"May I take a picture?\" \"I'm sorry, not here.\""}
+    ]},
+    {"id": "hey", "en": "hey, excuse me", "why": "On its own at the start, to get somebody's attention, often because you're annoyed.", "sentences": [
+      {"ja": "<b>ちょっと</b>、何[なに]をしているんですか。", "en": "Hey, what are you doing?"},
+      {"ja": "<b>ちょっと</b>！それは私[わたし]のかばんですよ。", "en": "Hey! That's my bag."},
+      {"ja": "<b>ちょっと</b>、聞[き]いてるの？", "en": "Hey, are you listening?"},
+      {"ja": "<b>ちょっと</b>、どこに行[い]くの？", "en": "Hey, where are you going?"}
+    ]}
+  ]},
+  {"word": "いい", "reading": "いい", "senses": [
+    {"id": "good", "en": "good, nice", "why": "Before a noun, or about a thing: how it is.", "sentences": [
+      {"ja": "今日[きょう]は<b>いい</b>天気[てんき]です。", "en": "The weather is nice today."},
+      {"ja": "彼[かれ]はとても<b>いい</b>人[ひと]です。", "en": "He's a very good person."},
+      {"ja": "この歌[うた]は<b>いい</b>ですね。", "en": "This song is good, isn't it?"},
+      {"ja": "それは<b>いい</b>考[かんが]えですね。", "en": "That's a good idea."}
+    ]},
+    {"id": "may", "en": "may, it's all right to", "why": "After ても: you're allowed to.", "sentences": [
+      {"ja": "ここに座[すわ]っても<b>いい</b>ですか。", "en": "May I sit here?"},
+      {"ja": "もう帰[かえ]っても<b>いい</b>ですよ。", "en": "You may go home now."},
+      {"ja": "写真[しゃしん]を撮[と]っても<b>いい</b>ですか。", "en": "May I take a picture?"},
+      {"ja": "トイレに行[い]っても<b>いい</b>ですか。", "en": "May I go to the toilet?"}
+    ]},
+    {"id": "no", "en": "no, thank you", "why": "The answer to an offer: it's good as it is, so you don't want it.", "sentences": [
+      {"ja": "「お茶[ちゃ]はいかがですか。」「<b>いい</b>です。さっき飲[の]みました。」", "en": "\"Would you like some tea?\" \"No, thank you. I just had some.\""},
+      {"ja": "「袋[ふくろ]はいりますか。」「いえ、<b>いい</b>です。」", "en": "\"Do you need a bag?\" \"No, thank you.\""},
+      {"ja": "「手伝[てつだ]いましょうか。」「<b>いい</b>ですよ。一人[ひとり]でできます。」", "en": "\"Shall I help you?\" \"No, it's fine. I can do it by myself.\""},
+      {"ja": "「もう一[ひと]つどうですか。」「いえ、もう<b>いい</b>です。」", "en": "\"How about another one?\" \"No, I've had enough.\""}
+    ]},
+    {"id": "should", "en": "should, had better", "why": "After ほうが: advice.", "sentences": [
+      {"ja": "早[はや]く寝[ね]たほうが<b>いい</b>ですよ。", "en": "You should go to bed early."},
+      {"ja": "病院[びょういん]に行[い]ったほうが<b>いい</b>ですよ。", "en": "You should go to the hospital."},
+      {"ja": "傘[かさ]を持[も]っていったほうが<b>いい</b>です。", "en": "You'd better take an umbrella."},
+      {"ja": "お酒[さけ]は飲[の]まないほうが<b>いい</b>です。", "en": "You shouldn't drink alcohol."}
+    ]}
+  ]},
+  {"word": "前", "reading": "まえ", "senses": [
+    {"id": "front", "en": "in front of", "why": "After a place, a thing or a person and の: where it is.", "sentences": [
+      {"ja": "駅[えき]の<b>前[まえ]</b>で会[あ]いましょう。", "en": "Let's meet in front of the station."},
+      {"ja": "家[いえ]の<b>前[まえ]</b>に車[くるま]があります。", "en": "There's a car in front of the house."},
+      {"ja": "私[わたし]の<b>前[まえ]</b>に座[すわ]ってください。", "en": "Please sit in front of me."},
+      {"ja": "学校[がっこう]の<b>前[まえ]</b>に公園[こうえん]があります。", "en": "There's a park in front of the school."}
+    ]},
+    {"id": "before", "en": "before", "why": "After something you do (寝る前に), or an event and の (食事の前に).", "sentences": [
+      {"ja": "寝[ね]る<b>前[まえ]</b>に歯[は]を磨[みが]きます。", "en": "I brush my teeth before I go to bed."},
+      {"ja": "食事[しょくじ]の<b>前[まえ]</b>に手[て]を洗[あら]います。", "en": "I wash my hands before meals."},
+      {"ja": "日本[にほん]に来[く]る<b>前[まえ]</b>に、日本語[にほんご]を勉強[べんきょう]しました。", "en": "I studied Japanese before I came to Japan."},
+      {"ja": "出[で]かける<b>前[まえ]</b>に電話[でんわ]してください。", "en": "Please call me before you go out."}
+    ]},
+    {"id": "ago", "en": "ago", "why": "Right after a length of time: that long ago.", "sentences": [
+      {"ja": "三年[さんねん]<b>前[まえ]</b>に日本[にほん]へ来[き]ました。", "en": "I came to Japan three years ago."},
+      {"ja": "五分[ごふん]<b>前[まえ]</b>に電車[でんしゃ]が出[で]ました。", "en": "The train left five minutes ago."},
+      {"ja": "一週間[いっしゅうかん]<b>前[まえ]</b>に彼[かれ]に会[あ]いました。", "en": "I met him a week ago."},
+      {"ja": "二年[にねん]<b>前[まえ]</b>に結婚[けっこん]しました。", "en": "I got married two years ago."}
+    ]}
+  ]},
+  {"word": "あと", "reading": "あと", "senses": [
+    {"id": "later", "en": "later, after", "why": "あとで, or after something you've done: the time that follows.", "sentences": [
+      {"ja": "<b>あと</b>で電話[でんわ]します。", "en": "I'll call you later."},
+      {"ja": "食[た]べた<b>あと</b>で、お皿[さら]を洗[あら]います。", "en": "I wash the dishes after I eat."},
+      {"ja": "仕事[しごと]の<b>あと</b>、友達[ともだち]と飲[の]みに行[い]きます。", "en": "I'm going for a drink with a friend after work."},
+      {"ja": "授業[じゅぎょう]の<b>あと</b>で、先生[せんせい]に聞[き]きました。", "en": "I asked the teacher after class."}
+    ]},
+    {"id": "left", "en": "left, more to go", "why": "Right before a number or an amount: that much is still to come.", "sentences": [
+      {"ja": "<b>あと</b>五分[ごふん]で始[はじ]まります。", "en": "It starts in five more minutes."},
+      {"ja": "<b>あと</b>一[ひと]つしかありません。", "en": "There's only one left."},
+      {"ja": "夏休[なつやす]みまで、<b>あと</b>三日[みっか]です。", "en": "Three more days until the summer holidays."},
+      {"ja": "仕事[しごと]は<b>あと</b>少[すこ]しで終[お]わります。", "en": "There's only a little work left to do."}
+    ]},
+    {"id": "also", "en": "and also", "why": "At the start, or after a list: one more thing that came to mind.", "sentences": [
+      {"ja": "パンと牛乳[ぎゅうにゅう]、<b>あと</b>、卵[たまご]も買[か]ってください。", "en": "Buy bread and milk, oh, and eggs too."},
+      {"ja": "コーヒーを一[ひと]つください。<b>あと</b>、ケーキもください。", "en": "One coffee, please. And a cake as well."},
+      {"ja": "名前[なまえ]と住所[じゅうしょ]、<b>あと</b>、電話番号[でんわばんごう]も書[か]いてください。", "en": "Please write your name and address, and also your phone number."},
+      {"ja": "<b>あと</b>、明日[あした]は休[やす]みですよ。", "en": "Oh, and tomorrow is a day off."}
+    ]}
+  ]},
+  {"word": "中", "reading": "なか", "senses": [
+    {"id": "in", "en": "in, inside", "why": "After a place or a container and の, or on its own.", "sentences": [
+      {"ja": "かばんの<b>中[なか]</b>に財布[さいふ]があります。", "en": "There's a purse in the bag."},
+      {"ja": "部屋[へや]の<b>中[なか]</b>は暖[あたた]かいです。", "en": "It's warm inside the room."},
+      {"ja": "寒[さむ]いから、<b>中[なか]</b>に入[はい]りましょう。", "en": "It's cold, so let's go inside."},
+      {"ja": "箱[はこ]の<b>中[なか]</b>に何[なに]がありますか。", "en": "What's in the box?"}
+    ]},
+    {"id": "among", "en": "among, out of", "why": "After a group and の, mostly with 一番.", "sentences": [
+      {"ja": "果物[くだもの]の<b>中[なか]</b>で、何[なに]が一番[いちばん]好[す]きですか。", "en": "Of all fruit, what do you like best?"},
+      {"ja": "この三[みっ]つの<b>中[なか]</b>で、どれが一番[いちばん]安[やす]いですか。", "en": "Which of these three is the cheapest?"},
+      {"ja": "クラスの<b>中[なか]</b>で、彼[かれ]が一番[いちばん]背[せ]が高[たか]いです。", "en": "He's the tallest in the class."},
+      {"ja": "兄弟[きょうだい]の<b>中[なか]</b>で、私[わたし]だけが左利[ひだりき]きです。", "en": "I'm the only one of my siblings who is left-handed."}
+    ]}
+  ]},
+  {"word": "大丈夫", "reading": "だいじょうぶ", "senses": [
+    {"id": "fine", "en": "well, not hurt or ill", "why": "About how somebody is.", "sentences": [
+      {"ja": "顔[かお]が赤[あか]いですよ。<b>大丈夫[だいじょうぶ]</b>ですか。", "en": "Your face is red. Are you all right?"},
+      {"ja": "「転[ころ]んだんですか。」「はい。でも<b>大丈夫[だいじょうぶ]</b>です。」", "en": "\"Did you fall?\" \"Yes, but I'm fine.\""},
+      {"ja": "薬[くすり]を飲[の]んだから、もう<b>大丈夫[だいじょうぶ]</b>です。", "en": "I've taken some medicine, so I'm fine now."},
+      {"ja": "心配[しんぱい]しないで。私[わたし]は<b>大丈夫[だいじょうぶ]</b>です。", "en": "Don't worry. I'm fine."}
+    ]},
+    {"id": "no", "en": "no, thank you", "why": "The answer to an offer: you're fine without it.", "sentences": [
+      {"ja": "「袋[ふくろ]はいりますか。」「<b>大丈夫[だいじょうぶ]</b>です。」", "en": "\"Do you need a bag?\" \"No, thank you.\""},
+      {"ja": "「手伝[てつだ]いましょうか。」「いえ、<b>大丈夫[だいじょうぶ]</b>です。」", "en": "\"Shall I help you?\" \"No, thank you.\""},
+      {"ja": "「お水[みず]をもう一杯[いっぱい]どうですか。」「いえ、<b>大丈夫[だいじょうぶ]</b>です。」", "en": "\"Would you like another glass of water?\" \"No, thank you.\""},
+      {"ja": "「レシートはいりますか。」「<b>大丈夫[だいじょうぶ]</b>です。」", "en": "\"Do you need the receipt?\" \"No, thank you.\""}
+    ]},
+    {"id": "ok", "en": "works, is all right to do", "why": "After a time, a way or ても: there's no problem with it.", "sentences": [
+      {"ja": "明日[あした]の三時[さんじ]で<b>大丈夫[だいじょうぶ]</b>ですか。", "en": "Does three o'clock tomorrow work for you?"},
+      {"ja": "ここに車[くるま]を止[と]めても<b>大丈夫[だいじょうぶ]</b>ですか。", "en": "Is it all right to park here?"},
+      {"ja": "この水[みず]は飲[の]んでも<b>大丈夫[だいじょうぶ]</b>です。", "en": "This water is safe to drink."},
+      {"ja": "カードでも<b>大丈夫[だいじょうぶ]</b>ですか。", "en": "Is a card all right?"}
+    ]}
+  ]},
+  {"word": "悪い", "reading": "わるい", "senses": [
+    {"id": "bad", "en": "bad", "why": "Before a noun, or about weather, health, food.", "sentences": [
+      {"ja": "今日[きょう]は天気[てんき]が<b>悪[わる]い</b>です。", "en": "The weather is bad today."},
+      {"ja": "たばこは体[からだ]に<b>悪[わる]い</b>です。", "en": "Smoking is bad for you."},
+      {"ja": "昨日[きのう]、<b>悪[わる]い</b>夢[ゆめ]を見[み]ました。", "en": "I had a bad dream last night."},
+      {"ja": "朝[あさ]から気分[きぶん]が<b>悪[わる]い</b>です。", "en": "I've been feeling sick since this morning."}
+    ]},
+    {"id": "fault", "en": "at fault, to blame", "why": "With who did it: 私が悪い.", "sentences": [
+      {"ja": "すみません、私[わたし]が<b>悪[わる]い</b>んです。", "en": "I'm sorry, it's my fault."},
+      {"ja": "電車[でんしゃ]が遅[おく]れたから、彼[かれ]は<b>悪[わる]く</b>ありません。", "en": "The train was late, so it's not his fault."},
+      {"ja": "このけんかは、どっちが<b>悪[わる]い</b>の？", "en": "Whose fault is this fight?"},
+      {"ja": "あなたは<b>悪[わる]く</b>ないよ。私[わたし]が忘[わす]れたの。", "en": "It's not your fault. I was the one who forgot."}
+    ]},
+    {"id": "sorry", "en": "sorry (casual)", "why": "悪いけど before a request or a no, or 〜て悪かった for what you did. Among friends.", "sentences": [
+      {"ja": "<b>悪[わる]い</b>けど、先[さき]に帰[かえ]るね。", "en": "Sorry, but I'm going home ahead of you."},
+      {"ja": "<b>悪[わる]い</b>けど、ちょっと手伝[てつだ]ってくれる？", "en": "Sorry, but could you help me a bit?"},
+      {"ja": "待[ま]たせて<b>悪[わる]かった</b>ね。", "en": "Sorry I kept you waiting."},
+      {"ja": "<b>悪[わる]い</b>けど、今[いま]は忙[いそが]しいんだ。", "en": "Sorry, but I'm busy right now."}
+    ]}
+  ]},
+  {"word": "そう", "reading": "そう", "senses": [
+    {"id": "so", "en": "so, that's right", "why": "On its own: it stands for what was just said.", "sentences": [
+      {"ja": "「学生[がくせい]ですか。」「はい、<b>そう</b>です。」", "en": "\"Are you a student?\" \"Yes, I am.\""},
+      {"ja": "私[わたし]も<b>そう</b>思[おも]います。", "en": "I think so too."},
+      {"ja": "<b>そう</b>ですか。知[し]りませんでした。", "en": "Is that so? I didn't know."},
+      {"ja": "彼女[かのじょ]も<b>そう</b>言[い]いました。", "en": "She said so too."}
+    ]},
+    {"id": "looks", "en": "looks like", "why": "After a word without its ending: おいしい → おいし, 降ります → 降り. It's what you see.", "sentences": [
+      {"ja": "このケーキはおいし<b>そう</b>です。", "en": "This cake looks delicious."},
+      {"ja": "雨[あめ]が降[ふ]り<b>そう</b>です。", "en": "It looks like it's going to rain."},
+      {"ja": "彼[かれ]は眠[ねむ]<b>そう</b>です。", "en": "He looks sleepy."},
+      {"ja": "その荷物[にもつ]は重[おも]<b>そう</b>ですね。", "en": "That luggage looks heavy."},
+      {"ja": "みんな楽[たの]し<b>そう</b>です。", "en": "Everybody looks like they're having fun."}
+    ]},
+    {"id": "hear", "en": "I hear, they say", "why": "After a whole word: おいしい, 降る, 雨だ. Somebody told you.", "sentences": [
+      {"ja": "あの店[みせ]はおいしい<b>そう</b>です。", "en": "I hear that place is good."},
+      {"ja": "明日[あした]は雨[あめ]が降[ふ]る<b>そう</b>です。", "en": "They say it will rain tomorrow."},
+      {"ja": "彼[かれ]は今日[きょう]来[こ]ない<b>そう</b>です。", "en": "I hear he isn't coming today."},
+      {"ja": "田中[たなか]さんは来月[らいげつ]結婚[けっこん]する<b>そう</b>です。", "en": "I hear Tanaka is getting married next month."},
+      {"ja": "あの映画[えいが]はとても楽[たの]しい<b>そう</b>です。", "en": "I hear that film is a lot of fun."}
+    ]}
+  ]},
+  {"word": "聞く", "reading": "きく", "senses": [
+    {"id": "hear", "en": "listen, hear", "why": "With a sound, music or the radio and を. 〜と聞きました is \"I heard that\".", "sentences": [
+      {"ja": "毎朝[まいあさ]、ラジオを<b>聞[き]きます</b>。", "en": "I listen to the radio every morning."},
+      {"ja": "音楽[おんがく]を<b>聞[き]く</b>のが好[す]きです。", "en": "I like listening to music."},
+      {"ja": "夜[よる]、変[へん]な音[おと]を<b>聞[き]きました</b>。", "en": "I heard a strange sound at night."},
+      {"ja": "彼[かれ]が結婚[けっこん]したと<b>聞[き]きました</b>。", "en": "I heard that he got married."}
+    ]},
+    {"id": "ask", "en": "ask", "why": "With what you want to know (道を), or the person you ask and に.", "sentences": [
+      {"ja": "分[わ]からない時[とき]は、先生[せんせい]に<b>聞[き]いて</b>ください。", "en": "If you don't understand, ask the teacher."},
+      {"ja": "駅[えき]で、知[し]らない人[ひと]に道[みち]を<b>聞[き]きました</b>。", "en": "At the station, I asked a stranger the way."},
+      {"ja": "すみません、一[ひと]つ<b>聞[き]いて</b>もいいですか。", "en": "Excuse me, may I ask you one thing?"},
+      {"ja": "誰[だれ]に<b>聞[き]けば</b>いいですか。", "en": "Who should I ask?"}
+    ]}
+  ]},
+  {"word": "今度", "reading": "こんど", "senses": [
+    {"id": "next", "en": "next, some time soon", "why": "What is still to come.", "sentences": [
+      {"ja": "<b>今度[こんど]</b>の日曜日[にちようび]、映画[えいが]を見[み]ませんか。", "en": "Shall we see a film this coming Sunday?"},
+      {"ja": "<b>今度[こんど]</b>、一緒[いっしょ]にご飯[はん]を食[た]べましょう。", "en": "Let's eat together some time."},
+      {"ja": "<b>今度[こんど]</b>、家[いえ]に遊[あそ]びに来[き]てください。", "en": "Please come and visit us some time."},
+      {"ja": "<b>今度[こんど]</b>の休[やす]みに、京都[きょうと]へ行[い]きます。", "en": "I'm going to Kyoto on my next day off."}
+    ]},
+    {"id": "this", "en": "this time", "why": "Not like the times before, often as 今度は or 今度こそ.", "sentences": [
+      {"ja": "三回[さんかい]負[ま]けましたが、<b>今度[こんど]</b>は勝[か]ちました。", "en": "I lost three times, but this time I won."},
+      {"ja": "前[まえ]は失敗[しっぱい]しましたが、<b>今度[こんど]</b>は上手[じょうず]にできました。", "en": "I failed before, but this time I did it well."},
+      {"ja": "最初[さいしょ]は電話[でんわ]に出[で]ませんでしたが、<b>今度[こんど]</b>は出[で]ました。", "en": "They didn't answer the phone at first, but this time they did."},
+      {"ja": "昨日[きのう]は財布[さいふ]、<b>今度[こんど]</b>は鍵[かぎ]をなくしました。", "en": "Yesterday it was my purse, and this time I've lost my keys."}
+    ]}
+  ]},
+  {"word": "入る", "reading": "はいる", "senses": [
+    {"id": "enter", "en": "go in, come in", "why": "Into a room or a building.", "sentences": [
+      {"ja": "部屋[へや]に<b>入[はい]って</b>もいいですか。", "en": "May I come into the room?"},
+      {"ja": "猫[ねこ]が家[いえ]に<b>入[はい]って</b>きました。", "en": "A cat came into the house."},
+      {"ja": "どうぞ、<b>入[はい]って</b>ください。", "en": "Please come in."},
+      {"ja": "寒[さむ]いから、あの店[みせ]に<b>入[はい]りましょう</b>。", "en": "It's cold, so let's go into that shop."}
+    ]},
+    {"id": "join", "en": "join, start at", "why": "A school, a company, a club: you become part of it.", "sentences": [
+      {"ja": "去年[きょねん]、大学[だいがく]に<b>入[はい]りました</b>。", "en": "I started university last year."},
+      {"ja": "中学[ちゅうがく]の時[とき]、テニス部[ぶ]に<b>入[はい]りました</b>。", "en": "I joined the tennis club in middle school."},
+      {"ja": "来年[らいねん]、父[ちち]の会社[かいしゃ]に<b>入[はい]ります</b>。", "en": "I'm joining my father's company next year."},
+      {"ja": "私[わたし]もそのグループに<b>入[はい]りたい</b>です。", "en": "I want to join that group too."}
+    ]},
+    {"id": "contain", "en": "is in it", "why": "As 入っている, about things: what a box, a bag or food has in it.", "sentences": [
+      {"ja": "この箱[はこ]には何[なに]が<b>入[はい]って</b>いますか。", "en": "What's in this box?"},
+      {"ja": "このコーヒーには砂糖[さとう]が<b>入[はい]って</b>います。", "en": "There's sugar in this coffee."},
+      {"ja": "かばんに本[ほん]が三冊[さんさつ]<b>入[はい]って</b>います。", "en": "There are three books in the bag."},
+      {"ja": "財布[さいふ]にお金[かね]が<b>入[はい]って</b>いません。", "en": "There's no money in my purse."}
+    ]},
+    {"id": "bath", "en": "take a bath", "why": "With お風呂 or 温泉.", "sentences": [
+      {"ja": "寝[ね]る前[まえ]に、お風呂[ふろ]に<b>入[はい]ります</b>。", "en": "I take a bath before I go to bed."},
+      {"ja": "もうお風呂[ふろ]に<b>入[はい]りました</b>か。", "en": "Have you had your bath yet?"},
+      {"ja": "温泉[おんせん]に<b>入[はい]りたい</b>です。", "en": "I want to bathe in a hot spring."}
+    ]}
+  ]},
+  {"word": "持つ", "reading": "もつ", "senses": [
+    {"id": "hold", "en": "hold, carry", "why": "It's in your hands.", "sentences": [
+      {"ja": "手[て]に何[なに]を<b>持[も]って</b>いるんですか。", "en": "What's that in your hand?"},
+      {"ja": "重[おも]いから、二人[ふたり]で<b>持[も]ちましょう</b>。", "en": "It's heavy, so let's carry it together."},
+      {"ja": "このかばん、ちょっと<b>持[も]って</b>いてくれる？", "en": "Could you hold this bag for a moment?"},
+      {"ja": "荷物[にもつ]を<b>持[も]ちましょう</b>か。", "en": "Shall I carry your luggage?"}
+    ]},
+    {"id": "own", "en": "have, own", "why": "As 持っている with things like a car or a house: it's yours. 手に持っている is in your hand.", "sentences": [
+      {"ja": "車[くるま]を<b>持[も]って</b>いますか。", "en": "Do you have a car?"},
+      {"ja": "彼[かれ]は家[いえ]を二[ふた]つ<b>持[も]って</b>います。", "en": "He owns two houses."},
+      {"ja": "自転車[じてんしゃ]は<b>持[も]って</b>いません。", "en": "I don't have a bicycle."},
+      {"ja": "姉[あね]は日本語[にほんご]の本[ほん]をたくさん<b>持[も]って</b>います。", "en": "My older sister has a lot of Japanese books."}
+    ]},
+    {"id": "bring", "en": "bring, take along", "why": "Together with 来る or 行く.", "sentences": [
+      {"ja": "明日[あした]、辞書[じしょ]を<b>持[も]って</b>きてください。", "en": "Please bring a dictionary tomorrow."},
+      {"ja": "雨[あめ]が降[ふ]るから、傘[かさ]を<b>持[も]って</b>いきます。", "en": "It's going to rain, so I'll take an umbrella."},
+      {"ja": "学校[がっこう]にお弁当[べんとう]を<b>持[も]って</b>いきます。", "en": "I take a packed lunch to school."},
+      {"ja": "誰[だれ]がこの花[はな]を<b>持[も]って</b>きましたか。", "en": "Who brought these flowers?"}
+    ]}
+  ]},
+  {"word": "呼ぶ", "reading": "よぶ", "senses": [
+    {"id": "call", "en": "call, send for", "why": "So that somebody comes or looks.", "sentences": [
+      {"ja": "お母[かあ]さんが<b>呼[よ]んで</b>いますよ。", "en": "Your mother is calling you."},
+      {"ja": "早[はや]く医者[いしゃ]を<b>呼[よ]んで</b>ください！", "en": "Call a doctor, quickly!"},
+      {"ja": "タクシーを<b>呼[よ]びましょう</b>か。", "en": "Shall I call a taxi?"},
+      {"ja": "後[うし]ろから名前[なまえ]を<b>呼[よ]ばれました</b>。", "en": "Somebody behind me called my name."}
+    ]},
+    {"id": "invite", "en": "invite", "why": "To a party, a wedding, your home.", "sentences": [
+      {"ja": "誕生日[たんじょうび]のパーティーに友達[ともだち]を<b>呼[よ]びました</b>。", "en": "I invited friends to my birthday party."},
+      {"ja": "結婚式[けっこんしき]に百人[ひゃくにん]<b>呼[よ]びました</b>。", "en": "We invited a hundred people to the wedding."},
+      {"ja": "今度[こんど]、あなたも家[いえ]に<b>呼[よ]びます</b>ね。", "en": "I'll invite you to my house some time too."}
+    ]},
+    {"id": "name", "en": "call by a name", "why": "With the name and と before it.", "sentences": [
+      {"ja": "私[わたし]のことはケンと<b>呼[よ]んで</b>ください。", "en": "Please call me Ken."},
+      {"ja": "みんな、彼[かれ]を「先生[せんせい]」と<b>呼[よ]びます</b>。", "en": "Everybody calls him \"Sensei\"."},
+      {"ja": "この花[はな]は日本語[にほんご]で何[なん]と<b>呼[よ]びます</b>か。", "en": "What is this flower called in Japanese?"},
+      {"ja": "家族[かぞく]は私[わたし]をアキと<b>呼[よ]びます</b>。", "en": "My family calls me Aki."}
+    ]}
+  ]},
+  {"word": "すみません", "reading": "すみません", "senses": [
+    {"id": "sorry", "en": "sorry", "why": "For a mistake, a bother or bad news.", "sentences": [
+      {"ja": "遅[おく]れて<b>すみません</b>。", "en": "Sorry I'm late."},
+      {"ja": "<b>すみません</b>、間違[まちが]えました。", "en": "Sorry, I made a mistake."},
+      {"ja": "宿題[しゅくだい]を忘[わす]れました。<b>すみません</b>。", "en": "I forgot my homework. I'm sorry."},
+      {"ja": "<b>すみません</b>、もう売[う]り切[き]れました。", "en": "I'm sorry, it's sold out already."}
+    ]},
+    {"id": "excuse", "en": "excuse me", "why": "Before a question or a request, to somebody who isn't looking.", "sentences": [
+      {"ja": "<b>すみません</b>、駅[えき]はどこですか。", "en": "Excuse me, where is the station?"},
+      {"ja": "<b>すみません</b>、水[みず]をください。", "en": "Excuse me, could I have some water?"},
+      {"ja": "<b>すみません</b>、これはいくらですか。", "en": "Excuse me, how much is this?"},
+      {"ja": "<b>すみません</b>、今[いま]何時[なんじ]ですか。", "en": "Excuse me, what time is it?"}
+    ]},
+    {"id": "thanks", "en": "thank you", "why": "When somebody goes to trouble for you.", "sentences": [
+      {"ja": "「どうぞ、座[すわ]ってください。」「あ、<b>すみません</b>。」", "en": "\"Here, have a seat.\" \"Oh, thank you.\""},
+      {"ja": "「荷物[にもつ]、持[も]ちますよ。」「<b>すみません</b>、助[たす]かります。」", "en": "\"I'll carry your luggage.\" \"Thank you, that's a great help.\""},
+      {"ja": "「これ、プレゼントです。」「わあ、<b>すみません</b>。」", "en": "\"This is a present for you.\" \"Oh, thank you!\""},
+      {"ja": "「傘[かさ]、どうぞ。」「<b>すみません</b>、明日[あした]返[かえ]します。」", "en": "\"Here, take my umbrella.\" \"Thank you, I'll return it tomorrow.\""}
+    ]}
+  ]},
+  {"word": "やる", "reading": "やる", "senses": [
+    {"id": "do", "en": "do", "why": "Like する, but more casual.", "sentences": [
+      {"ja": "宿題[しゅくだい]はもう<b>やりました</b>か。", "en": "Have you done your homework yet?"},
+      {"ja": "一緒[いっしょ]にテニスを<b>やりましょう</b>。", "en": "Let's play tennis together."},
+      {"ja": "もう一度[いちど]<b>やって</b>みます。", "en": "I'll try doing it again."},
+      {"ja": "今日[きょう]は何[なに]も<b>やりたく</b>ないです。", "en": "I don't want to do anything today."}
+    ]},
+    {"id": "give", "en": "give (to an animal, a plant)", "why": "に marks who gets it: animals and plants.", "sentences": [
+      {"ja": "犬[いぬ]にご飯[はん]を<b>やりました</b>か。", "en": "Have you fed the dog?"},
+      {"ja": "毎朝[まいあさ]、花[はな]に水[みず]を<b>やります</b>。", "en": "I water the flowers every morning."},
+      {"ja": "猫[ねこ]に魚[さかな]を<b>やらないで</b>ください。", "en": "Please don't give the cat fish."},
+      {"ja": "公園[こうえん]で、鳥[とり]にパンを<b>やりました</b>。", "en": "I gave the birds in the park some bread."}
+    ]},
+    {"id": "on", "en": "is on, is open", "why": "As やっている, about shops, films and programmes.", "sentences": [
+      {"ja": "あの店[みせ]は日曜日[にちようび]も<b>やって</b>いますか。", "en": "Is that shop open on Sundays too?"},
+      {"ja": "今[いま]、どんな映画[えいが]を<b>やって</b>いますか。", "en": "What films are on now?"},
+      {"ja": "このレストランは十時[じゅうじ]まで<b>やって</b>います。", "en": "This restaurant is open until ten."},
+      {"ja": "テレビで面白[おもしろ]いドラマを<b>やって</b>います。", "en": "There's a good drama on TV."}
+    ]}
+  ]},
+  {"word": "出る", "reading": "でる", "senses": [
+    {"id": "leave", "en": "leave, go out", "why": "With を, or with the time a train goes.", "sentences": [
+      {"ja": "毎朝[まいあさ]八時[はちじ]に家[いえ]を<b>出[で]ます</b>。", "en": "I leave home at eight every morning."},
+      {"ja": "次[つぎ]のバスは十分後[じゅっぷんご]に<b>出[で]ます</b>。", "en": "The next bus leaves in ten minutes."},
+      {"ja": "昨日[きのう]は五時[ごじ]に会社[かいしゃ]を<b>出[で]ました</b>。", "en": "I left the office at five yesterday."},
+      {"ja": "部屋[へや]を<b>出[で]る</b>時[とき]、電気[でんき]を消[け]してください。", "en": "Please turn off the light when you leave the room."}
+    ]},
+    {"id": "answer", "en": "answer (the phone, the door)", "why": "Mostly as 電話に出る.", "sentences": [
+      {"ja": "電話[でんわ]をしましたが、誰[だれ]も<b>出[で]ませんでした</b>。", "en": "I phoned, but nobody answered."},
+      {"ja": "ごめん、今[いま]電話[でんわ]に<b>出[で]られない</b>。", "en": "Sorry, I can't answer the phone now."},
+      {"ja": "母[はは]の電話[でんわ]に父[ちち]が<b>出[で]ました</b>。", "en": "My father answered my mother's phone."},
+      {"ja": "ねえ、電話[でんわ]に<b>出[で]て</b>！", "en": "Hey, answer the phone!"}
+    ]},
+    {"id": "appear", "en": "take part in, be on (TV)", "why": "With に: a match, a class, a film, TV.", "sentences": [
+      {"ja": "明日[あした]、試合[しあい]に<b>出[で]ます</b>。", "en": "I'm playing in a match tomorrow."},
+      {"ja": "友達[ともだち]がテレビに<b>出[で]ました</b>。", "en": "My friend was on TV."},
+      {"ja": "昨日[きのう]は授業[じゅぎょう]に<b>出[で]ません</b>でした。", "en": "I didn't go to class yesterday."},
+      {"ja": "この人[ひと]は映画[えいが]にたくさん<b>出[で]て</b>います。", "en": "This person is in a lot of films."}
+    ]},
+    {"id": "come", "en": "come out (the moon, a book, a fever)", "why": "With が: it wasn't there, and now it is.", "sentences": [
+      {"ja": "新[あたら]しい本[ほん]が<b>出[で]ました</b>。", "en": "A new book has come out."},
+      {"ja": "今夜[こんや]は月[つき]が<b>出[で]て</b>います。", "en": "The moon is out tonight."},
+      {"ja": "お湯[ゆ]が<b>出[で]ません</b>。", "en": "There's no hot water coming out."},
+      {"ja": "昨日[きのう]から熱[ねつ]が<b>出[で]て</b>います。", "en": "I've had a fever since yesterday."}
+    ]}
+  ]},
+  {"word": "ところ", "reading": "ところ", "senses": [
+    {"id": "place", "en": "place", "why": "After what the place is like, or what you do there.", "sentences": [
+      {"ja": "静[しず]かな<b>ところ</b>に住[す]みたいです。", "en": "I want to live in a quiet place."},
+      {"ja": "ここはとてもきれいな<b>ところ</b>ですね。", "en": "This is a very beautiful place."},
+      {"ja": "駅[えき]に近[ちか]い<b>ところ</b>がいいです。", "en": "A place near the station would be good."},
+      {"ja": "日本[にほん]で行[い]きたい<b>ところ</b>がありますか。", "en": "Is there any place you'd like to go in Japan?"}
+    ]},
+    {"id": "about", "en": "just about to", "why": "After the dictionary form (食べるところ): it's going to happen right away.", "sentences": [
+      {"ja": "今[いま]から出[で]かける<b>ところ</b>です。", "en": "I'm just about to go out."},
+      {"ja": "ちょうどご飯[はん]を食[た]べる<b>ところ</b>です。", "en": "I'm just about to eat."},
+      {"ja": "これから寝[ね]る<b>ところ</b>です。", "en": "I'm just about to go to bed."},
+      {"ja": "今[いま]、あなたに電話[でんわ]する<b>ところ</b>でした。", "en": "I was just about to call you."}
+    ]},
+    {"id": "middle", "en": "in the middle of", "why": "After ている (食べているところ): it's going on right now.", "sentences": [
+      {"ja": "今[いま]、ご飯[はん]を食[た]べている<b>ところ</b>です。", "en": "I'm in the middle of eating."},
+      {"ja": "部屋[へや]を掃除[そうじ]している<b>ところ</b>です。", "en": "I'm in the middle of cleaning my room."},
+      {"ja": "今[いま]、調[しら]べている<b>ところ</b>です。", "en": "I'm looking into it right now."},
+      {"ja": "母[はは]は料理[りょうり]をしている<b>ところ</b>です。", "en": "My mother is in the middle of cooking."}
+    ]},
+    {"id": "just", "en": "have just done", "why": "After the past (食べたところ): it was finished a moment ago.", "sentences": [
+      {"ja": "今[いま]、家[いえ]に帰[かえ]った<b>ところ</b>です。", "en": "I've just come home."},
+      {"ja": "ちょうどご飯[はん]を食[た]べた<b>ところ</b>です。", "en": "I've just eaten."},
+      {"ja": "今[いま]、起[お]きた<b>ところ</b>です。", "en": "I've just got up."},
+      {"ja": "映画[えいが]が始[はじ]まった<b>ところ</b>です。", "en": "The film has just started."}
+    ]}
+  ]},
+  {"word": "違う", "reading": "ちがう", "senses": [
+    {"id": "different", "en": "different", "why": "Two things next to each other, often with と.", "sentences": [
+      {"ja": "兄[あに]と私[わたし]は性格[せいかく]が<b>違[ちが]います</b>。", "en": "My older brother and I have different characters."},
+      {"ja": "日本[にほん]の学校[がっこう]はアメリカの学校[がっこう]と<b>違[ちが]います</b>。", "en": "Japanese schools are different from American schools."},
+      {"ja": "この二[ふた]つは色[いろ]が<b>違[ちが]います</b>。", "en": "These two are different in colour."},
+      {"ja": "国[くに]によって、食[た]べ物[もの]が<b>違[ちが]います</b>。", "en": "Food differs from country to country."}
+    ]},
+    {"id": "wrong", "en": "no, that's wrong", "why": "The answer to what somebody said: it isn't so.", "sentences": [
+      {"ja": "「田中[たなか]さんですか。」「いいえ、<b>違[ちが]います</b>。」", "en": "\"Are you Tanaka?\" \"No, I'm not.\""},
+      {"ja": "「あなたのかばんですか。」「いいえ、<b>違[ちが]います</b>。」", "en": "\"Is this your bag?\" \"No, it isn't.\""},
+      {"ja": "<b>違[ちが]う</b>よ、私[わたし]じゃない。", "en": "No, it wasn't me."},
+      {"ja": "「明日[あした]は休[やす]みでしょう？」「<b>違[ちが]う</b>よ。明日[あした]も学校[がっこう]だよ。」", "en": "\"Tomorrow is a day off, right?\" \"No. There's school tomorrow too.\""}
+    ]}
+  ]},
+  {"word": "かける", "reading": "かける", "senses": [
+    {"id": "phone", "en": "make a phone call", "why": "With 電話を.", "sentences": [
+      {"ja": "友達[ともだち]に電話[でんわ]を<b>かけました</b>。", "en": "I phoned a friend."},
+      {"ja": "あとで電話[でんわ]を<b>かけて</b>ください。", "en": "Please give me a call later."},
+      {"ja": "会社[かいしゃ]に電話[でんわ]を<b>かけます</b>。", "en": "I'm going to phone the office."}
+    ]},
+    {"id": "wear", "en": "put on, wear (glasses)", "why": "With 眼鏡 or サングラス.", "sentences": [
+      {"ja": "父[ちち]は眼鏡[めがね]を<b>かけて</b>います。", "en": "My father wears glasses."},
+      {"ja": "眼鏡[めがね]を<b>かけない</b>と、何[なに]も見[み]えません。", "en": "I can't see anything unless I put on my glasses."},
+      {"ja": "彼[かれ]はいつもサングラスを<b>かけて</b>います。", "en": "He always wears sunglasses."}
+    ]},
+    {"id": "hang", "en": "hang up (on a wall, a hook)", "why": "With に: where it hangs.", "sentences": [
+      {"ja": "壁[かべ]に絵[え]を<b>かけました</b>。", "en": "I hung a picture on the wall."},
+      {"ja": "コートはここに<b>かけて</b>ください。", "en": "Please hang your coat here."},
+      {"ja": "壁[かべ]に時計[とけい]を<b>かけましょう</b>。", "en": "Let's hang a clock on the wall."}
+    ]},
+    {"id": "pour", "en": "put on, pour over", "why": "With に: food or something else that gets it.", "sentences": [
+      {"ja": "卵[たまご]に塩[しお]を<b>かけます</b>。", "en": "I put salt on my egg."},
+      {"ja": "ご飯[はん]にカレーを<b>かけて</b>食[た]べます。", "en": "I eat rice with curry poured over it."},
+      {"ja": "サラダに何[なに]を<b>かけます</b>か。", "en": "What do you put on your salad?"}
+    ]},
+    {"id": "spend", "en": "spend (time, money)", "why": "With 時間, お金, or how long it takes (一年).", "sentences": [
+      {"ja": "時間[じかん]を<b>かけて</b>、ゆっくり作[つく]りました。", "en": "I took my time and made it slowly."},
+      {"ja": "彼女[かのじょ]は服[ふく]にお金[かね]を<b>かけます</b>。", "en": "She spends money on clothes."},
+      {"ja": "一年[いちねん]<b>かけて</b>、この本[ほん]を書[か]きました。", "en": "I spent a year writing this book."}
+    ]},
+    {"id": "lock", "en": "lock", "why": "With 鍵を.", "sentences": [
+      {"ja": "出[で]かける前[まえ]に、鍵[かぎ]を<b>かけて</b>ください。", "en": "Please lock up before you go out."},
+      {"ja": "ドアに鍵[かぎ]を<b>かけました</b>か。", "en": "Did you lock the door?"},
+      {"ja": "自転車[じてんしゃ]に鍵[かぎ]を<b>かける</b>のを忘[わす]れました。", "en": "I forgot to lock my bicycle."}
+    ]}
+  ]},
+  {"word": "から", "reading": "から", "basic": true, "senses": [
+    {"id": "from", "en": "from, since", "why": "After a place, a time or a person: where it begins.", "sentences": [
+      {"ja": "駅[えき]<b>から</b>家[いえ]まで歩[ある]きます。", "en": "I walk from the station to my house."},
+      {"ja": "私[わたし]はアメリカ<b>から</b>来[き]ました。", "en": "I come from America."},
+      {"ja": "授業[じゅぎょう]は九時[くじ]<b>から</b>です。", "en": "Class starts at nine."},
+      {"ja": "友達[ともだち]<b>から</b>手紙[てがみ]をもらいました。", "en": "I got a letter from a friend."},
+      {"ja": "窓[まど]<b>から</b>海[うみ]が見[み]えます。", "en": "You can see the sea from the window."}
+    ]},
+    {"id": "because", "en": "because, so", "why": "After a whole statement (寒いから, 休みだから): the reason.", "sentences": [
+      {"ja": "寒[さむ]い<b>から</b>、窓[まど]を閉[し]めてください。", "en": "It's cold, so please close the window."},
+      {"ja": "時間[じかん]がない<b>から</b>、急[いそ]ぎましょう。", "en": "There's no time, so let's hurry."},
+      {"ja": "明日[あした]は休[やす]みだ<b>から</b>、遅[おそ]くまで起[お]きています。", "en": "Tomorrow is a day off, so I'm staying up late."},
+      {"ja": "「どうして食[た]べないんですか。」「お腹[なか]が痛[いた]い<b>から</b>です。」", "en": "\"Why aren't you eating?\" \"Because my stomach hurts.\""},
+      {"ja": "おいしかった<b>から</b>、全部[ぜんぶ]食[た]べました。", "en": "It was delicious, so I ate it all."}
+    ]},
+    {"id": "after", "en": "after doing", "why": "After a て form (食べてから): first this, then the next.", "sentences": [
+      {"ja": "手[て]を洗[あら]って<b>から</b>、食[た]べます。", "en": "I eat after washing my hands."},
+      {"ja": "宿題[しゅくだい]をして<b>から</b>、遊[あそ]びます。", "en": "I play after doing my homework."},
+      {"ja": "日本[にほん]に来[き]て<b>から</b>、日本語[にほんご]の勉強[べんきょう]を始[はじ]めました。", "en": "I started studying Japanese after I came to Japan."},
+      {"ja": "よく考[かんが]えて<b>から</b>、決[き]めてください。", "en": "Decide after you've thought about it carefully."},
+      {"ja": "電話[でんわ]して<b>から</b>、行[い]きましょう。", "en": "Let's call first and then go."}
+    ]}
+  ]},
+  {"word": "と", "reading": "と", "basic": true, "senses": [
+    {"id": "and", "en": "and", "why": "Between two nouns.", "sentences": [
+      {"ja": "パン<b>と</b>卵[たまご]を買[か]いました。", "en": "I bought bread and eggs."},
+      {"ja": "家[いえ]に犬[いぬ]<b>と</b>猫[ねこ]がいます。", "en": "We have a dog and a cat at home."},
+      {"ja": "月曜日[げつようび]<b>と</b>水曜日[すいようび]に授業[じゅぎょう]があります。", "en": "I have classes on Mondays and Wednesdays."},
+      {"ja": "赤[あか]いの<b>と</b>青[あお]いのをください。", "en": "The red one and the blue one, please."}
+    ]},
+    {"id": "with", "en": "with", "why": "After a person, before what you do together.", "sentences": [
+      {"ja": "友達[ともだち]<b>と</b>映画[えいが]を見[み]ました。", "en": "I saw a film with a friend."},
+      {"ja": "誰[だれ]<b>と</b>話[はな]していましたか。", "en": "Who were you talking with?"},
+      {"ja": "母[はは]<b>と</b>買[か]い物[もの]に行[い]きます。", "en": "I'm going shopping with my mother."},
+      {"ja": "彼[かれ]は来年[らいねん]、彼女[かのじょ]<b>と</b>結婚[けっこん]します。", "en": "He is getting married to her next year."}
+    ]},
+    {"id": "that", "en": "that, “…”", "why": "Before 言う, 思う, 答える: what was said or thought.", "sentences": [
+      {"ja": "この本[ほん]は面白[おもしろ]い<b>と</b>思[おも]います。", "en": "I think this book is interesting."},
+      {"ja": "彼[かれ]は来[こ]ない<b>と</b>言[い]いました。", "en": "He said that he isn't coming."},
+      {"ja": "「はい」<b>と</b>答[こた]えました。", "en": "I answered \"yes\"."},
+      {"ja": "これは日本語[にほんご]で何[なん]<b>と</b>言[い]いますか。", "en": "What do you call this in Japanese?"}
+    ]},
+    {"id": "when", "en": "when, if", "why": "After a plain verb: as soon as this happens, the rest does too.", "sentences": [
+      {"ja": "春[はる]になる<b>と</b>、花[はな]が咲[さ]きます。", "en": "When spring comes, the flowers bloom."},
+      {"ja": "このボタンを押[お]す<b>と</b>、ドアが開[あ]きます。", "en": "When you press this button, the door opens."},
+      {"ja": "右[みぎ]に曲[ま]がる<b>と</b>、駅[えき]があります。", "en": "If you turn right, you'll see the station."},
+      {"ja": "お酒[さけ]を飲[の]む<b>と</b>、顔[かお]が赤[あか]くなります。", "en": "My face turns red when I drink."}
+    ]}
+  ]},
+  {"word": "取る", "reading": "とる", "senses": [
+    {"id": "take", "en": "pick up, pass", "why": "With your hand.", "sentences": [
+      {"ja": "すみません、塩[しお]を<b>取[と]って</b>ください。", "en": "Excuse me, could you pass the salt?"},
+      {"ja": "そのペンを<b>取[と]って</b>くれる？", "en": "Could you pass me that pen?"},
+      {"ja": "好[す]きなのを一[ひと]つ<b>取[と]って</b>ください。", "en": "Please take one that you like."}
+    ]},
+    {"id": "get", "en": "get (a mark, a licence), take (a day off)", "why": "Something you get by working for it or asking for it.", "sentences": [
+      {"ja": "テストで百点[ひゃくてん]を<b>取[と]りました</b>。", "en": "I got a hundred points on the test."},
+      {"ja": "明日[あした]、休[やす]みを<b>取[と]ります</b>。", "en": "I'm taking the day off tomorrow."},
+      {"ja": "去年[きょねん]、車[くるま]の免許[めんきょ]を<b>取[と]りました</b>。", "en": "I got my driving licence last year."}
+    ]},
+    {"id": "remove", "en": "take off, remove", "why": "It was on something, and then it's gone.", "sentences": [
+      {"ja": "部屋[へや]の中[なか]では、帽子[ぼうし]を<b>取[と]りましょう</b>。", "en": "Let's take our hats off indoors."},
+      {"ja": "眼鏡[めがね]を<b>取[と]る</b>と、何[なに]も見[み]えません。", "en": "I can't see anything when I take off my glasses."},
+      {"ja": "魚[さかな]の骨[ほね]を<b>取[と]って</b>から食[た]べます。", "en": "I take out the fish bones before I eat."}
+    ]},
+    {"id": "age", "en": "get older", "why": "With 年を.", "sentences": [
+      {"ja": "年[とし]を<b>取[と]る</b>と、体[からだ]が弱[よわ]くなります。", "en": "Your body gets weaker as you get older."},
+      {"ja": "誰[だれ]でも年[とし]を<b>取[と]ります</b>。", "en": "Everybody gets older."},
+      {"ja": "うちの犬[いぬ]も年[とし]を<b>取[と]りました</b>。", "en": "Our dog has got old too."}
+    ]}
+  ]},
+  {"word": "すぐ", "reading": "すぐ", "senses": [
+    {"id": "soon", "en": "right away, soon", "why": "With something that happens: little or no time passes before it.", "sentences": [
+      {"ja": "<b>すぐ</b>行[い]きます。", "en": "I'll be right there."},
+      {"ja": "家[いえ]に帰[かえ]って、<b>すぐ</b>寝[ね]ました。", "en": "I went home and went straight to bed."},
+      {"ja": "新[あたら]しい言葉[ことば]を<b>すぐ</b>忘[わす]れます。", "en": "I forget new words right away."},
+      {"ja": "彼[かれ]は<b>すぐ</b>帰[かえ]ってきますよ。", "en": "He'll be back soon."}
+    ]},
+    {"id": "near", "en": "right (next to, behind)", "why": "With a place: very close.", "sentences": [
+      {"ja": "駅[えき]は<b>すぐ</b>そこです。", "en": "The station is right there."},
+      {"ja": "学校[がっこう]は家[いえ]の<b>すぐ</b>近[ちか]くです。", "en": "The school is very close to my house."},
+      {"ja": "銀行[ぎんこう]は駅[えき]の<b>すぐ</b>隣[となり]にあります。", "en": "The bank is right next to the station."},
+      {"ja": "猫[ねこ]は私[わたし]の<b>すぐ</b>後[うし]ろにいました。", "en": "The cat was right behind me."}
+    ]}
+  ]},
+  {"word": "つける", "reading": "つける", "senses": [
+    {"id": "on", "en": "turn on", "why": "Lights, TV, heating.", "sentences": [
+      {"ja": "電気[でんき]を<b>つけて</b>ください。", "en": "Please turn on the light."},
+      {"ja": "家[いえ]に帰[かえ]ると、すぐテレビを<b>つけます</b>。", "en": "I turn on the TV as soon as I get home."},
+      {"ja": "暑[あつ]いから、エアコンを<b>つけましょう</b>。", "en": "It's hot, so let's turn on the air conditioner."}
+    ]},
+    {"id": "attach", "en": "put on, attach", "why": "With に: what it goes on.", "sentences": [
+      {"ja": "パンにバターを<b>つけて</b>食[た]べます。", "en": "I eat bread with butter on it."},
+      {"ja": "母[はは]がシャツにボタンを<b>つけました</b>。", "en": "My mother sewed a button onto the shirt."},
+      {"ja": "手[て]に薬[くすり]を<b>つけました</b>。", "en": "I put some medicine on my hand."}
+    ]},
+    {"id": "name", "en": "give a name", "why": "With 名前.", "sentences": [
+      {"ja": "猫[ねこ]にタマという名前[なまえ]を<b>つけました</b>。", "en": "I named the cat Tama."},
+      {"ja": "子供[こども]の名前[なまえ]は誰[だれ]が<b>つけました</b>か。", "en": "Who chose the child's name?"},
+      {"ja": "この犬[いぬ]に名前[なまえ]を<b>つけましょう</b>。", "en": "Let's give this dog a name."}
+    ]},
+    {"id": "care", "en": "be careful", "why": "With 気を.", "sentences": [
+      {"ja": "車[くるま]に気[き]を<b>つけて</b>ください。", "en": "Watch out for cars."},
+      {"ja": "気[き]を<b>つけて</b>帰[かえ]ってね。", "en": "Get home safely."},
+      {"ja": "寒[さむ]いから、体[からだ]に気[き]を<b>つけて</b>ください。", "en": "It's cold, so take care of yourself."}
+    ]}
+  ]},
+  {"word": "かかる", "reading": "かかる", "senses": [
+    {"id": "take", "en": "take (time), cost", "why": "With a length of time or an amount of money.", "sentences": [
+      {"ja": "駅[えき]まで十分[じゅっぷん]<b>かかります</b>。", "en": "It takes ten minutes to the station."},
+      {"ja": "京都[きょうと]に行[い]くのに、いくら<b>かかります</b>か。", "en": "How much does it cost to go to Kyoto?"},
+      {"ja": "この仕事[しごと]は時間[じかん]が<b>かかります</b>。", "en": "This job takes time."},
+      {"ja": "旅行[りょこう]に十万円[じゅうまんえん]<b>かかりました</b>。", "en": "The trip cost a hundred thousand yen."}
+    ]},
+    {"id": "phone", "en": "come in (a phone call)", "why": "With 電話が.", "sentences": [
+      {"ja": "昨日[きのう]、母[はは]から電話[でんわ]が<b>かかって</b>きました。", "en": "I got a call from my mother yesterday."},
+      {"ja": "夜[よる]遅[おそ]く、電話[でんわ]が<b>かかって</b>きました。", "en": "A phone call came late at night."},
+      {"ja": "さっき、田中[たなか]さんから電話[でんわ]が<b>かかって</b>きましたよ。", "en": "There was a call from Tanaka a moment ago."}
+    ]},
+    {"id": "hang", "en": "be hanging", "why": "With に: where it hangs.", "sentences": [
+      {"ja": "壁[かべ]に時計[とけい]が<b>かかって</b>います。", "en": "A clock is hanging on the wall."},
+      {"ja": "あそこに<b>かかって</b>いる絵[え]はきれいですね。", "en": "The picture hanging over there is beautiful."},
+      {"ja": "ドアの後[うし]ろにコートが<b>かかって</b>います。", "en": "There's a coat hanging behind the door."}
+    ]},
+    {"id": "ill", "en": "catch, get (an illness)", "why": "With an illness and に.", "sentences": [
+      {"ja": "子供[こども]の時[とき]、重[おも]い病気[びょうき]に<b>かかりました</b>。", "en": "I had a serious illness as a child."},
+      {"ja": "インフルエンザに<b>かかって</b>、学校[がっこう]を休[やす]みました。", "en": "I got the flu and stayed home from school."},
+      {"ja": "病気[びょうき]に<b>かからない</b>ように、手[て]を洗[あら]いましょう。", "en": "Let's wash our hands so that we don't get ill."}
+    ]},
+    {"id": "lock", "en": "be locked", "why": "With 鍵が.", "sentences": [
+      {"ja": "ドアに鍵[かぎ]が<b>かかって</b>います。", "en": "The door is locked."},
+      {"ja": "鍵[かぎ]が<b>かかって</b>いて、入[はい]れませんでした。", "en": "It was locked, so I couldn't get in."},
+      {"ja": "この部屋[へや]はいつも鍵[かぎ]が<b>かかって</b>います。", "en": "This room is always locked."}
+    ]}
+  ]},
+  {"word": "うち", "reading": "うち", "senses": [
+    {"id": "home", "en": "home, my place", "why": "On its own, with に or で.", "sentences": [
+      {"ja": "今度[こんど]、<b>うち</b>に遊[あそ]びに来[き]ませんか。", "en": "Won't you come over to my place some time?"},
+      {"ja": "今日[きょう]はずっと<b>うち</b>にいました。", "en": "I was at home all day today."},
+      {"ja": "もう遅[おそ]いから、<b>うち</b>に帰[かえ]りましょう。", "en": "It's late, so let's go home."}
+    ]},
+    {"id": "our", "en": "my, our", "why": "As うちの: what belongs to your family or company.", "sentences": [
+      {"ja": "<b>うち</b>の犬[いぬ]は三歳[さんさい]です。", "en": "Our dog is three years old."},
+      {"ja": "<b>うち</b>の父[ちち]は料理[りょうり]が上手[じょうず]です。", "en": "My father is good at cooking."},
+      {"ja": "<b>うち</b>の子[こ]は野菜[やさい]を食[た]べません。", "en": "My child doesn't eat vegetables."}
+    ]},
+    {"id": "while", "en": "while it's still so", "why": "As うちに, after how things are now and won't stay.", "sentences": [
+      {"ja": "若[わか]い<b>うち</b>に、たくさん旅行[りょこう]したいです。", "en": "I want to travel a lot while I'm young."},
+      {"ja": "温[あたた]かい<b>うち</b>に食[た]べてください。", "en": "Please eat it while it's warm."},
+      {"ja": "明[あか]るい<b>うち</b>に帰[かえ]りましょう。", "en": "Let's go home while it's still light."}
+    ]},
+    {"id": "of", "en": "out of", "why": "After a number or a group and の.", "sentences": [
+      {"ja": "十人[じゅうにん]の<b>うち</b>、三人[さんにん]が休[やす]みました。", "en": "Three out of ten people were absent."},
+      {"ja": "この三[みっ]つの<b>うち</b>、どれが好[す]きですか。", "en": "Which of these three do you like?"},
+      {"ja": "五[いつ]つの<b>うち</b>、二[ふた]つは私[わたし]のです。", "en": "Two of the five are mine."}
+    ]}
+  ]},
+  {"word": "ため", "reading": "ため", "senses": [
+    {"id": "for", "en": "for, in order to", "why": "Mostly as ために: what you want to reach, or who it's for.", "sentences": [
+      {"ja": "家[いえ]を買[か]う<b>ため</b>に、働[はたら]いています。", "en": "I'm working in order to buy a house."},
+      {"ja": "子供[こども]の<b>ため</b>に、ケーキを作[つく]りました。", "en": "I made a cake for my child."},
+      {"ja": "試験[しけん]に受[う]かる<b>ため</b>に、毎日[まいにち]勉強[べんきょう]しています。", "en": "I study every day in order to pass the exam."},
+      {"ja": "みんなの<b>ため</b>に、歌[うた]を歌[うた]います。", "en": "I'll sing a song for everybody."}
+    ]},
+    {"id": "because", "en": "because of", "why": "Something that happened, and what came of it. Formal, as in announcements.", "sentences": [
+      {"ja": "雨[あめ]の<b>ため</b>、試合[しあい]は中止[ちゅうし]になりました。", "en": "The match was called off because of rain."},
+      {"ja": "事故[じこ]の<b>ため</b>、電車[でんしゃ]が遅[おく]れています。", "en": "The trains are late because of an accident."},
+      {"ja": "病気[びょうき]の<b>ため</b>、学校[がっこう]を休[やす]みました。", "en": "I missed school because of illness."},
+      {"ja": "雪[ゆき]が降[ふ]った<b>ため</b>、道[みち]が混[こ]んでいます。", "en": "The roads are crowded because it snowed."}
+    ]}
+  ]},
+  {"word": "ずっと", "reading": "ずっと", "senses": [
+    {"id": "all", "en": "the whole time", "why": "With something that goes on: without a break.", "sentences": [
+      {"ja": "昨日[きのう]は<b>ずっと</b>家[いえ]にいました。", "en": "I was at home the whole day yesterday."},
+      {"ja": "朝[あさ]から<b>ずっと</b>雨[あめ]が降[ふ]っています。", "en": "It's been raining ever since this morning."},
+      {"ja": "駅[えき]で<b>ずっと</b>待[ま]っていました。", "en": "I was waiting at the station the whole time."},
+      {"ja": "子供[こども]の時[とき]から、<b>ずっと</b>ここに住[す]んでいます。", "en": "I've lived here ever since I was a child."}
+    ]},
+    {"id": "much", "en": "much, far", "why": "When you compare, often with より or ほうが. ずっと前 is long ago.", "sentences": [
+      {"ja": "電車[でんしゃ]のほうが<b>ずっと</b>速[はや]いです。", "en": "The train is much faster."},
+      {"ja": "今日[きょう]は昨日[きのう]より<b>ずっと</b>暖[あたた]かいです。", "en": "Today is much warmer than yesterday."},
+      {"ja": "この店[みせ]のほうが<b>ずっと</b>安[やす]いです。", "en": "This shop is much cheaper."},
+      {"ja": "<b>ずっと</b>前[まえ]に、一度[いちど]会[あ]いました。", "en": "We met once, a long time ago."}
+    ]}
+  ]},
+  {"word": "結構", "reading": "けっこう", "senses": [
+    {"id": "quite", "en": "quite, rather", "why": "Before how something is: more than you'd think.", "sentences": [
+      {"ja": "この本[ほん]は<b>結構[けっこう]</b>面白[おもしろ]いです。", "en": "This book is quite interesting."},
+      {"ja": "昨日[きのう]は<b>結構[けっこう]</b>寒[さむ]かったです。", "en": "It was rather cold yesterday."},
+      {"ja": "駅[えき]まで<b>結構[けっこう]</b>遠[とお]いですよ。", "en": "It's quite far to the station."}
+    ]},
+    {"id": "no", "en": "no, thank you", "why": "The answer to an offer: you have enough.", "sentences": [
+      {"ja": "「お茶[ちゃ]はいかがですか。」「いいえ、<b>結構[けっこう]</b>です。」", "en": "\"Would you like some tea?\" \"No, thank you.\""},
+      {"ja": "「もう一杯[いっぱい]どうですか。」「もう<b>結構[けっこう]</b>です。」", "en": "\"How about another glass?\" \"No, I've had enough.\""},
+      {"ja": "「袋[ふくろ]にお入[い]れしますか。」「いえ、<b>結構[けっこう]</b>です。」", "en": "\"Shall I put it in a bag?\" \"No, thank you.\""}
+    ]},
+    {"id": "fine", "en": "that's fine", "why": "After で or ても: it may be so. Polite.", "sentences": [
+      {"ja": "「ここに名前[なまえ]を書[か]きますか。」「はい、そこで<b>結構[けっこう]</b>です。」", "en": "\"Do I write my name here?\" \"Yes, there is fine.\""},
+      {"ja": "支払[しはら]いはカードでも<b>結構[けっこう]</b>です。", "en": "You may also pay by card."},
+      {"ja": "もう帰[かえ]っても<b>結構[けっこう]</b>ですよ。", "en": "You may go home now."}
+    ]}
+  ]},
+  {"word": "なかなか", "reading": "なかなか", "senses": [
+    {"id": "quite", "en": "quite, rather", "why": "Before something good: better than you'd think.", "sentences": [
+      {"ja": "この映画[えいが]は<b>なかなか</b>面白[おもしろ]いです。", "en": "This film is quite good."},
+      {"ja": "彼女[かのじょ]の日本語[にほんご]は<b>なかなか</b>上手[じょうず]です。", "en": "Her Japanese is rather good."},
+      {"ja": "<b>なかなか</b>いい店[みせ]ですね。", "en": "This is quite a nice place."}
+    ]},
+    {"id": "hardly", "en": "not easily, just won't", "why": "With ない or ません: you wait or try, and it doesn't happen.", "sentences": [
+      {"ja": "バスが<b>なかなか</b>来[き]ません。", "en": "The bus just won't come."},
+      {"ja": "漢字[かんじ]が<b>なかなか</b>覚[おぼ]えられません。", "en": "I have a hard time remembering kanji."},
+      {"ja": "昨日[きのう]は<b>なかなか</b>寝[ね]られませんでした。", "en": "I had trouble falling asleep last night."},
+      {"ja": "仕事[しごと]が<b>なかなか</b>終[お]わりません。", "en": "The work just won't come to an end."}
+    ]}
+  ]},
+  {"word": "つく", "reading": "つく", "senses": [
+    {"id": "arrive", "en": "arrive", "why": "With where you get to, or when, and に. This one is 着く.", "sentences": [
+      {"ja": "九時[くじ]に駅[えき]に<b>つきました</b>。", "en": "I arrived at the station at nine."},
+      {"ja": "家[いえ]に<b>ついたら</b>、電話[でんわ]してください。", "en": "Please call me when you get home."},
+      {"ja": "飛行機[ひこうき]は何時[なんじ]に<b>つきます</b>か。", "en": "What time does the plane arrive?"}
+    ]},
+    {"id": "on", "en": "be switched on (lights, TV)", "why": "With 電気が or テレビが.", "sentences": [
+      {"ja": "部屋[へや]の電気[でんき]が<b>ついて</b>います。", "en": "The light in the room is on."},
+      {"ja": "誰[だれ]も見[み]ていないのに、テレビが<b>ついて</b>います。", "en": "The TV is on though nobody is watching."},
+      {"ja": "暗[くら]くなると、電気[でんき]が<b>つきます</b>。", "en": "The lights come on when it gets dark."}
+    ]},
+    {"id": "stick", "en": "stick to, be attached", "why": "に marks what it's on.", "sentences": [
+      {"ja": "顔[かお]にご飯[はん]が<b>ついて</b>いますよ。", "en": "You have rice on your face."},
+      {"ja": "シャツにコーヒーが<b>ついて</b>しまいました。", "en": "I got coffee on my shirt."},
+      {"ja": "このシャツにはポケットが<b>ついて</b>います。", "en": "This shirt has a pocket."}
+    ]},
+    {"id": "lie", "en": "tell (a lie)", "why": "With 嘘を.", "sentences": [
+      {"ja": "嘘[うそ]を<b>つかないで</b>ください。", "en": "Please don't lie."},
+      {"ja": "彼[かれ]は私[わたし]に嘘[うそ]を<b>つきました</b>。", "en": "He lied to me."},
+      {"ja": "嘘[うそ]を<b>ついて</b>、ごめんなさい。", "en": "I'm sorry I lied."}
+    ]}
+  ]},
+  {"word": "切る", "reading": "きる", "senses": [
+    {"id": "cut", "en": "cut", "why": "With something sharp.", "sentences": [
+      {"ja": "野菜[やさい]を小[ちい]さく<b>切[き]ります</b>。", "en": "I cut the vegetables into small pieces."},
+      {"ja": "昨日[きのう]、髪[かみ]を<b>切[き]りました</b>。", "en": "I had my hair cut yesterday."},
+      {"ja": "紙[かみ]を半分[はんぶん]に<b>切[き]って</b>ください。", "en": "Please cut the paper in half."}
+    ]},
+    {"id": "off", "en": "turn off", "why": "Machines, and 電源 (the power).", "sentences": [
+      {"ja": "寒[さむ]いから、エアコンを<b>切[き]りました</b>。", "en": "It's cold, so I turned off the air conditioner."},
+      {"ja": "携帯[けいたい]の電源[でんげん]を<b>切[き]って</b>ください。", "en": "Please switch off your mobile phone."},
+      {"ja": "寝[ね]る前[まえ]に、テレビを<b>切[き]って</b>ね。", "en": "Turn off the TV before you go to bed."}
+    ]},
+    {"id": "hangup", "en": "hang up (the phone)", "why": "With 電話を: the call ends.", "sentences": [
+      {"ja": "彼[かれ]は何[なに]も言[い]わないで、電話[でんわ]を<b>切[き]りました</b>。", "en": "He hung up without saying anything."},
+      {"ja": "じゃあ、もう電話[でんわ]を<b>切[き]る</b>ね。また明日[あした]。", "en": "Well, I'm going to hang up now. See you tomorrow."},
+      {"ja": "話[はなし]が終[お]わる前[まえ]に、電話[でんわ]を<b>切[き]られました</b>。", "en": "They hung up on me before we had finished talking."}
+    ]}
+  ]},
+  {"word": "引く", "reading": "ひく", "senses": [
+    {"id": "pull", "en": "pull", "why": "Towards you. It's what 引 on a door means.", "sentences": [
+      {"ja": "このドアは<b>引[ひ]いて</b>ください。", "en": "Please pull this door."},
+      {"ja": "ロープを強[つよ]く<b>引[ひ]きました</b>。", "en": "I pulled the rope hard."},
+      {"ja": "押[お]さないで、<b>引[ひ]いて</b>ください。", "en": "Don't push, pull."}
+    ]},
+    {"id": "cold", "en": "catch (a cold)", "why": "With 風邪を.", "sentences": [
+      {"ja": "風邪[かぜ]を<b>引[ひ]きました</b>。", "en": "I caught a cold."},
+      {"ja": "風邪[かぜ]を<b>引[ひ]かないで</b>ね。", "en": "Don't catch a cold."},
+      {"ja": "妹[いもうと]が風邪[かぜ]を<b>引[ひ]いて</b>、熱[ねつ]があります。", "en": "My little sister has caught a cold and has a fever."}
+    ]},
+    {"id": "lookup", "en": "look up", "why": "With 辞書を or 辞書で.", "sentences": [
+      {"ja": "分[わ]からない言葉[ことば]は、辞書[じしょ]を<b>引[ひ]きます</b>。", "en": "I look up words I don't know in the dictionary."},
+      {"ja": "この漢字[かんじ]を辞書[じしょ]で<b>引[ひ]いて</b>ください。", "en": "Please look this kanji up in the dictionary."},
+      {"ja": "辞書[じしょ]を<b>引[ひ]いて</b>も、分[わ]かりませんでした。", "en": "I looked it up in the dictionary, but I still didn't understand."}
+    ]},
+    {"id": "draw", "en": "draw (a line)", "why": "With 線を.", "sentences": [
+      {"ja": "大切[たいせつ]な言葉[ことば]に線[せん]を<b>引[ひ]きました</b>。", "en": "I underlined the important words."},
+      {"ja": "図書館[としょかん]の本[ほん]に線[せん]を<b>引[ひ]かないで</b>ください。", "en": "Please don't draw lines in library books."},
+      {"ja": "赤[あか]いペンで線[せん]を<b>引[ひ]いて</b>ください。", "en": "Please draw a line with a red pen."}
+    ]},
+    {"id": "minus", "en": "take away, minus", "why": "With numbers.", "sentences": [
+      {"ja": "十[じゅう]から三[さん]を<b>引[ひ]く</b>と、七[なな]です。", "en": "Ten minus three is seven."},
+      {"ja": "八[はち]<b>引[ひ]く</b>二[に]は六[ろく]です。", "en": "Eight minus two is six."},
+      {"ja": "二十[にじゅう]から五[ご]を<b>引[ひ]いて</b>ください。", "en": "Please take five away from twenty."}
+    ]}
+  ]}
+]}

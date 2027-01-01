@@ -5,6 +5,7 @@ import { conjugate, VERBS } from './forms/verbs'
 import type { SyncRequest } from '../server/types'
 import { cards, Fake, wrongAnswer } from './testing/fake'
 import { MOST, REPLANS, type SessionStep } from './today/session'
+import senses from './data/practice/senses.json'
 
 /** The day's session, in the real app. src/testing has what is around it. */
 
@@ -1239,6 +1240,51 @@ describe('verb forms', () => {
   })
 })
 
+/** In Word meanings: what is on screen, and which of the buttons is right. */
+function asked() {
+  const plain = (ja: string) => ja.replace(/<\/?b>|\[[^\]]*\]/g, '')
+  const copy = document.querySelector('.sentence')!.cloneNode(true) as HTMLElement
+  for (const rt of copy.querySelectorAll('rt')) rt.remove()
+  const shown = copy.textContent!.replace(/\s/g, '')
+  for (const w of senses.words) for (const s of w.senses) for (const x of s.sentences) if (plain(x.ja) === shown) return { word: w, sense: s, sentence: x }
+  throw new Error(`Not in the list: ${shown}`)
+}
+
+describe('word meanings', () => {
+  it('says why, brings a missed meaning back, and keeps each meaning by itself', async () => {
+    await openApp(fake)
+    await press('Practice')
+    await press(/^もう Word meanings/)
+    await until(() => !!button('Start 10 sentences'), 'the sentences')
+    await press('Start 10 sentences')
+    const seen: { id: string; correct: boolean }[] = []
+    let wrong = ''
+    for (let i = 1; i <= 10; i++) {
+      expect(text()).toContain(`${i} / 10`)
+      const { word, sense, sentence } = asked()
+      expect(text()).not.toContain(sentence.en)
+      const at = word.senses.indexOf(sense)
+      const picked = i === 1 ? (at + 1) % word.senses.length : at
+      if (i === 1) wrong = word.senses[picked].en
+      seen.push({ id: `sense:${word.word}|${word.reading}:${sense.id}#meaning`, correct: i > 1 })
+      await key(String(picked + 1))
+      expect(text()).toContain(i === 1 ? 'Not quite' : 'Right')
+      expect(text()).toContain(sentence.en)
+      expect(text()).toContain(sense.why)
+      // Only the first answer counts.
+      await key(String(at + 1))
+      await press(i < 10 ? 'Next' : 'Finish')
+    }
+    expect(text()).toContain('9 of 10 right')
+    expect(text()).toContain(`You picked “${wrong}”`)
+    expect(seen.slice(2).map((s) => s.id)).toContain(seen[0].id)
+    await quiet()
+    const answers = fake.answers.filter((e) => e.mode === 'sense')
+    expect(answers.map((e) => ({ id: e.itemId, correct: e.correct }))).toEqual(seen)
+    expect(answers[0].wrong).toEqual([wrong])
+  })
+})
+
 describe('practice of long vowels and っ', () => {
   const PRACTICE = 'Practice long vowels and っ'
   const [school] = cards('学校')
@@ -1410,6 +1456,26 @@ describe('the practice page', () => {
     expect(title()).toBe(name)
   })
 
+  it('asks only about the word you choose, or as many as it has', async () => {
+    await open(/^もう Word meanings/)
+    await until(() => !!button('Start 10 sentences'), 'the sentences')
+    // None of the cards has more than one meaning here.
+    expect(picked('Words')).toBe('All')
+    await choose('Words', 'なかなか')
+    expect(button('Start 7 sentences')).toBeDefined()
+    await choose('Words', 'もう')
+    await press('Start 10 sentences')
+    for (let i = 1; i <= 10; i++) {
+      const { word, sense } = asked()
+      expect(word.word).toBe('もう')
+      await key(String(word.senses.indexOf(sense) + 1))
+      await press(i < 10 ? 'Next' : 'Finish')
+    }
+    expect(text()).toContain('10 of 10 right')
+    await press('Back')
+    expect(picked('Words')).toBe('もう')
+  })
+
   it('forgets every filter on the cards when they are reset', async () => {
     await open(VOCABULARY)
     await choose('Words from', 'My Anki cards')
@@ -1426,6 +1492,7 @@ describe('the practice page', () => {
     [/^文 Translate/, 'Translate sentences', 'Start 5 sentences'],
     [/^を Build/, 'Build sentences', 'Start 10 sentences'],
     [/^耳 Listening/, 'Listening', 'Start 10 recordings'],
+    [/^もう Word meanings/, 'Word meanings', 'Start 10 sentences'],
     [/^シツ Mix-ups/, 'Mix-ups', 'Add a pair'],
   ])('opens %s', async (row, name, start) => {
     await open(row)

@@ -3,6 +3,7 @@
   const ROWS = [
     { ids: ['kana'], sign: 'ア', stage: 2, name: 'Kana', text: 'Hiragana and katakana' },
     { ids: ['vocab', 'anki'], sign: '犬', stage: 2, name: 'Vocabulary', text: 'Anki cards or dictionary' },
+    { ids: ['senses'], sign: 'もう', stage: 1, name: 'Word meanings', text: 'One word, several meanings' },
     { ids: ['sentences'], sign: '文', stage: 1, name: 'Translate sentences', text: 'Words from your cards' },
     { ids: ['builder'], sign: 'を', stage: 2, name: 'Build sentences', text: 'Particles' },
     { ids: ['forms'], sign: 'て', stage: 1, name: 'Verb forms', text: 'Polite, casual, 〜て, 〜たい' },

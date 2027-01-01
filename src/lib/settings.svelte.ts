@@ -88,6 +88,13 @@ export interface FormsSettings {
   count: number
 }
 
+export interface SensesSettings {
+  /** 'mine' (on your cards), 'all', or one word (`keyOf` in senses/senses.ts). */
+  from: string
+  count: number
+  furigana: boolean
+}
+
 /** Styles of Japanese type (see app.css). Shapes like レ, さ and ふ differ between them. */
 export type FontChoice = 'standard' | 'textbook' | 'print' | 'rounded'
 export type ThemeChoice = 'system' | 'light' | 'dark'
@@ -120,6 +127,7 @@ export interface Settings {
   listen: ListenSettings
   builder: BuilderSettings
   forms: FormsSettings
+  senses: SensesSettings
   /** Show readings in duel questions before they're answered. */
   mixups: { furigana: boolean }
   /** Fallback mode for sources without their own choice yet (also the pre-per-source setting). */
@@ -196,6 +204,7 @@ export const DEFAULTS: Settings = {
   listen: { source: 'premade', window: 'rated:7', what: 'sentence', answer: 'meaning', count: 10 },
   builder: { focus: 'next', count: 10, furigana: true },
   forms: { focus: 'next', count: 20 },
+  senses: { from: 'mine', count: 10, furigana: true },
   mixups: { furigana: false },
   modeId: 'single',
   modeBySource: {},

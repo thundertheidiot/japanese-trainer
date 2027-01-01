@@ -18,11 +18,12 @@ it('drills due misses, worst first', () => {
   expect(troubleIds({ a: stat(1, 0), b: stat(3, 0), never: stat(0, 0), later: stat(9, 100) }, 50)).toEqual(['b', 'a'])
 })
 
-it('keeps the skills apart, and leaves grammar questions to the story', () => {
+it('keeps the skills apart, and leaves grammar and the meanings of one word to their own pages', () => {
   const stats = { a: stat(1, 0), 'b#meaning': stat(3, 0), 'c#listening': stat(1, 0), 'grammar:te-iru': stat(9, 0) }
   expect(troubleIds(stats, 50)).toEqual(['a'])
   expect(troubleIds(stats, 50, 'meaning')).toEqual(['b'])
   expect(troubleIds(stats, 50, 'listening')).toEqual(['c'])
+  expect(troubleIds({ ...stats, 'sense:もう|もう:more#meaning': stat(9, 0) }, 50, 'meaning')).toEqual(['b'])
   // Particles from the Build tab are no words to recall.
   expect(dueIds({ 'a#production': stat(1, 0), 'grammar:o#production': stat(2, 0) }, 'production', 50)).toEqual(['a'])
 })

@@ -364,6 +364,20 @@ connection. The code is in `src/forms/`; `server/grammar-forms.ts` does the conj
 
 To add a verb, put it in `LIST` in `verbs.ts`. One that looks like 食べる but changes like 作る also has to be in `LIKE_TSUKURU`.
 
+### Word meanings
+
+**Word meanings** under Practice shows a sentence with a word that has several meanings, such as もう or かける, and you pick the one it has there. Afterwards it shows the
+translation and how the sentence tells. It needs neither the AI nor a connection. The code is in `src/senses/`, the sentences are in `src/data/practice/senses.json`.
+
+- **The choices are uses, not English words**: もう is "already, yet", "not any more" and "one more (another, again)", because Japanese doesn't tell already from yet there.
+- **Words** are those on your cards, plus から and と. You can also take all of them or a single one. Without any of them on your cards, it's all.
+- **A round** has a word about four times, so its meanings come next to each other. Missed and due words come first, then new ones in the order of the file. Sentences you've had least come first.
+- **A mistake** brings the same meaning back in another sentence.
+- Each meaning has its own schedule, under ids like `sense:もう|もう:more#meaning`, apart from the word's own. The Garden leaves them out.
+
+To add a word, give it at least two meanings with three sentences each. The word is in `<b>`, in the form it has there, and every kanji has its reading in brackets. `why` has to be true of all
+sentences of that meaning. No sentence may fit two of the meanings: have somebody answer them without seeing which one is meant. The ids (`id`) stay, as answers are stored under them.
+
 ### On a NixOS server
 
 The flake's module runs the trainer, with everything it needs for the cards.
@@ -466,6 +480,7 @@ src/
   builder/              Build sentences: frames.ts (verbs and what they take), words.ts, jobs.ts (what particles do), make.ts (sentences),
                         check.ts (what is right), plan.ts (what comes next), Board.svelte (dragging)
   forms/                Verb forms: verbs.ts (verbs and their readings), forms.ts (what is asked, and why it's so)
+  senses/               Word meanings: senses.ts (which words, and what is asked)
   mixups/               Mix-ups: words.ts (what can be mixed up), pairs.ts (answers -> pairs, guesses, strength),
                         duel.ts (questions with one right answer), layout.ts (where the map puts words),
                         own.svelte.ts (pairs you added), search.ts (looking up words for them)
@@ -528,7 +543,7 @@ with a suffix (`anki:1#meaning`, `anki:1#listening`, `anki:1#production`; `skill
 | Skill | Practiced by |
 | --- | --- |
 | reading | Type how it is read, All at once (kana), Speed typing |
-| meaning | Type what it means, Match meanings, Sentences into English |
+| meaning | Type what it means, Match meanings, Sentences into English; for each meaning of a word by itself, Word meanings |
 | listening | Listening |
 | production | Type the Japanese, Sentences into Japanese; for grammar, Build and Verb forms |
 

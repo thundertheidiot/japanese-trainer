@@ -26,6 +26,7 @@
   import { knowWords } from './mixups/studied.svelte'
   import { ankiUrl, server, serverReady, syncHistory } from './lib/server.svelte'
   import ReviewPage from './review/ReviewPage.svelte'
+  import SensesPage from './senses/SensesPage.svelte'
   import { currentModeId, settings } from './lib/settings.svelte'
   import { getMode, MODES, resolveOptions } from './modes/registry'
   import SentencesPage from './sentences/SentencesPage.svelte'
@@ -398,6 +399,7 @@
           {#key sentences}<SentencesPage grammar={sentences?.grammar} count={sentences?.count} both={!!session} autostart={!!sentences} bind:playing onfinish={finishStep} />{/key}
         {:else if settings.sourceId === 'builder'}<BuilderPage bind:playing />
         {:else if settings.sourceId === 'forms'}<FormsPage bind:playing />
+        {:else if settings.sourceId === 'senses'}<SensesPage bind:playing />
         {:else if settings.sourceId === 'listen'}<ListenPage {autostart} count={session?.plan[session.at].count} bind:playing onfinish={finishStep} />
         {:else if settings.sourceId === 'mixups'}<MixupsPage bind:playing />
         {:else}<Setup onstart={(items) => start(items)} />{/if}
