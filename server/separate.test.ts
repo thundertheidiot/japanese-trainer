@@ -64,7 +64,9 @@ it('shows and changes only what belongs to whoever asks', async () => {
   const empty = await seen(friend)
   await fill(owner, 'mine', 2, 400)
   open.get(owner.id)!.store.addEpisode(episode('mine'))
-  open.get(owner.id)!.store.addAnkiLog([1, 2, 3, 4, 5].map((n) => ({ id: Date.now() - n, card: 7, ease: 1 })))
+  // One time for all: read anew for each, two can come out as the same id.
+  const now = Date.now()
+  open.get(owner.id)!.store.addAnkiLog([1, 2, 3, 4, 5].map((n) => ({ id: now - n, card: 7, ease: 1 })))
   const mine = await seen(owner)
   // All of them say something, so that this would notice.
   for (const path of SEEN) expect(mine[path], path).not.toBe(empty[path])
