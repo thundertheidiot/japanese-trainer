@@ -1365,13 +1365,17 @@ describe('verb forms', () => {
       await type(typed)
       await press('Check')
       expect(text()).toContain(i === 1 ? 'Not quite' : 'Right')
-      await press(i < 20 ? 'Next' : 'Finish')
+      if (i < 20) await press('Next')
+      else await key('Enter')
     }
+    // The Enter that finishes the round leaves you at the summary.
     expect(text()).toContain('19 of 20 right')
     await quiet()
     const answers = fake.answers.filter((e) => e.mode === 'conjugate')
     expect(answers.map((e) => e.itemId)).toEqual(seen.map((id) => `grammar:${id}#production`))
     expect(answers.map((e) => e.correct)).toEqual(seen.map((_, i) => i > 0))
+    await key('Enter')
+    expect(text()).toContain('1 / 20')
   })
 
   it('says what went wrong, and does not count a wrong kanji', async () => {

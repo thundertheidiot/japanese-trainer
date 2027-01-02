@@ -161,6 +161,16 @@
     else next()
   }
 
+  /** Enter starts another round from the summary. In the day's session it goes on to the next step instead, see SessionBar. */
+  function onsummarykey(e: KeyboardEvent) {
+    // The Enter that finished the round still gets here, already handled.
+    if (phase !== 'done' || count || e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+    // On a button, Enter presses that button. Somebody may be typing in the dictionary next to it.
+    if ((e.target as HTMLElement).closest?.('button, a, input, textarea, select, summary')) return
+    e.preventDefault()
+    void start()
+  }
+
   onDestroy(() => {
     moves++
     hush()
@@ -172,6 +182,8 @@
   // svelte-ignore state_referenced_locally
   if (autostart) void start()
 </script>
+
+<svelte:window onkeydown={onsummarykey} />
 
 {#if phase === 'setup'}
   <div class="lines">
