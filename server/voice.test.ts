@@ -9,7 +9,7 @@ import { Store } from './store.ts'
 import { ownerWith } from './testing.ts'
 import type { StoryEpisode, VoiceRequest, VoiceState } from './types.ts'
 import { cleanVoices, DEFAULT_VOICES, episodeRequests, voiceOf, voiceRequest } from './voice-cast.ts'
-import { prune, sound, Voice } from './voice.ts'
+import { partVowels, prune, sound, Voice } from './voice.ts'
 
 let servers: Server[] = []
 let engine: Server
@@ -20,6 +20,13 @@ let asked: string[] = []
 let spoken: Record<string, unknown>[] = []
 /** How the engine reads a text; anything else comes back as it is. */
 const READS: Record<string, string> = { あの方は肩が痛い: "アノ'/ホ'オワ/カ'タガ/イタ'イ", あのかたは肩が痛い: "アノ'/カタ'ワ/カ'タガ/イタ'イ", 家を家に: "イエ'オ/イエ'ニ", 家をうちに: "イエ'オ/ウチ'ニ",  この方は: "コノ'/ホ'オワ", このかたは: "コノ'/カタ'ワ", 母は: "ハ'ハワ", 学校: "ガッコオ'" }
+
+const mora = (consonant: string | null, vowel: string, vowel_length: number) => ({ consonant, vowel, vowel_length })
+/** どれがあなた as No.7 says it. */
+const dore = () => [
+  { moras: [mora('d', 'o', 0.07), mora('r', 'e', 0.08), mora('g', 'a', 0.045)], pause_mora: null },
+  { moras: [mora(null, 'a', 0.034), mora('n', 'a', 0.06), mora('t', 'a', 0.16)], pause_mora: null },
+]
 
 const listen = async (s: Server, port = 0) => {
   servers.push(s)
@@ -37,7 +44,7 @@ const fakeEngine = () =>
       const text = url.searchParams.get('text')!
       asked.push(text)
       if (text === 'だめ') return void res.writeHead(500).end('no')
-      return void res.end(JSON.stringify({ kana: READS[text] ?? text }))
+      return void res.end(JSON.stringify({ kana: READS[text] ?? text, ...(text === 'どれがあなた' && { accent_phrases: dore() }) }))
     }
     spoken.push(JSON.parse(body))
     setTimeout(() => res.end('RIFF'), 150)
@@ -99,6 +106,23 @@ it("doesn't make what nobody waits for any more", async () => {
   expect((await first).status).toBe(200)
   expect((await say(parts('さん'))).status).toBe(200)
   expect(spoken.map((q) => q.kana)).toEqual(['いち', 'さん'])
+})
+
+it('keeps a word from losing its first vowel to the one before', async () => {
+  const lengths = (phrases: ReturnType<typeof dore>) => phrases.map((p) => p.moras.map((m) => Math.round(m.vowel_length * 1000)))
+  await say({ parts: [{ text: 'どれがあなた' }] })
+  expect(lengths(spoken[0].accent_phrases as never)).toEqual([[70, 80, 70], [84, 60, 160]])
+  const same = (change: (p: ReturnType<typeof dore>) => void) => {
+    const phrases = dore()
+    change(phrases)
+    const before = lengths(phrases)
+    partVowels({ accent_phrases: phrases as never })
+    expect(lengths(phrases)).toEqual(before)
+  }
+  same((p) => (p[1].moras[0].vowel_length = 0.1))
+  same((p) => (p[1].moras[0].vowel = 'i'))
+  same((p) => (p[1].moras[0].consonant = 'k'))
+  same((p) => (p[0].pause_mora = mora(null, 'pau', 0.3) as never))
 })
 
 it('compares kana by how they sound', () => {

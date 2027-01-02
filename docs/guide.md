@@ -681,6 +681,8 @@ intonation and pauses. The choice is stored on the server, for all devices. If t
   still comes late and you're already typing the next answer, it's skipped.
 - The engine guesses readings and gets some wrong (方, 一日, 何). `server/voice.ts` compares its reading with the furigana and gives it
   only the words it got wrong in kana, so the rest keeps its melody.
+- No.7 runs a word's first vowel together with the same one before it (どれがあなた sounds like どれがなた). `partVowels` in `server/voice.ts` gives both
+  their length back. Whoever changes how things are said has to raise the number in `understand`'s key, or the clips already made stay.
 - People who join the story get a voice by their name (`server/voice-cast.ts`), so it stays the same.
 - Listening has the premade sentences read by the main voice, or plays the recordings on your cards. A round's sentences are made ahead once it starts.
 - The voices ask for a credit such as `VOICEVOX:No.7`, which the app shows at the bottom. Each has its own terms, linked in VOICEVOX.

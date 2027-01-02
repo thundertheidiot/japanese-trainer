@@ -34,8 +34,15 @@ interface Said {
   key: string
 }
 
+interface Mora {
+  consonant: string | null
+  vowel: string
+  vowel_length: number
+}
+
 interface Query {
   kana: string
+  accent_phrases?: { moras: Mora[]; pause_mora: Mora | null }[]
   [setting: string]: unknown
 }
 
@@ -121,6 +128,7 @@ export class Voice {
   async #make(said: Said): Promise<Buffer> {
     const { parts, style, tone } = said
     const query = await this.#read(parts, style)
+    partVowels(query)
     Object.assign(query, { speedScale: tone.speed, pitchScale: tone.pitch, intonationScale: tone.intonation, pauseLengthScale: tone.pause })
     const data = await this.#call('POST', `/synthesis?speaker=${style}`, query)
     // Speaking matters more than keeping it, as when the disk is full.
@@ -194,6 +202,29 @@ export class Voice {
   }
 }
 
+/** Two vowels in a row shorter than this many normal ones sound like one, and get the length most voices give them. */
+const MERGED = 1.8
+const APART = 2.2
+
+/**
+ * Lengthens a word's first vowel, and the same one right before it, when they'd be heard as one: No.7 says
+ * どれがあなた like どれがなた. Other voices hardly ever do.
+ */
+export function partVowels({ accent_phrases: phrases = [] }: Pick<Query, 'accent_phrases'>): void {
+  // The last one is drawn out.
+  const normal = phrases.flatMap((p) => p.moras).slice(0, -1).filter((m) => m.consonant && /^[aiueo]$/.test(m.vowel)).map((m) => m.vowel_length).sort((a, b) => a - b)
+  if (!normal.length) return
+  const one = normal[normal.length >> 1]
+  for (const [i, { moras: [first] }] of phrases.entries()) {
+    const before = phrases[i - 1]
+    const last = before?.moras.at(-1)
+    if (!last || before.pause_mora || first.consonant || first.vowel !== last.vowel || !/^[aiueo]$/.test(first.vowel)) continue
+    if (last.vowel_length + first.vowel_length >= MERGED * one) continue
+    last.vowel_length = Math.max(last.vowel_length, one)
+    first.vowel_length = Math.max(first.vowel_length, APART * one - last.vowel_length)
+  }
+}
+
 /** Deletes the files not used for longest until the rest fits. */
 export async function prune(dir: string, max: number): Promise<void> {
   const files = await Promise.all((await readdir(dir)).map(async (name) => ({ path: join(dir, name), ...(await stat(join(dir, name)).then(({ size, mtimeMs }) => ({ size, mtimeMs }))) })))
@@ -210,7 +241,7 @@ function understand(raw: Partial<VoiceRequest>): Said | null {
   const parts = cleanParts(raw?.parts)
   if (!parts || typeof raw.style !== 'number') return null
   const tone = cleanTone(raw)
-  const key = createHash('sha256').update(JSON.stringify([2, parts, raw.style, tone.speed, tone.pitch, tone.intonation, tone.pause])).digest('hex')
+  const key = createHash('sha256').update(JSON.stringify([3, parts, raw.style, tone.speed, tone.pitch, tone.intonation, tone.pause])).digest('hex')
   return { parts, style: raw.style, tone, key }
 }
 
