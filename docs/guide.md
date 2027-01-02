@@ -89,7 +89,7 @@ buttons. **Always do AI checking** under Settings sends every answer to the AI i
 To add a sentence:
 
 - `ja` has its readings in brackets after every kanji run, `en` is the translation. `also` and `alsoJa` are other right answers; articles, contractions and punctuation don't matter.
-- `words` are the Kaishi 1.5k words in it, in dictionary form, as `text|reading`. Sentences are picked by them, going by what is on your cards. Meanings come from the
+- `words` are the Kaishi 1.5k words in it, in dictionary form, as `text|reading`. Sentences are picked by them, going by what is on your cards. Without cards they come in the order of the file, so easy ones go near the top. Meanings come from the
   app's dictionary; a word it doesn't have, or spells differently, needs one of its own: `text|reading|meaning`.
 - `others` are the words that aren't in Kaishi, in the same form. Before you answer, the page says how many words of a sentence you haven't studied, and opens to show them.
 - `npm run check:sentences` checks them all, or `npm run check:sentences -- new.json` a file of new ones: that every word is in Kaishi and in the sentence, has a meaning, and that
@@ -696,8 +696,8 @@ heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter 
 
 - Listening has its own schedule per word (`anki:<note>#listening`), also when the word was heard in its
   sentence. Due ones come first.
-- Premade sentences are picked by the words on your cards: this week's by default and those due by ear, ones you haven't had yet first,
-  translating included. Right counts for all the words you study in the sentence, wrong only for those the AI says you missed.
+- Premade sentences are picked by the words on your cards: those with the fewest words you haven't studied come first, then this week's words
+  (by default) and those due by ear, then ones you haven't had yet, translating included. Without cards they go by the list, easy ones first. Right counts for all the words you study in the sentence, wrong only for those the AI says you missed.
 - An answer listed with a premade sentence is right by itself, unless **Always do AI checking** is on. Other sentence meanings are checked by the AI when there is one, otherwise you compare them yourself. They are
   stored as `listen` answers (`dictation` when you typed what was said), not among the practice sentences, which are ones you read.
 - Recordings are found by field name ("Word Audio", "Sentence Audio"; see `noteAudio` in

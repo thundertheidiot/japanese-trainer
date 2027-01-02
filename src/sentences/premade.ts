@@ -28,10 +28,14 @@ export const loadPremade = (): Promise<Premade[]> => import('../data/practice/se
 /** How often each was picked. */
 const picks = sharedState<Record<string, number>>('japanese:premade:v1', {})
 
-/** Sentences with the wanted or due words first, then ones not picked yet, then those with due words, then those with the fewest words you don't study. */
+/**
+ * Sentences with the fewest words you don't study first, then those with the wanted or due words, then ones not picked yet, then those with due words.
+ * Without any cards nobody knows which words are new, so they go by the list, which begins with the easy ones.
+ */
 export function pick(all: Premade[], wanted: Studied, studied: Studied, count: number, due: (word: string) => boolean = () => false): Premade[] {
-  const rank = (p: Premade) => [Number(!p.words.some((w) => wanted.has(w) || due(w))), picks.state[p.ja] ?? 0, Number(!p.words.some(due)), studied.size ? [...p.words, ...(p.others ?? [])].filter((w) => !studied.has(w)).length : 0]
-  const ranked = shuffle(all).map((p) => ({ p, by: rank(p) }))
+  const unknown = (p: Premade) => (studied.size ? [...p.words, ...(p.others ?? [])].filter((w) => !studied.has(w)).length : 0)
+  const rank = (p: Premade) => [unknown(p), Number(!p.words.some((w) => wanted.has(w) || due(w))), picks.state[p.ja] ?? 0, Number(!p.words.some(due))]
+  const ranked = (studied.size ? shuffle(all) : all).map((p) => ({ p, by: rank(p) }))
   ranked.sort((a, b) => a.by.map((n, i) => n - b.by[i]).find((d) => d) ?? 0)
   const out = ranked.slice(0, count).map((r) => r.p)
   picks.update(() => out.forEach((p) => (picks.state[p.ja] = (picks.state[p.ja] ?? 0) + 1)))
