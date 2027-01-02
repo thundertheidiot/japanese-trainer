@@ -390,7 +390,7 @@
       {#key index}
         <details class="fresh">
           <summary>{current.fresh.length === 1 ? "1 word you haven't studied" : `${current.fresh.length} words you haven't studied`}</summary>
-          <ul>{#each current.fresh as w (w.id)}<li><span class="jp">{w.text}</span> {w.reading} · {w.meaning}</li>{/each}</ul>
+          <ul>{#each current.fresh as w (w.id)}<li><span class="jp">{w.text}</span>{w.reading === w.text ? '' : ` ${w.reading}`} · {w.meaning}</li>{/each}</ul>
         </details>
       {/key}
     {/if}
@@ -418,7 +418,7 @@
         {#if current.words.length || current.fresh?.length}
           <ul>
             {#each [...current.words, ...(current.fresh ?? [])] as w (w.id)}
-              <li class:missed={result?.missedIds.includes(w.id)}><span class="jp">{w.text}</span> {w.reading} · {w.meaning}</li>
+              <li class:missed={result?.missedIds.includes(w.id)}><span class="jp">{w.text}</span>{w.reading === w.text ? '' : ` ${w.reading}`} · {w.meaning}</li>
             {/each}
           </ul>
         {/if}
