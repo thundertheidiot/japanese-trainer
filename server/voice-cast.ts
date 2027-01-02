@@ -12,7 +12,12 @@ export const TONES: Record<keyof VoiceTone, { min: number; max: number; normal: 
 
 /** No.7 アナウンス: a calm, clear announcer. */
 const ANNOUNCER = 30
-export const DEFAULT_VOICES: VoiceSettings = { main: ANNOUNCER, narrator: ANNOUNCER, cast: {}, speed: 1, pitch: 0, intonation: 1, pause: 1 }
+export const DEFAULT_VOICES: VoiceSettings = {
+  main: ANNOUNCER, random: false,
+  // With 春日部つむぎ, 玄野武宏, 四国めたん, 青山龍星 and 九州そら.
+  pool: [ANNOUNCER, 8, 11, 2, 13, 16],
+  narrator: ANNOUNCER, cast: {}, speed: 1, pitch: 0, intonation: 1, pause: 1,
+}
 
 /** The people the story starts with: 春日部つむぎ, 玄野武宏, 四国めたん, and ずんだもん for the cat. */
 const FIRST: Record<string, number> = { アン: 8, ケン: 11, ミカ: 2, モモ: 3 }
@@ -24,6 +29,14 @@ export function voiceOf(name: string, settings: VoiceSettings): number {
   if (!name) return settings.narrator
   const sum = [...name].reduce((n, c) => n * 31 + c.codePointAt(0)!, 7)
   return settings.cast[name] ?? FIRST[name] ?? LATER[Math.abs(sum) % LATER.length]
+}
+
+/** One of the voices in the pool. The same text keeps its voice for a day, so what was fetched ahead fits, and hearing it again or slower is the same person. */
+export function randomVoice(parts: VoicePart[], pool: number[], day = new Date().toDateString()): number {
+  let h = 2166136261
+  for (const c of `${day}|${parts.map((p) => p.text).join('')}`) h = Math.imul(h ^ c.codePointAt(0)!, 16777619)
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b)
+  return pool[((h ^ (h >>> 16)) >>> 0) % pool.length]
 }
 
 const inRange = (key: keyof VoiceTone, v: unknown): number => {
@@ -39,8 +52,10 @@ export const cleanTone = (t: Partial<VoiceTone>): VoiceTone => ({
 export function cleanVoices(raw: Partial<VoiceSettings> | null, exists: (style: number) => boolean, any = DEFAULT_VOICES.main): VoiceSettings {
   const style = (v: unknown, other: number) => (typeof v === 'number' && exists(v) ? v : exists(other) ? other : any)
   const cast = Object.entries(raw?.cast && typeof raw.cast === 'object' ? raw.cast : {}).filter(([name, v]) => name.length <= 20 && typeof v === 'number' && exists(v))
+  const main = style(raw?.main, DEFAULT_VOICES.main)
+  const pool = [...new Set(Array.isArray(raw?.pool) ? raw.pool : DEFAULT_VOICES.pool)].filter((v) => typeof v === 'number' && exists(v))
   return {
-    main: style(raw?.main, DEFAULT_VOICES.main), narrator: style(raw?.narrator, DEFAULT_VOICES.narrator),
+    main, random: raw?.random === true, pool: pool.length ? pool : [main], narrator: style(raw?.narrator, DEFAULT_VOICES.narrator),
     cast: Object.fromEntries(cast.slice(0, 40)), ...cleanTone(raw ?? {}),
   }
 }
@@ -49,7 +64,7 @@ export function cleanVoices(raw: Partial<VoiceSettings> | null, exists: (style: 
 const SLOWER = 0.7
 
 export interface Manner {
-  /** Someone in the story, '' for its narrator; left out: the main voice. */
+  /** Someone in the story, '' for its narrator; left out: the main voice, or a random one. */
   speaker?: string
   slow?: boolean
   /** Try out this style instead. */
@@ -60,7 +75,7 @@ export interface Manner {
 export function voiceRequest(parts: VoicePart[], { speaker, slow, style }: Manner, s: VoiceSettings): VoiceRequest {
   return {
     parts: parts.map(({ text, ruby }) => (ruby ? { text, ruby } : { text })),
-    style: style ?? (speaker === undefined ? s.main : voiceOf(speaker, s)),
+    style: style ?? (speaker !== undefined ? voiceOf(speaker, s) : s.random ? randomVoice(parts, s.pool) : s.main),
     speed: slow ? Math.max(TONES.speed.min, s.speed * SLOWER) : s.speed, pitch: s.pitch, intonation: s.intonation, pause: s.pause,
   }
 }

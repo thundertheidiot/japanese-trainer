@@ -683,6 +683,8 @@ intonation and pauses. The choice is stored on the server, for all devices. If t
   only the words it got wrong in kana, so the rest keeps its melody.
 - No.7 runs a word's first vowel together with the same one before it (どれがあなた sounds like どれがなた). `partVowels` in `server/voice.ts` gives both
   their length back. Whoever changes how things are said has to raise the number in `understand`'s key, or the clips already made stay.
+- **Random voice** has one of several chosen voices read each word or sentence outside the story. `randomVoice` in `server/voice-cast.ts` goes by the
+  text and the date: what was fetched ahead fits, a repeat is the same voice, and the next day it may be another.
 - People who join the story get a voice by their name (`server/voice-cast.ts`), so it stays the same.
 - Listening has the premade sentences read by the main voice, or plays the recordings on your cards. A round's sentences are made ahead once it starts.
 - The voices ask for a credit such as `VOICEVOX:No.7`, which the app shows at the bottom. Each has its own terms, linked in VOICEVOX.

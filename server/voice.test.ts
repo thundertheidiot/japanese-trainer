@@ -8,7 +8,7 @@ import { createApp } from './app.ts'
 import { Store } from './store.ts'
 import { ownerWith } from './testing.ts'
 import type { StoryEpisode, VoiceRequest, VoiceState } from './types.ts'
-import { cleanVoices, DEFAULT_VOICES, episodeRequests, voiceOf, voiceRequest } from './voice-cast.ts'
+import { cleanVoices, DEFAULT_VOICES, episodeRequests, randomVoice, voiceOf, voiceRequest } from './voice-cast.ts'
 import { partVowels, prune, sound, Voice } from './voice.ts'
 
 let servers: Server[] = []
@@ -157,7 +157,7 @@ it('waits for the engine to come back, and says so when it does not', async () =
 it('keeps the settings for all devices, without the ones it cannot use', async () => {
   const state = async (change?: object) => (await (await fetch(`${base}/api/voice${change ? '/settings' : ''}`, change && { method: 'POST', body: JSON.stringify(change) })).json()) as VoiceState
   const first = await state()
-  expect(first.settings).toMatchObject({ ...DEFAULT_VOICES, cast: {} })
+  expect(first.settings).toMatchObject({ ...DEFAULT_VOICES, pool: [30], cast: {} })
   expect(first.voices).toEqual([{ name: 'No.7', styles: [{ id: 30, name: 'アナウンス' }] }])
   expect(first.cast).toContain('アン')
   await state({ ...DEFAULT_VOICES, speed: 0.7, pitch: 'x', main: 99, cast: { アン: 30, ケン: 99 } })
@@ -172,6 +172,24 @@ it('gives everybody a voice that stays theirs', () => {
   const s = cleanVoices({ cast: { アン: 1 } }, () => true)
   expect([voiceOf('', s), voiceOf('アン', s), voiceOf('ケン', s)]).toEqual([30, 1, 11])
   expect(voiceOf('ユウタ', s)).toBe(voiceOf('ユウタ', DEFAULT_VOICES))
+})
+
+it('has a random voice of the chosen ones read, and the same one again that day', () => {
+  const words = Array.from({ length: 300 }, (_, i) => [{ text: `言葉${i}` }])
+  const s = cleanVoices({ random: true, pool: [1, 2, 2, 3] }, () => true)
+  const styles = words.map((w) => voiceRequest(w, {}, s).style)
+  for (const v of [1, 2, 3]) expect(styles.filter((x) => x === v).length).toBeGreaterThan(60)
+  expect(words.map((w) => voiceRequest(w, { slow: true }, s).style)).toEqual(styles)
+  expect(words.map((w) => randomVoice(w, s.pool, 'monday'))).not.toEqual(words.map((w) => randomVoice(w, s.pool, 'tuesday')))
+  // The story and trying out a voice stay as they are, and so does everything when it's off.
+  expect([voiceRequest(words[0], { speaker: '' }, s).style, voiceRequest(words[0], { style: 7 }, s).style]).toEqual([30, 7])
+  expect(new Set(words.map((w) => voiceRequest(w, {}, { ...s, random: false }).style))).toEqual(new Set([30]))
+})
+
+it('never leaves the random voice without a voice', () => {
+  expect(cleanVoices({ random: true, pool: [] }, () => true).pool).toEqual([30])
+  expect(cleanVoices({ random: true, pool: [5] }, (v) => v === 9, 9)).toMatchObject({ main: 9, pool: [9] })
+  expect(cleanVoices({ main: 4 }, () => true)).toMatchObject({ random: false, pool: DEFAULT_VOICES.pool })
 })
 
 it('deletes the recordings not used for longest', async () => {

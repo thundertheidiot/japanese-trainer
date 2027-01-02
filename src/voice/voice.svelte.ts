@@ -167,6 +167,6 @@ async function send(): Promise<boolean> {
 export function credits(): string[] {
   if (!voice.info) return []
   const { settings: s, voices, cast } = voice.info
-  const used = new Set([s.main, s.narrator, ...cast.map((name) => voiceOf(name, s))])
+  const used = new Set([...(s.random ? s.pool : [s.main]), s.narrator, ...cast.map((name) => voiceOf(name, s))])
   return voices.filter((v) => v.styles.some((x) => used.has(x.id))).map((v) => `VOICEVOX:${v.name}`)
 }

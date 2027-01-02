@@ -460,6 +460,10 @@ export interface VoiceTone {
 export interface VoiceSettings extends VoiceTone {
   /** Style ids. `main` reads everything but the story. */
   main: number
+  /** Whether one of `pool` reads instead of `main`, a different one for each text. */
+  random: boolean
+  /** Never empty. */
+  pool: number[]
   narrator: number
   /** By the name of the person in the story; the others get one by themselves. */
   cast: Record<string, number>
