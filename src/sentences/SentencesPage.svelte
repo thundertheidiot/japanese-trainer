@@ -16,7 +16,7 @@
   import { metOf, pointOf, recordMissed } from '../practice/grammar'
   import { parseAnkiFurigana } from '../sources/anki/notes'
   import { findWords, WINDOWS } from '../sources/anki/words'
-  import { isKnownAnswer, loadPremade, premadeSentences } from './premade'
+  import { isKnownAnswer, loadPremade, NEW_WORDS, premadeSentences } from './premade'
 
   /** `autostart` skips the setup screen (used from Today); `grammar` presets the grammar point, and `count` goes before the number set there. With `both`, every other one is translated into Japanese. */
   let { grammar = '', autostart = false, count = 0, both = false, playing = $bindable(false), onfinish }: { grammar?: string; autostart?: boolean; count?: number; both?: boolean; playing?: boolean; onfinish?: () => void } = $props()
@@ -82,7 +82,7 @@
     const useFallback = autostart
     const url = await ankiUrl()
     const asked = (i: number): Direction => (mixed ? (i % 2 ? 'en-ja' : 'ja-en') : direction)
-    if (!written) return (await premadeSentences(url, window, size)).map((q, i) => ({ ...q, direction: asked(i), premade: true }))
+    if (!written) return (await premadeSentences(url, window, size, s.newWords)).map((q, i) => ({ ...q, direction: asked(i), premade: true }))
     let entries = await findWords(url, window)
     // From Today there may be no cards yet this week; anything studied will do.
     if (!entries.length && useFallback) entries = await findWords(url, '-is:new')
@@ -360,6 +360,7 @@
     {#if server.ai && !grammar}<Choice label="Sentences" bind:value={s.source} options={SOURCES} />{/if}
     {#if !both}<Choice label="Direction" bind:value={s.direction} options={DIRECTIONS} />{/if}
     <Choice label="Words from" bind:value={s.window} options={WINDOWS} />
+    {#if ready && !written}<Choice label="New words per sentence" bind:value={s.newWords} options={NEW_WORDS} />{/if}
     {#if !count}<Choice label="How many" bind:value={s.count} options={[3, 5, 10].map((n) => ({ id: n, label: String(n) }))} />{/if}
     {#if written}<label class="line"><span class="name">Grammar</span><input bind:value={topic} placeholder="Any, or e.g. て-form, 〜たい" /></label>{/if}
   </div>

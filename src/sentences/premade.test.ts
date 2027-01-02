@@ -44,6 +44,16 @@ it('picks the sentences with the fewest unknown words first, then ones with the 
   expect(pick([of('g', [x]), of('h', [y]), of('i', [q])], study(x), studied, 2, (w) => w === y).map((p) => p.ja)).toEqual(['h', 'g'])
 })
 
+it('lets in as many unknown words as you chose, the easy ones first', () => {
+  const [x, y, z] = ['犬|いぬ', '猫|ねこ', '水|みず']
+  const of = (ja: string, words: string[]): Premade => ({ ja, en: ja, words })
+  const first = (name: string, most: number) => pick([of(`${name}0`, [x]), of(`${name}1`, [x, y]), of(`${name}2`, [x, y, z])], study(y, z), study(x), 3, undefined, most).map((p) => p.ja.slice(1))
+  // All but the first have a wanted word.
+  expect([first('p', 0), first('q', 1), first('r', 2), first('s', 99)]).toEqual([['0', '1', '2'], ['1', '0', '2'], ['1', '2', '0'], ['1', '2', '0']])
+  const many = Array.from({ length: 300 }, (_, i) => of(`t${i}`, [y]))
+  expect(pick(many, study(), study(x), 100).every((p) => Number(p.ja.slice(1)) < 100)).toBe(true)
+})
+
 it('begins with the easy ones without any cards, and goes on from there', () => {
   const list = ['l', 'm', 'n', 'o'].map((ja): Premade => ({ ja, en: ja, words: ['犬|いぬ'] }))
   const next = () => pick(list, study(), study(), 2).map((p) => p.ja)

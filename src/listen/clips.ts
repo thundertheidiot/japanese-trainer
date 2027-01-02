@@ -52,7 +52,7 @@ export function spokenClip({ sentence, words, fresh }: PremadeQuestion): SpokenC
 /** Premade sentences for a round, with words from an Anki search, or due by ear. Works without any cards too. */
 export async function findSpoken(url: string, window: string, count: number, history: Record<string, ItemStat>, now = Date.now()): Promise<SpokenClip[]> {
   const due = (id: string) => (history[skillId(id, 'listening')]?.due ?? Infinity) <= now
-  return (await premadeSentences(url, window, count, due)).map(spokenClip)
+  return (await premadeSentences(url, window, count, settings.sentences.newWords, due)).map(spokenClip)
 }
 
 /** History id for hearing a note's word, on its own or in its sentence. */

@@ -696,8 +696,9 @@ heard (rōmaji or kana) or what it means. Shift+Enter plays it again, Alt+Enter 
 
 - Listening has its own schedule per word (`anki:<note>#listening`), also when the word was heard in its
   sentence. Due ones come first.
-- Premade sentences are picked by the words on your cards: those with the fewest words you haven't studied come first, then this week's words
-  (by default) and those due by ear, then ones you haven't had yet, translating included. Without cards they go by the list, easy ones first. Right counts for all the words you study in the sentence, wrong only for those the AI says you missed.
+- Premade sentences are picked by the words on your cards: those with no more words you haven't studied than **New words per sentence** allows come first
+  (`settings.sentences.newWords`, one choice for listening and translating), then this week's words (by default) and those due by ear, then ones you haven't had yet.
+  When there are too few, the ones with the fewest new words follow, easy ones first. Without cards they go by the list, easy ones first. Right counts for all the words you study in the sentence, wrong only for those the AI says you missed.
 - An answer listed with a premade sentence is right by itself, unless **Always do AI checking** is on. Other sentence meanings are checked by the AI when there is one, otherwise you compare them yourself. They are
   stored as `listen` answers (`dictation` when you typed what was said), not among the practice sentences, which are ones you read.
 - Recordings are found by field name ("Word Audio", "Sentence Audio"; see `noteAudio` in

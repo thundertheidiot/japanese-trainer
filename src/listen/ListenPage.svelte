@@ -15,7 +15,7 @@
   import { kanaToRomaji } from '../lib/japanese/romaji'
   import { gradeMeaning } from '../lib/quiz/meaning'
   import { makeAhead } from '../voice/voice.svelte'
-  import { isKnownAnswer, loadPremade } from '../sentences/premade'
+  import { isKnownAnswer, loadPremade, NEW_WORDS } from '../sentences/premade'
   import { ankiUrl, checkAnswer, server, serverReady, syncHistory } from '../lib/server.svelte'
   import { settings } from '../lib/settings.svelte'
   import { WINDOWS } from '../sources/anki/words'
@@ -324,6 +324,7 @@
     {#if source === 'anki'}<Choice label="Listen to" bind:value={s.what} options={[{ id: 'sentence', label: 'Sentences' }, { id: 'word', label: 'Words' }]} />{/if}
     <Choice label="Type" bind:value={s.answer} options={[{ id: 'meaning', label: 'What it means' }, { id: 'heard', label: 'What you heard' }]} />
     <Choice label={source === 'premade' ? 'Words from' : 'Cards'} bind:value={s.window} options={WINDOWS} />
+    {#if source === 'premade'}<Choice label="New words per sentence" bind:value={settings.sentences.newWords} options={NEW_WORDS} />{/if}
     {#if !count}<Choice label="How many" bind:value={s.count} options={[5, 10, 20].map((n) => ({ id: n, label: String(n) }))} />{/if}
   </div>
   {#if ready && !server.ai && what === 'sentence' && s.answer === 'meaning'}

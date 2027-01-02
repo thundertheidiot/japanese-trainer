@@ -61,6 +61,8 @@ export interface SentenceSettings {
   source: 'ai' | 'premade'
   /** Has the AI check premade sentences too, whatever the answer. */
   alwaysAi: boolean
+  /** How many words you haven't studied a premade sentence may have (NEW_WORDS in sentences/premade.ts), for listening too. */
+  newWords: number
 }
 
 export interface ListenSettings {
@@ -199,7 +201,7 @@ export const DEFAULTS: Settings = {
     order: 'smart',
     fields: {},
   },
-  sentences: { window: 'rated:7', direction: 'ja-en', count: 5, furigana: false, source: 'ai', alwaysAi: false },
+  sentences: { window: 'rated:7', direction: 'ja-en', count: 5, furigana: false, source: 'ai', alwaysAi: false, newWords: 0 },
   story: { furigana: true, view: 'page' },
   listen: { source: 'premade', window: 'rated:7', what: 'sentence', answer: 'meaning', count: 10 },
   builder: { focus: 'next', count: 10, furigana: true },

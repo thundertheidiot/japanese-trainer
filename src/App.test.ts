@@ -699,6 +699,16 @@ describe('premade sentences with an AI', () => {
     expect(text()).toContain('2 / 5')
   })
 
+  it('have a choice of how many new words they may have', async () => {
+    await open({ source: 'premade' })
+    expect(text()).toContain('New words per sentence')
+  })
+
+  it('leave that choice out when the AI writes them', async () => {
+    await open({ source: 'ai' })
+    expect(text()).not.toContain('New words per sentence')
+  })
+
   it('still lets you mark an answer yourself when the AI fails', async () => {
     fake.broken.set('/api/ai/check', 500)
     await open({ source: 'premade' })
@@ -900,6 +910,7 @@ describe('listening with a voice', () => {
 
   it('has premade sentences read, also for settings from before there was a choice', async () => {
     await open({ window: 'rated:7', what: 'word', answer: 'meaning', count: 10 })
+    expect(text()).toContain('New words per sentence')
     await press('Start 10 sentences')
     await until(() => !!button(/Play again$/), 'the first sentence')
     expect(fake.count('/api/anki/audio')).toBe(0)

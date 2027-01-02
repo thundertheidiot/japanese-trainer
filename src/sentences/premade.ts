@@ -28,14 +28,28 @@ export const loadPremade = (): Promise<Premade[]> => import('../data/practice/se
 /** How often each was picked. */
 const picks = sharedState<Record<string, number>>('japanese:premade:v1', {})
 
+/** How many words you haven't studied a sentence may have. There may be too few without any, so those with the fewest follow. */
+export const NEW_WORDS = [
+  { id: 0, label: 'As few as possible' },
+  { id: 1, label: 'Up to 1' },
+  { id: 2, label: 'Up to 2' },
+  { id: 99, label: 'Any number' },
+]
+
 /**
- * Sentences with the fewest words you don't study first, then those with the wanted or due words, then ones not picked yet, then those with due words.
+ * Sentences with no more than `most` words you don't study first, then those with the wanted or due words, then ones not picked yet, then those with
+ * due words, then those with the fewest words you don't study, and of those the easy ones.
  * Without any cards nobody knows which words are new, so they go by the list, which begins with the easy ones.
  */
-export function pick(all: Premade[], wanted: Studied, studied: Studied, count: number, due: (word: string) => boolean = () => false): Premade[] {
+export function pick(all: Premade[], wanted: Studied, studied: Studied, count: number, due: (word: string) => boolean = () => false, most = 0): Premade[] {
   const unknown = (p: Premade) => (studied.size ? [...p.words, ...(p.others ?? [])].filter((w) => !studied.has(w)).length : 0)
-  const rank = (p: Premade) => [unknown(p), Number(!p.words.some((w) => wanted.has(w) || due(w))), picks.state[p.ja] ?? 0, Number(!p.words.some(due))]
-  const ranked = (studied.size ? shuffle(all) : all).map((p) => ({ p, by: rank(p) }))
+  const rank = (p: Premade, i: number) => {
+    const n = unknown(p)
+    // By the hundred, which leaves something to chance.
+    return [Math.max(0, n - most), Number(!p.words.some((w) => wanted.has(w) || due(w))), picks.state[p.ja] ?? 0, Number(!p.words.some(due)), n, n && Math.floor(i / 100)]
+  }
+  const listed = all.map((p, i) => ({ p, by: rank(p, i) }))
+  const ranked = studied.size ? shuffle(listed) : listed
   ranked.sort((a, b) => a.by.map((n, i) => n - b.by[i]).find((d) => d) ?? 0)
   const out = ranked.slice(0, count).map((r) => r.p)
   picks.update(() => out.forEach((p) => (picks.state[p.ja] = (picks.state[p.ja] ?? 0) + 1)))
@@ -82,8 +96,8 @@ export interface PremadeQuestion {
   fresh: StudyWord[]
 }
 
-/** `window` is an Anki search for the wanted words, and `due` tells which ids are due. Works without any cards too. */
-export async function premadeSentences(url: string, window: string, count: number, due?: (id: string) => boolean): Promise<PremadeQuestion[]> {
+/** `window` is an Anki search for the wanted words, `most` is one of NEW_WORDS, and `due` tells which ids are due. Works without any cards too. */
+export async function premadeSentences(url: string, window: string, count: number, most: number, due?: (id: string) => boolean): Promise<PremadeQuestion[]> {
   const find = (query: string) => findWords(url, query).catch(() => [])
   const [all, vocab, wanted, cards] = await Promise.all([loadPremade(), loadVocab(), find(window), find('-is:new')])
   const byKey = new Map<string, VocabEntry>()
@@ -94,7 +108,7 @@ export async function premadeSentences(url: string, window: string, count: numbe
     const e = byKey.get(keyOf(w))
     return e ? [{ id: e.id, text: e.text, reading: e.reading, meaning: e.meaning }] : ownWord(w)
   })
-  return pick(all, studiedWords(wanted), studied, count, due && ((w) => studied.has(w) && lookUp([w]).some((e) => due(e.id)))).map(({ ja, en, words, others = [] }) => {
+  return pick(all, studiedWords(wanted), studied, count, due && ((w) => studied.has(w) && lookUp([w]).some((e) => due(e.id))), most).map(({ ja, en, words, others = [] }) => {
     const counted = lookUp(studied.size ? words.filter(studied.has) : words)
     return { sentence: { ja, en, wordIds: counted.map((w) => w.id) }, words: counted, fresh: studied.size ? lookUp([...words, ...others].filter((w) => !studied.has(w))) : [] }
   })
